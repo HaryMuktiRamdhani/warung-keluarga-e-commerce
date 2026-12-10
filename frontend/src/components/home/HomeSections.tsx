@@ -18,7 +18,7 @@ export function KeunggulanSection() {
     <section className="container-page py-20">
       <SectionHeading
         eyebrow="Kenapa Memilih Kami"
-        title="Keunggulan Warung Keluarga"
+        title="Keunggulan Warung"
         description="Bukan sekadar tempat belanja, tapi bagian dari keseharian warga sekitar."
       />
       <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
