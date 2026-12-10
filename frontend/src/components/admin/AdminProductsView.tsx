@@ -92,7 +92,7 @@ export function AdminProductsView() {
 
       <div className="relative mb-4 max-w-md">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-warung-gray" />
-        <input className="input !pl-10" placeholder="Cari produk atau kategori…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input className="input pl-10!" placeholder="Cari produk atau kategori…" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
 
       {products === null ? (
@@ -131,14 +131,14 @@ export function AdminProductsView() {
                     </span>
                   </p>
                   <div className="mt-auto flex flex-wrap gap-1 pt-2">
-                    <button onClick={() => setEditing(p)} className="btn-outline !px-3 !py-1.5 !text-xs" disabled={busyId === p.id}>
+                    <button onClick={() => setEditing(p)} className="btn-outline px-3! py-1.5! text-xs!" disabled={busyId === p.id}>
                       <Pencil className="size-3.5" /> Edit
                     </button>
-                    <button onClick={() => toggleActive(p)} className="btn-ghost !px-3 !py-1.5 !text-xs" disabled={busyId === p.id}>
+                    <button onClick={() => toggleActive(p)} className="btn-ghost px-3! py-1.5! text-xs!" disabled={busyId === p.id}>
                       {p.is_active ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                       {p.is_active ? 'Nonaktifkan' : 'Aktifkan'}
                     </button>
-                    <button onClick={() => remove(p)} className="btn-ghost !px-3 !py-1.5 !text-xs text-rose-600 dark:text-rose-400" disabled={busyId === p.id}>
+                    <button onClick={() => remove(p)} className="btn-ghost px-3! py-1.5! text-xs! text-rose-600 dark:text-rose-400" disabled={busyId === p.id}>
                       <Trash2 className="size-3.5" /> Hapus
                     </button>
                   </div>
