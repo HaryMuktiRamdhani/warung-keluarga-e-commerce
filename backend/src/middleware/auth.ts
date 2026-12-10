@@ -20,7 +20,10 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     .eq('id', data.user.id)
     .maybeSingle();
 
-  if (profileError) throw new HttpError(500, 'DATABASE_ERROR', 'Gagal memuat profil');
+  if (profileError) {
+  console.error('DETAIL PROFILE ERROR:', profileError);
+  throw new HttpError(500, 'DATABASE_ERROR', `Gagal memuat profil: ${profileError.message}`);
+}
   if (!profile) throw new HttpError(401, 'UNAUTHORIZED', 'Profil tidak ditemukan');
 
   req.auth = {
