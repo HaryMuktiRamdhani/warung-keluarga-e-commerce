@@ -21,49 +21,24 @@ export function AdminLoginForm({ slug }: { slug: string }) {
     setLoading(true);
     const supabase = createClient();
 
-    const { data, error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const { data, error: authError } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+
     if (authError || !data.user) {
-      console.error(
-        'Admin login authentication failed:',
-        JSON.stringify({
-          message: String(authError?.message ?? 'No user returned'),
-          code: String(authError?.code ?? ''),
-          status: String(authError?.status ?? ''),
-        }),
-      );
       setLoading(false);
       return setError(GENERIC_ERROR);
     }
 
     // Validasi role ketat: bukan admin -> logout paksa & tampilkan pesan generik (tidak membocorkan keberadaan portal).
-    const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', data.user.id).maybeSingle();
-    if (profileError) {
-      console.error(
-        'Admin login profile lookup failed:',
-        JSON.stringify({
-          message: String(profileError.message ?? ''),
-          code: String(profileError.code ?? ''),
-          details: String(profileError.details ?? ''),
-          hint: String(profileError.hint ?? ''),
-        }),
-      );
-      await supabase.auth.signOut();
-      setLoading(false);
-      setPassword('');
-      return setError(GENERIC_ERROR);
-    }
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', data.user.id)
+      .maybeSingle();
 
-    if (!profile) {
-      console.error('Admin login profile not found.');
-      await supabase.auth.signOut();
-      setLoading(false);
-      setPassword('');
-      return setError(GENERIC_ERROR);
-    }
-
-    console.error('Admin login profile role received:', String(profile.role));
-    if (profile.role !== 'admin') {
-      console.error('Admin login role validation failed: role is not admin.');
+    if (profileError || !profile || profile.role !== 'admin') {
       await supabase.auth.signOut();
       setLoading(false);
       setPassword('');

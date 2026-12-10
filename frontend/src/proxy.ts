@@ -8,19 +8,30 @@ function redirectTo(request: NextRequest, source: NextResponse, pathname: string
   url.pathname = pathname;
   url.search = search;
   const redirect = NextResponse.redirect(url);
-  // bawa cookie session yang baru di-refresh
   source.cookies.getAll().forEach((c) => redirect.cookies.set(c));
   return redirect;
 }
 
 export async function proxy(request: NextRequest) {
-  const { response, user } = await updateSession(request);
   const { pathname, search } = request.nextUrl;
-
-  // ---- Area admin (path rahasia) ----
   const adminSlug = process.env.NEXT_PUBLIC_ADMIN_SECRET_PATH;
   const first = pathname.split('/')[1];
-  if (adminSlug && first === adminSlug) {
+
+  const isAdminRoute = Boolean(adminSlug && first === adminSlug);
+  const isProtectedCustomer = PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+  // Cek apakah browser memiliki cookie sesi Supabase
+  const hasAuthCookie = request.cookies.getAll().some((c) => c.name.startsWith('sb-'));
+
+  // Jika rute publik DAN user belum punya cookie sesi, langsung lewati tanpa panggil Supabase!
+  if (!isAdminRoute && !isProtectedCustomer && !hasAuthCookie) {
+    return NextResponse.next();
+  }
+
+  const { response, user } = await updateSession(request);
+
+  // ---- Area admin (path rahasia) ----
+  if (isAdminRoute) {
     const isLoginPage = pathname === `/${adminSlug}` || pathname === `/${adminSlug}/`;
     if (!isLoginPage && !user) return redirectTo(request, response, `/${adminSlug}`);
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
@@ -29,7 +40,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // ---- Halaman customer yang butuh login ----
-  if (!user && PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  if (!user && isProtectedCustomer) {
     return redirectTo(request, response, '/login', `?next=${encodeURIComponent(pathname + search)}`);
   }
 
