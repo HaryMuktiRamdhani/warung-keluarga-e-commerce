@@ -13,7 +13,7 @@ export default function TentangPage() {
         <div className="grid items-center gap-10 lg:grid-cols-2">
           <Reveal type="left">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/warung.jpg" alt={`Foto tampak depan ${site.namaWarung}`} className="aspect-[4/3] w-full rounded-2xl object-cover shadow-soft-lg" />
+            <img src="/warung.jpg" alt={`Foto tampak depan ${site.namaWarung}`} className="aspect-4/3 w-full rounded-2xl object-cover shadow-soft-lg" />
           </Reveal>
           <Reveal type="right" className="flex flex-col gap-4">
             <span className="eyebrow">Sejarah Kami</span>

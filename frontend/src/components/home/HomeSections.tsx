@@ -78,7 +78,7 @@ export function PromoHighlightSection() {
         ))}
       </div>
       <Reveal className="mt-10 flex justify-center">
-        <Link href="/promo" className="btn-primary !px-6 !py-3">
+        <Link href="/promo" className="btn-primary px-6! py-3!">
           Lihat Semua Promo
         </Link>
       </Reveal>
