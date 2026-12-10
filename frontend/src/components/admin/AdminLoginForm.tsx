@@ -84,7 +84,7 @@ export function AdminLoginForm({ slug }: { slug: string }) {
           </p>
         )}
 
-        <button type="submit" disabled={loading || !email || !password} className="btn-primary w-full !py-3">
+        <button type="submit" disabled={loading || !email || !password} className="btn-primary w-full py-3!">
           {loading && <Loader2 className="size-4 animate-spin" />} Masuk
         </button>
       </form>

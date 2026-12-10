@@ -18,7 +18,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (user) redirect(next);
 
   return (
-    <div className="grid min-h-dvh place-items-center bg-gradient-to-b from-warung-green/10 to-warung-paper px-4 py-10">
+    <div className="grid min-h-dvh place-items-center bg-linear-to-b from-warung-green/10 to-warung-paper px-4 py-10">
       <div className="w-full max-w-md">
         <Link href="/" className="mb-5 inline-flex items-center gap-1.5 text-sm text-warung-gray hover:text-brand">
           <ArrowLeft className="size-4" /> Kembali ke beranda

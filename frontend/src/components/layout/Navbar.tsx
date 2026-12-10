@@ -16,7 +16,7 @@ const NAV_LINKS = [
   { to: '/', label: 'Home' },
   { to: '/tentang', label: 'Tentang' },
   { to: '/produk', label: 'Produk' },
-  { to: '/bbm-eceran', label: 'BBM Eceran' },
+  { to: '/bbm-eceran', label: 'BBM' },
   { to: '/galeri', label: 'Galeri' },
   { to: '/promo', label: 'Promo' },
   { to: '/lokasi', label: 'Lokasi' },
@@ -82,7 +82,7 @@ export function Navbar() {
         <div className="flex items-center gap-2">
           <ThemeToggle />
 
-          <Link href="/cart" aria-label="Keranjang belanja" className="btn-outline relative !px-3 !py-2">
+          <Link href="/cart" aria-label="Keranjang belanja" className="btn-outline relative px-3 py-2">
             <ShoppingCart className="size-5" />
             {count > 0 && (
               <span className="absolute -right-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-warung-yellow px-1 text-[11px] font-bold text-warung-ink">
@@ -98,7 +98,7 @@ export function Navbar() {
           <div className="relative hidden xl:block" ref={menuRef}>
             {user ? (
               <>
-                <button onClick={() => setMenu((v) => !v)} className="btn-ghost !py-2" aria-expanded={menu}>
+                <button onClick={() => setMenu((v) => !v)} className="btn-ghost py-2!" aria-expanded={menu}>
                   <span className="max-w-24 truncate">Hi, {firstName}</span>
                   <ChevronDown className="size-4" />
                 </button>
@@ -114,7 +114,7 @@ export function Navbar() {
                 )}
               </>
             ) : (
-              <Link href="/login" className="btn-primary !py-2">
+              <Link href="/login" className="btn-primary py-2!">
                 <LogIn className="size-4" /> Masuk
               </Link>
             )}
@@ -163,13 +163,13 @@ export function Navbar() {
                     </button>
                   </div>
                 ) : (
-                  <Link href="/login" className="btn-primary w-full !py-3">
+                  <Link href="/login" className="btn-primary w-full py-3!">
                     <LogIn className="size-4" /> Masuk / Daftar
                   </Link>
                 )}
               </li>
               <li>
-                <a href={waLink()} target="_blank" rel="noopener noreferrer" className="btn-outline mt-1 w-full !py-3">
+                <a href={waLink()} target="_blank" rel="noopener noreferrer" className="btn-outline mt-1 w-full py-3!">
                   <FaWhatsapp /> Chat WhatsApp
                 </a>
               </li>

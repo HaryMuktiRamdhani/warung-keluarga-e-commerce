@@ -114,7 +114,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError: 
         ))}
       </div>
 
-      <button type="button" onClick={handleGoogle} disabled={googleLoading || loading} className="btn-outline w-full !py-3">
+      <button type="button" onClick={handleGoogle} disabled={googleLoading || loading} className="btn-outline w-full py-3!">
         {googleLoading ? <Loader2 className="size-5 animate-spin" /> : <GoogleIcon />}
         Masuk / Daftar dengan Google
       </button>
@@ -204,7 +204,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError: 
           </p>
         )}
 
-        <button type="submit" disabled={loading || googleLoading} className="btn-primary w-full !py-3">
+        <button type="submit" disabled={loading || googleLoading} className="btn-primary w-full py-3!">
           {loading && <Loader2 className="size-4 animate-spin" />}
           {mode === 'login' ? 'Masuk' : 'Daftar Sekarang'}
         </button>
