@@ -1,0 +1,74 @@
+[
+  {
+    "id": "g1",
+    "category": "warung",
+    "title": "Tampak Depan Warung",
+    "image": "/warung.jpg"
+  },
+  {
+    "id": "g2",
+    "category": "produk",
+    "title": "Mie Instan",
+    "image": "https://image.astronauts.cloud/product-images/2026/7/IndomieMiGorengAcehd_d3c2ff07-2537-4f53-b945-b2e5d73611cf_900x900.jpg"
+  },
+  {
+    "id": "g3",
+    "category": "rak-barang",
+    "title": "Ikan Pindang",
+    "image": "https://image.idn.media/post/20230827/snapinstaapp-91086959-519482898762480-5158243768950902230-n-1080-899b59f0f65acad798d392c407f4ab92-c8ba261a89b01c15532e06400a0366d1.jpg"
+  },
+  {
+    "id": "g4",
+    "category": "produk",
+    "title": "Jengkol",
+    "image": "https://sulselekspres.com/wp-content/uploads/2023/01/jengkol.jpg"
+  },
+  {
+    "id": "g5",
+    "category": "produk",
+    "title": "Minyak Goreng",
+    "image": "https://filebroker-cdn.lazada.co.id/kf/Se052d058c4364613ba8c56e4d15160d61.jpg"
+  },
+  {
+    "id": "g6",
+    "category": "produk",
+    "title": "Daging Ayam",
+    "image": "https://tukuoyuk.sidoarjokab.go.id/uploads/products/5f4797cf-b1c5-4d2a-a58f-e150f3113510.jpg"
+  },
+  {
+    "id": "g7",
+    "category": "produk",
+    "title": "Kopi Sachet",
+    "image": "https://karawangbekasi.disway.id/upload/72b4cb7b92dd420f26b076edb190c73f.jpg"
+  },
+  {
+    "id": "g8",
+    "category": "produk",
+    "title": "Sabun Mandi",
+    "image": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRaFEhtHCUclQ9JQ_1i-YPmXkdSZWuTuPcqkSaetzz9FZsWYbejsFuF4LI&s=10"
+  },
+  {
+    "id": "g9",
+    "category": "produk",
+    "title": "Sayuran Hijau",
+    "image": "https://images.alodokter.com/dk0z4ums3/image/upload/v1603177235/attached_image/berbagai-manfaat-sayuran-hijau-untuk-kesehatan.jpg"
+  },
+  {
+    "id": "g10",
+    "category": "produk",
+    "title": "Roti",
+    "image": "https://img.lazcdn.com/g/p/95df931b60fad6b4cb4ab04dc465b3be.jpg_720x720q80.jpg"
+  },
+  {
+    "id": "g11",
+    "category": "produk",
+    "title": "Air Mineral Galon",
+    "image": "https://bosara.sultraprov.go.id/asset/foto_produk/product-135-swalayan-20240830030833652.jpg"
+  },
+  {
+    "id": "g12",
+    "category": "produk",
+    "title": "Deterjen",
+    "image": "https://img.lazcdn.com/g/ff/kf/S86d689866d8945b6a8e485ba98cbcbbfL.jpg_720x720q80.jpg"
+  }
+]

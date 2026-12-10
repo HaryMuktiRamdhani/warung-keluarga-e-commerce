@@ -1,0 +1,127 @@
+import Link from 'next/link';
+import { FaWhatsapp } from 'react-icons/fa';
+import { Reveal } from '@/components/ui/Reveal';
+import { SectionHeading } from '@/components/ui/SectionHeading';
+import { FeatureCard } from '@/components/ui/FeatureCard';
+import { StatisticCard } from '@/components/ui/StatisticCard';
+import { PromoCard, type Promo } from '@/components/ui/PromoCard';
+import { TestimonialCarousel } from '@/components/ui/TestimonialCarousel';
+import type { Testimonial } from '@/components/ui/TestimonialCard';
+import { ProductGrid } from '@/components/shop/ProductGrid';
+import { site, waLink } from '@/lib/site';
+import promos from '@/content/promos.json';
+import testimonials from '@/content/testimonials.json';
+import type { Product } from '@/lib/types';
+
+export function KeunggulanSection() {
+  return (
+    <section className="container-page py-20">
+      <SectionHeading
+        eyebrow="Kenapa Memilih Kami"
+        title="Keunggulan Warung Keluarga"
+        description="Bukan sekadar tempat belanja, tapi bagian dari keseharian warga sekitar."
+      />
+      <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {site.keunggulan.map((item, i) => (
+          <FeatureCard key={item.title} icon={item.icon} title={item.title} desc={item.desc} delay={i * 0.06} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function ProdukTerlarisSection({ products }: { products: Product[] }) {
+  const best = products.filter((p) => p.badge === 'best-seller').slice(0, 4);
+  if (best.length === 0) return null;
+  return (
+    <section className="bg-warung-paper-dim py-20">
+      <div className="container-page">
+        <SectionHeading
+          eyebrow="Favorit Pelanggan"
+          title="Produk Terlaris"
+          description="Produk yang paling sering dicari dan dibeli oleh pelanggan setia kami."
+        />
+        <div className="mt-12">
+          <ProductGrid products={best} columns="four" />
+        </div>
+        <Reveal className="mt-10 flex justify-center">
+          <Link href="/produk" className="rounded-xl border border-warung-green px-6 py-3 text-sm font-semibold text-brand hover:bg-warung-green hover:text-warung-paper">
+            Lihat Semua Produk
+          </Link>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+export function StatistikSection() {
+  return (
+    <section className="bg-warung-green-dark py-16">
+      <div className="container-page">
+        <Reveal className="grid grid-cols-2 gap-8 lg:grid-cols-4">
+          {site.statistik.map((s) => (
+            <StatisticCard key={s.label} label={s.label} value={s.value} suffix={s.suffix} />
+          ))}
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+export function PromoHighlightSection() {
+  return (
+    <section className="container-page py-20">
+      <SectionHeading eyebrow="Jangan Sampai Terlewat" title="Promo Berlangsung" />
+      <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {(promos as Promo[]).map((promo) => (
+          <PromoCard key={promo.id} promo={promo} />
+        ))}
+      </div>
+      <Reveal className="mt-10 flex justify-center">
+        <Link href="/promo" className="btn-primary !px-6 !py-3">
+          Lihat Semua Promo
+        </Link>
+      </Reveal>
+    </section>
+  );
+}
+
+export function TestimoniSection() {
+  return (
+    <section className="bg-warung-paper-dim py-20">
+      <div className="container-page">
+        <SectionHeading
+          eyebrow="Kata Pelanggan"
+          title="Testimoni Warga Sekitar"
+          description="Cerita nyata dari pelanggan yang berbelanja setiap hari di warung kami."
+        />
+        <div className="mt-12">
+          <TestimonialCarousel items={testimonials as Testimonial[]} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function CtaSection() {
+  return (
+    <section className="container-page py-20">
+      <Reveal type="zoom" className="relative overflow-hidden rounded-3xl bg-warung-green px-6 py-14 text-center shadow-soft-lg sm:px-12">
+        <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-warung-yellow/20" />
+        <div className="pointer-events-none absolute -bottom-14 -left-10 size-48 rounded-full bg-white/10" />
+        <h2 className="relative font-display text-3xl font-semibold text-warung-paper sm:text-4xl">Butuh Sesuatu Hari Ini?</h2>
+        <p className="relative mx-auto mt-3 max-w-xl text-sm text-warung-paper/80 sm:text-base">
+          Hubungi kami langsung lewat WhatsApp untuk cek stok, tanya harga, atau titip antar kebutuhan rumah Anda.
+        </p>
+        <a
+          href={waLink()}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="relative mt-7 inline-flex items-center gap-2 rounded-xl bg-warung-yellow px-6 py-3.5 text-sm font-semibold text-warung-ink shadow-soft transition-transform hover:-translate-y-0.5"
+        >
+          <FaWhatsapp /> Hubungi Sekarang
+        </a>
+      </Reveal>
+    </section>
+  );
+}

@@ -1,0 +1,48 @@
+{
+  "jenis": [
+    {
+      "id": "pertalite",
+      "nama": "Pertalite",
+      "harga": 13000,
+      "satuan": "liter",
+      "stok": "tersedia",
+      "warna": "#2E7D52"
+    },
+    {
+      "id": "pertamax",
+      "nama": "Pertamax (Belum tersedia)",
+      "harga": 15950,
+      "satuan": "liter",
+      "stok": "belum tersedia",
+      "warna": "#1F5C3F"
+    }
+  ],
+  "jamPelayanan": [
+    {
+      "hari": "Senin - Sabtu",
+      "jam": "06.00 - 21.00"
+    },
+    {
+      "hari": "Minggu",
+      "jam": "07.00 - 20.00"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Apakah takaran BBM eceran sudah sesuai standar?",
+      "a": "Setiap penjualan menggunakan takaran literan yang sudah dikalibrasi secara berkala untuk menjaga keakuratan."
+    },
+    {
+      "q": "Apakah bisa membeli BBM dalam jumlah besar (jerigen)?",
+      "a": "Bisa, silakan konfirmasi dahulu ke nomor WhatsApp warung agar stok dapat disiapkan."
+    },
+    {
+      "q": "Apakah ada minimum pembelian?",
+      "a": "Tidak ada minimum pembelian, pelanggan bisa membeli mulai dari 1 liter."
+    },
+    {
+      "q": "Bagaimana jika stok BBM sedang habis?",
+      "a": "Status stok pada halaman ini diperbarui secara berkala, silakan cek kembali atau hubungi warung langsung."
+    }
+  ]
+}

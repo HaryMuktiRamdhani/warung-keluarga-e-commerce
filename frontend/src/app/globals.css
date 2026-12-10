@@ -1,0 +1,173 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-warung-green: #1f5c3f;
+  --color-warung-green-dark: #163f2b;
+  --color-warung-green-light: #2e7d52;
+  --color-warung-yellow: #f2b705;
+  --color-warung-paper: #fbf9f3;
+  --color-warung-paper-dim: #f1ede3;
+  --color-warung-ink: #23281f;
+  --color-warung-gray: #6b7268;
+
+  /* token semantik (berubah otomatis di mode gelap) */
+  --color-brand: #1f5c3f;
+  --color-surface: #ffffff;
+  --color-line: rgba(0, 0, 0, 0.07);
+  --color-line-strong: rgba(0, 0, 0, 0.14);
+
+  --font-display: 'Poppins', system-ui, sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --shadow-soft: 0 4px 20px -4px rgba(31, 92, 63, 0.12), 0 2px 6px -2px rgba(31, 92, 63, 0.08);
+  --shadow-soft-lg: 0 12px 40px -8px rgba(31, 92, 63, 0.18), 0 4px 12px -4px rgba(31, 92, 63, 0.1);
+}
+
+.dark {
+  --color-warung-paper: #10140f;
+  --color-warung-paper-dim: #171c13;
+  --color-warung-ink: #edefe9;
+  --color-warung-gray: #9ca69b;
+  --color-brand: #5cc08c;
+  --color-surface: #1a2016;
+  --color-line: rgba(255, 255, 255, 0.1);
+  --color-line-strong: rgba(255, 255, 255, 0.18);
+  --shadow-soft: 0 4px 20px -4px rgba(0, 0, 0, 0.4), 0 2px 6px -2px rgba(0, 0, 0, 0.3);
+  --shadow-soft-lg: 0 12px 40px -8px rgba(0, 0, 0, 0.5), 0 4px 12px -4px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-warung-paper);
+  color: var(--color-warung-ink);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-display);
+}
+
+::selection {
+  background: var(--color-warung-yellow);
+  color: var(--color-warung-green-dark);
+}
+
+/* Efek struk belanja & label harga (dari website lama) */
+.receipt-edge-bottom {
+  position: relative;
+}
+.receipt-edge-bottom::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 10px;
+  background-image: linear-gradient(135deg, var(--color-surface) 50%, transparent 50%),
+    linear-gradient(45deg, var(--color-surface) 50%, transparent 50%);
+  background-size: 14px 14px;
+  background-position: bottom left;
+  background-repeat: repeat-x;
+}
+
+.price-tag-notch {
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--color-warung-yellow);
+  outline-offset: 2px;
+}
+
+/* Dropdown <select> tetap terbaca di kedua tema */
+select,
+select option {
+  color: var(--color-warung-ink);
+  background-color: var(--color-surface);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-warung-paper-dim);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-warung-green-light);
+  border-radius: 8px;
+}
+
+/* Carousel testimoni */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition
+    disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98];
+}
+@utility btn-primary {
+  @apply btn bg-warung-green text-white shadow-sm hover:bg-warung-green-dark;
+}
+@utility btn-yellow {
+  @apply btn bg-warung-yellow text-warung-ink hover:brightness-95;
+}
+@utility btn-outline {
+  @apply btn border border-warung-green/30 bg-surface text-brand hover:bg-warung-green/10;
+}
+@utility btn-danger {
+  @apply btn bg-rose-600 text-white hover:bg-rose-700;
+}
+@utility btn-ghost {
+  @apply btn text-warung-ink/80 hover:bg-black/5 dark:hover:bg-white/10;
+}
+@utility input {
+  @apply w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm text-warung-ink placeholder:text-warung-gray/70
+    focus:border-warung-green focus:outline-none focus:ring-2 focus:ring-warung-green/20 disabled:opacity-60;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-warung-ink;
+}
+@utility card {
+  @apply rounded-2xl border border-line bg-surface shadow-soft;
+}
+@utility container-page {
+  @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+}
+@utility eyebrow {
+  @apply w-fit rounded-full bg-warung-green/10 px-3 py-1 font-mono text-xs font-medium uppercase tracking-wider text-brand;
+}

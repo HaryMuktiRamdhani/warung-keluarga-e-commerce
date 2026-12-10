@@ -1,0 +1,30 @@
+[
+  {
+    "id": "t1",
+    "name": "Ibu Kokom",
+    "role": "Warga Sekitar",
+    "message": "Warungnya lengkap dan banyak menyediakan makanan dan lauk pauk.",
+    "rating": 5
+  },
+  {
+    "id": "t2",
+    "name": "Pak Dede",
+    "role": "Warga Sekitar",
+    "message": "Mantap menyediakan BBM Eceran sehingga mempermudah mencari bahan bakar kendaraan di tempat yang dekat, dan tidak harus pergi jauh hanya sekadar untuk membli BBM, walaupun BBM nya cepat habis.",
+    "rating": 5
+  },
+  {
+    "id": "t3",
+    "name": "Ibu Nining",
+    "role": "Ibu Rumah Tangga",
+    "message": "Mempermudah kita membeli lauk pauk jadi kita ngga perlu ke pasar, cukup chat lewat WhatsApp saat ingin memesan makanan.",
+    "rating": 4
+  },
+  {
+    "id": "t4",
+    "name": "Ibu Siti",
+    "role": "Ibu Rumah Tangga",
+    "message": "Buka sampai malam, jadi ketika saya sedang lapar bisa membeli sesuatu ke Warung Mamah Zihan ini.",
+    "rating": 5
+  }
+]
