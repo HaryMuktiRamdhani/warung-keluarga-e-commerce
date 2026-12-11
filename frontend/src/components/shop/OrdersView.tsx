@@ -3,7 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, Loader2, MapPin, MessageCircle, PackageOpen, Wallet, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  ExternalLink,
+  ImagePlus,
+  Loader2,
+  MapPin,
+  MessageCircle,
+  PackageOpen,
+  Receipt,
+  Wallet,
+  XCircle,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useToast } from '@/components/providers/ToastProvider';
@@ -56,8 +67,9 @@ export function OrdersView() {
   const successId = params.get('success');
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [live, setLive] = useState(false);
-  const known = useRef<Map<string, OrderStatus>>(new Map());
+  const known = useRef<Map<string, Order['status']>>(new Map());
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -73,7 +85,6 @@ export function OrdersView() {
       return;
     }
     const list = (data ?? []) as Order[];
-    // beri tahu jika status berubah (mis. admin mengubah status)
     list.forEach((o) => {
       const prev = known.current.get(o.id);
       if (prev && prev !== o.status) toast.info(`Pesanan ${orderCode(o.id)} kini: ${ORDER_STATUS[o.status].label}`);
@@ -86,7 +97,6 @@ export function OrdersView() {
     setTimeout(load, 0);
   }, [load]);
 
-  // Realtime: status pesanan ter-update otomatis saat admin mengubahnya.
   useEffect(() => {
     if (!user) return;
     const supabase = createClient();
@@ -102,16 +112,59 @@ export function OrdersView() {
   }, [user, load]);
 
   async function cancelOrder(id: string) {
-    if (!window.confirm('Batalkan pesanan ini?')) return;
+    if (!window.confirm('Batalkan pesanan ini? Stok produk akan dikembalikan otomatis.')) return;
     setCancelling(id);
     try {
       await apiFetch(`/api/orders/${id}/cancel`, { method: 'POST' });
-      toast.success('Pesanan dibatalkan');
+      toast.success('Pesanan berhasil dibatalkan');
       await load();
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
       setCancelling(null);
+    }
+  }
+
+  async function handleUploadProof(order: Order, file: File) {
+    if (!user) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      toast.error('Format file harus JPG, PNG, atau WEBP');
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error('Ukuran file maksimal 3 MB');
+      return;
+    }
+
+    setUploadingId(order.id);
+    try {
+      const supabase = createClient();
+      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const filePath = `${user.id}/${order.id}-${Date.now()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('payment-proofs')
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data: pub } = supabase.storage.from('payment-proofs').getPublicUrl(filePath);
+
+      const { error: updateError } = await supabase
+        .from('orders')
+        .update({ payment_proof_url: pub.publicUrl })
+        .eq('id', order.id)
+        .eq('user_id', user.id);
+
+      if (updateError) throw updateError;
+
+      toast.success('Bukti pembayaran berhasil diunggah!');
+      await load();
+    } catch (e) {
+      toast.error(errorMessage(e) || 'Gagal mengunggah bukti pembayaran');
+    } finally {
+      setUploadingId(null);
     }
   }
 
@@ -130,7 +183,7 @@ export function OrdersView() {
           <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
           <div>
             <p className="font-semibold">Pesanan {orderCode(successId)} berhasil dibuat!</p>
-            <p className="mt-0.5">Silakan konfirmasi pesanan ke warung lewat WhatsApp agar cepat diproses.</p>
+            <p className="mt-0.5">Silakan unggah bukti transfer/QRIS atau konfirmasi ke warung lewat WhatsApp agar cepat diproses.</p>
           </div>
         </div>
       )}
@@ -151,10 +204,11 @@ export function OrdersView() {
         </div>
       ) : (
         orders.map((o) => {
+          const isNonCash = o.payment_method === 'bank_transfer' || o.payment_method === 'qris';
           const waText = encodeURIComponent(
             `Halo Warung Keluarga, saya ingin konfirmasi pesanan ${orderCode(o.id)} (${formatRupiah(o.total_amount)}) dengan metode ${paymentLabel(
               o.payment_method,
-            )}.`,
+            )}.${o.payment_proof_url ? ` Bukti bayar sudah saya unggah.` : ''}`,
           );
           return (
             <article key={o.id} className={`card p-4 sm:p-5 ${o.id === successId ? 'ring-2 ring-warung-green/40' : ''}`}>
@@ -191,6 +245,61 @@ export function OrdersView() {
                 {o.notes && <p className="sm:col-span-2">Catatan: {o.notes}</p>}
               </div>
 
+              {/* Area Bukti Transfer / QRIS */}
+              {isNonCash && (
+                <div className="mt-4 rounded-xl border border-line bg-warung-paper/70 p-3.5 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 font-medium text-warung-ink">
+                      <Receipt className="size-4 text-brand" />
+                      Bukti Pembayaran ({paymentLabel(o.payment_method)})
+                    </span>
+
+                    {o.status === 'pending' && (
+                      <label className="btn-outline cursor-pointer py-1.5! text-xs">
+                        {uploadingId === o.id ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <ImagePlus className="size-3.5" />
+                        )}
+                        {o.payment_proof_url ? 'Ganti Bukti' : 'Upload Bukti Bayar'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          disabled={uploadingId === o.id}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadProof(o, f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+
+                  {o.payment_proof_url ? (
+                    <div className="mt-2.5 flex items-center gap-3">
+                      <a href={o.payment_proof_url} target="_blank" rel="noreferrer" className="group relative block size-16 shrink-0 overflow-hidden rounded-lg border border-line">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={o.payment_proof_url} alt="Bukti bayar" className="size-full object-cover transition group-hover:scale-105" />
+                      </a>
+                      <div className="text-xs text-warung-gray">
+                        <p className="font-medium text-emerald-700 dark:text-emerald-400">Bukti transfer sudah terunggah</p>
+                        <a href={o.payment_proof_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-brand hover:underline">
+                          Lihat ukuran penuh <ExternalLink className="size-3" />
+                        </a>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-warung-gray">
+                      {o.status === 'pending'
+                        ? 'Belum ada bukti bayar. Silakan transfer/scan QRIS warung lalu unggah foto buktinya (maks. 3 MB).'
+                        : 'Tidak ada bukti pembayaran yang dilampirkan.'}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-line-strong pt-4">
                 <p className="font-display text-lg font-bold text-brand">{formatRupiah(o.total_amount)}</p>
                 <div className="flex flex-wrap gap-2">
@@ -200,11 +309,11 @@ export function OrdersView() {
                         href={`https://wa.me/${STORE.whatsapp}?text=${waText}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="btn-outline !py-2"
+                        className="btn-outline py-2!"
                       >
                         <MessageCircle className="size-4" /> Konfirmasi via WhatsApp
                       </a>
-                      <button onClick={() => cancelOrder(o.id)} disabled={cancelling === o.id} className="btn-ghost !py-2 text-rose-600 dark:text-rose-400">
+                      <button onClick={() => cancelOrder(o.id)} disabled={cancelling === o.id} className="btn-ghost py-2! text-rose-600 dark:text-rose-400">
                         {cancelling === o.id && <Loader2 className="size-4 animate-spin" />} Batalkan
                       </button>
                     </>

@@ -48,6 +48,7 @@ export interface Order {
   status: OrderStatus;
   shipping_address: string;
   payment_method: PaymentMethod;
+  payment_proof_url: string | null;
   notes: string | null;
   created_at: string;
   order_items: OrderItem[];

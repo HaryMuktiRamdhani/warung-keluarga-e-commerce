@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Loader2, MapPin, Phone, StickyNote, User, Wallet, XCircle } from 'lucide-react';
+import { ChevronDown, ExternalLink, Loader2, MapPin, Phone, Receipt, StickyNote, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from './PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/providers/ToastProvider';
@@ -33,7 +33,6 @@ export function AdminOrdersView() {
   const load = useCallback(async () => {
     try {
       const data = await apiFetch<Order[]>('/api/admin/orders');
-      // notifikasi pesanan baru (bukan saat load pertama)
       if (!firstLoad.current) {
         const fresh = data.filter((o) => !knownIds.current.has(o.id));
         if (fresh.length) toast.info(`🔔 ${fresh.length} pesanan baru masuk!`);
@@ -51,7 +50,6 @@ export function AdminOrdersView() {
     setTimeout(load, 0);
   }, [load]);
 
-  // Realtime: setiap perubahan tabel orders -> muat ulang daftar (debounce ringan).
   useEffect(() => {
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -127,16 +125,23 @@ export function AdminOrdersView() {
           {visible.map((o) => {
             const open = openId === o.id;
             const closed = o.status === 'cancelled';
+            const isNonCash = o.payment_method === 'bank_transfer' || o.payment_method === 'qris';
             return (
               <li key={o.id} className="card overflow-hidden">
                 <button
                   onClick={() => setOpenId(open ? null : o.id)}
-                  className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-black/[0.02] dark:hover:bg-white/5"
+                  className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-black/2 dark:hover:bg-white/5"
                   aria-expanded={open}
                 >
                   <div className="min-w-0">
-                    <p className="font-display font-bold">
-                      {orderCode(o.id)} <span className="font-sans text-sm font-medium text-warung-gray">· {o.profiles?.full_name ?? 'Customer'}</span>
+                    <p className="flex flex-wrap items-center gap-2 font-display font-bold">
+                      <span>{orderCode(o.id)}</span>
+                      <span className="font-sans text-sm font-medium text-warung-gray">· {o.profiles?.full_name ?? 'Customer'}</span>
+                      {o.payment_proof_url && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-[11px] font-medium text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                          <Receipt className="size-3" /> Bukti Bayar
+                        </span>
+                      )}
                     </p>
                     <p className="text-xs text-warung-gray">{formatDate(o.created_at)}</p>
                   </div>
@@ -179,6 +184,28 @@ export function AdminOrdersView() {
                       )}
                     </div>
 
+                    {/* Bukti Pembayaran Pelanggan */}
+                    {isNonCash && (
+                      <div className="rounded-xl border border-line bg-warung-paper/70 p-3 text-sm">
+                        <p className="flex items-center gap-2 font-medium">
+                          <Receipt className="size-4 text-brand" /> Bukti Transfer / QRIS
+                        </p>
+                        {o.payment_proof_url ? (
+                          <div className="mt-2 flex items-center gap-3">
+                            <a href={o.payment_proof_url} target="_blank" rel="noreferrer" className="block size-20 shrink-0 overflow-hidden rounded-lg border border-line">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={o.payment_proof_url} alt="Bukti transfer pelanggan" className="size-full object-cover" />
+                            </a>
+                            <a href={o.payment_proof_url} target="_blank" rel="noreferrer" className="btn-outline py-1.5! text-xs">
+                              Buka Foto Bukti Bayar <ExternalLink className="size-3.5" />
+                            </a>
+                          </div>
+                        ) : (
+                          <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Pelanggan belum mengunggah bukti pembayaran.</p>
+                        )}
+                      </div>
+                    )}
+
                     <ul className="divide-y divide-line rounded-xl bg-warung-paper px-3 text-sm">
                       {o.order_items.map((it) => (
                         <li key={it.id} className="flex justify-between gap-3 py-2.5">
@@ -199,7 +226,7 @@ export function AdminOrdersView() {
                       <label className="flex items-center gap-2 text-sm font-medium">
                         Status:
                         <select
-                          className="input !w-auto !py-2"
+                          className="input w-auto! py-2!"
                           value={o.status}
                           disabled={busyId === o.id || closed}
                           onChange={(e) => changeStatus(o, e.target.value as OrderStatus)}
@@ -213,7 +240,7 @@ export function AdminOrdersView() {
                       </label>
                       {busyId === o.id && <Loader2 className="size-4 animate-spin text-warung-gray" />}
                       {!closed && o.status !== 'completed' && (
-                        <button onClick={() => changeStatus(o, 'cancelled')} disabled={busyId === o.id} className="btn-ghost !py-2 text-rose-600 dark:text-rose-400">
+                        <button onClick={() => changeStatus(o, 'cancelled')} disabled={busyId === o.id} className="btn-ghost py-2! text-rose-600 dark:text-rose-400">
                           <XCircle className="size-4" /> Batalkan Pesanan
                         </button>
                       )}
