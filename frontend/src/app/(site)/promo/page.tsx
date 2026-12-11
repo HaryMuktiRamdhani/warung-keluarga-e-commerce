@@ -9,7 +9,6 @@ import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch } from '@/lib/api';
 import { formatDate, formatRupiah } from '@/lib/format';
 import type { PromoCoupon } from '@/lib/types';
-import promos from '@/content/promos.json';
 
 const GROUPS = [
   { type: 'harian', title: 'Promo Hari Ini' },
@@ -35,15 +34,18 @@ export default function PromoPage() {
     setTimeout(() => setCopied(null), 2500);
   }
 
+  // Filter kupon yang memiliki nominal/persen diskon untuk bagian Kode Voucher
+  const discountCoupons = coupons.filter((c) => c.discount_value > 0);
+
   return (
     <section className="container-page py-14">
       <PageHeading eyebrow="Penawaran Spesial" title="Promo & Voucher Warung" />
 
-      {coupons.length > 0 && (
+      {discountCoupons.length > 0 && (
         <div className="mt-10">
           <SectionHeading title="Kode Voucher Belanja Aktif" align="left" />
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {coupons.map((c) => (
+            {discountCoupons.map((c) => (
               <div key={c.id} className="card flex flex-col justify-between gap-4 border-2 border-dashed border-warung-green/30 p-5">
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -82,7 +84,17 @@ export default function PromoPage() {
       )}
 
       {GROUPS.map((group) => {
-        const items = (promos as Promo[]).filter((p) => p.type === group.type);
+        const items: Promo[] = coupons
+          .filter((c) => c.promo_type === group.type && c.image_url)
+          .map((c) => ({
+            id: c.id,
+            type: c.promo_type,
+            title: c.title,
+            description: c.description || '',
+            image: c.image_url!,
+            expiresAt: c.expires_at || '',
+          }));
+
         if (items.length === 0) return null;
         return (
           <div key={group.type} className="mt-14 first:mt-10">

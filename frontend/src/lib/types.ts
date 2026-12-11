@@ -81,14 +81,16 @@ export interface PromoCoupon {
   id: string;
   code: string;
   title: string;
-  description: string | null;
+  description?: string | null;
   promo_type: 'harian' | 'mingguan' | 'bulanan';
   discount_type: 'fixed' | 'percent';
   discount_value: number;
-  max_discount: number | null;
+  max_discount?: number | null;
   min_purchase: number;
-  usage_limit: number | null;
+  usage_limit?: number | null;
   used_count: number;
-  expires_at: string | null;
+  image_url?: string | null;
+  expires_at?: string | null;
   is_active: boolean;
+  created_at?: string;
 }
