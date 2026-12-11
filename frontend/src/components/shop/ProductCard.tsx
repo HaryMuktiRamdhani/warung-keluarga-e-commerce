@@ -29,7 +29,7 @@ export function ProductCard({ product, onView }: { product: Product; onView: (p:
       transition={{ duration: 0.35 }}
       className="group relative flex flex-col overflow-hidden rounded-2xl bg-surface shadow-soft ring-1 ring-line transition-shadow hover:shadow-soft-lg"
     >
-      <div className="receipt-edge-bottom relative aspect-[4/3] w-full overflow-hidden bg-warung-paper-dim">
+      <div className="receipt-edge-bottom relative aspect-4/3 w-full overflow-hidden bg-warung-paper-dim">
         {product.image_url && !broken ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -74,7 +74,7 @@ export function ProductCard({ product, onView }: { product: Product; onView: (p:
             </span>
           )}
         </div>
-        <button onClick={handleAdd} disabled={soldOut || busy} className="btn-primary mt-auto w-full !px-3">
+        <button onClick={handleAdd} disabled={soldOut || busy} className="btn-primary mt-auto w-full px-3!">
           {busy ? <Loader2 className="size-4 animate-spin" /> : <ShoppingCart className="size-4" />}
           <span className="sm:hidden">Tambah</span>
           <span className="hidden sm:inline">Tambah ke Keranjang</span>

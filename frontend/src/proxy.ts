@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { updateSession } from '@/lib/supabase/session';
 
-const PROTECTED = ['/cart', '/orders'];
+const PROTECTED = ['/cart', '/orders', '/profile'];
 
 function redirectTo(request: NextRequest, source: NextResponse, pathname: string, search = '') {
   const url = request.nextUrl.clone();

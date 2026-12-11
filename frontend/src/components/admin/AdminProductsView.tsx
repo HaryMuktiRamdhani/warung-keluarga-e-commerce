@@ -1,27 +1,42 @@
-'use client';
+"use client";
 
-import { useEffect, useMemo, useState } from 'react';
-import { Eye, EyeOff, ImageOff, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { PageHeader } from './PageHeader';
-import { ProductFormModal } from './ProductFormModal';
-import { useToast } from '@/components/providers/ToastProvider';
-import { apiFetch, errorMessage } from '@/lib/api';
-import { formatRupiah } from '@/lib/format';
-import { LOW_STOCK_THRESHOLD } from '@/lib/constants';
-import type { Product } from '@/lib/types';
+import { useEffect, useMemo, useState } from "react";
+import {
+  Eye,
+  EyeOff,
+  ImageOff,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { PageHeader } from "./PageHeader";
+import { ProductFormModal } from "./ProductFormModal";
+import { useToast } from "@/components/providers/ToastProvider";
+import { apiFetch, errorMessage } from "@/lib/api";
+import { formatRupiah } from "@/lib/format";
+import { LOW_STOCK_THRESHOLD } from "@/lib/constants";
+import type { Product } from "@/lib/types";
 
-const DEFAULT_CATEGORIES = ['Makanan', 'Minuman', 'Sembako', 'Kebutuhan Harian', 'Lauk Pauk'];
+const DEFAULT_CATEGORIES = [
+  "Makanan",
+  "Minuman",
+  "Sembako",
+  "Kebutuhan Harian",
+  "Lauk Pauk",
+];
 
 export function AdminProductsView() {
   const toast = useToast();
   const [products, setProducts] = useState<Product[] | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Product | null>(null);
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<Product[]>('/api/admin/products')
+    apiFetch<Product[]>("/api/admin/products")
       .then(setProducts)
       .catch((e) => {
         toast.error(errorMessage(e));
@@ -30,19 +45,32 @@ export function AdminProductsView() {
   }, [toast]);
 
   const categories = useMemo(
-    () => Array.from(new Set([...DEFAULT_CATEGORIES, ...(products ?? []).map((p) => p.category)])).sort(),
+    () =>
+      Array.from(
+        new Set([
+          ...DEFAULT_CATEGORIES,
+          ...(products ?? []).map((p) => p.category),
+        ]),
+      ).sort(),
     [products],
   );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (products ?? []).filter((p) => !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
+    return (products ?? []).filter(
+      (p) =>
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q),
+    );
   }, [products, query]);
 
   function upsert(p: Product) {
     setProducts((prev) => {
       const list = prev ?? [];
-      return list.some((x) => x.id === p.id) ? list.map((x) => (x.id === p.id ? p : x)) : [p, ...list];
+      return list.some((x) => x.id === p.id)
+        ? list.map((x) => (x.id === p.id ? p : x))
+        : [p, ...list];
     });
     setEditing(null);
     setCreating(false);
@@ -52,11 +80,13 @@ export function AdminProductsView() {
     setBusyId(p.id);
     try {
       const updated = await apiFetch<Product>(`/api/admin/products/${p.id}`, {
-        method: 'PUT',
+        method: "PUT",
         body: JSON.stringify({ is_active: !p.is_active }),
       });
       upsert(updated);
-      toast.success(updated.is_active ? 'Produk diaktifkan' : 'Produk dinonaktifkan');
+      toast.success(
+        updated.is_active ? "Produk diaktifkan" : "Produk dinonaktifkan",
+      );
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -65,12 +95,17 @@ export function AdminProductsView() {
   }
 
   async function remove(p: Product) {
-    if (!window.confirm(`Hapus permanen “${p.name}”? Riwayat pesanan lama tetap tersimpan. Tindakan ini tidak bisa dibatalkan.`)) return;
+    if (
+      !window.confirm(
+        `Hapus permanen “${p.name}”? Riwayat pesanan lama tetap tersimpan. Tindakan ini tidak bisa dibatalkan.`,
+      )
+    )
+      return;
     setBusyId(p.id);
     try {
-      await apiFetch(`/api/admin/products/${p.id}`, { method: 'DELETE' });
+      await apiFetch(`/api/admin/products/${p.id}`, { method: "DELETE" });
       setProducts((prev) => prev?.filter((x) => x.id !== p.id) ?? prev);
-      toast.success('Produk dihapus');
+      toast.success("Produk dihapus");
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -92,7 +127,12 @@ export function AdminProductsView() {
 
       <div className="relative mb-4 max-w-md">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-warung-gray" />
-        <input className="input pl-10!" placeholder="Cari produk atau kategori…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input
+          className="input pl-10!"
+          placeholder="Cari produk atau kategori…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
 
       {products === null ? (
@@ -100,17 +140,28 @@ export function AdminProductsView() {
           <Loader2 className="size-8 animate-spin" />
         </div>
       ) : filtered.length === 0 ? (
-        <div className="card px-6 py-16 text-center text-sm text-warung-gray">Produk tidak ditemukan.</div>
+        <div className="card px-6 py-16 text-center text-sm text-warung-gray">
+          Produk tidak ditemukan.
+        </div>
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {filtered.map((p) => {
             const low = p.stock < LOW_STOCK_THRESHOLD;
             return (
-              <li key={p.id} className={`card flex gap-3 p-3 sm:p-4 ${p.is_active ? '' : 'opacity-70'}`}>
+              <li
+                key={p.id}
+                className={`card flex gap-3 p-3 sm:p-4 ${p.is_active ? "" : "opacity-70"}`}
+              >
                 <div className="size-20 shrink-0 overflow-hidden rounded-xl bg-warung-paper-dim sm:size-24">
                   {p.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.image_url} alt={p.name} loading="lazy" referrerPolicy="no-referrer" className="size-full object-cover" />
+                    <img
+                      src={p.image_url}
+                      alt={p.name}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="size-full object-cover"
+                    />
                   ) : (
                     <div className="grid size-full place-items-center text-warung-gray/50">
                       <ImageOff className="size-6" />
@@ -119,26 +170,52 @@ export function AdminProductsView() {
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="line-clamp-2 text-sm font-semibold sm:text-base">{p.name}</h3>
-                    {!p.is_active && <span className="shrink-0 rounded-full bg-gray-200 dark:bg-white/15 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:text-gray-300">Nonaktif</span>}
+                    <h3 className="line-clamp-2 text-sm font-semibold sm:text-base">
+                      {p.name}
+                    </h3>
+                    {!p.is_active && (
+                      <span className="shrink-0 rounded-full bg-gray-200 dark:bg-white/15 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:text-gray-300">
+                        Nonaktif
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-warung-gray">{p.category}</p>
                   <p className="mt-1 text-sm">
-                    <span className="font-display font-bold text-brand">{formatRupiah(p.price)}</span>
+                    <span className="font-display font-bold text-brand">
+                      {formatRupiah(p.price)}
+                    </span>
                     <span className="text-warung-gray"> / {p.unit}</span>
-                    <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${low ? 'bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'}`}>
+                    <span
+                      className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${low ? "bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300" : "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"}`}
+                    >
                       Stok {p.stock}
                     </span>
                   </p>
                   <div className="mt-auto flex flex-wrap gap-1 pt-2">
-                    <button onClick={() => setEditing(p)} className="btn-outline px-3! py-1.5! text-xs!" disabled={busyId === p.id}>
+                    <button
+                      onClick={() => setEditing(p)}
+                      className="btn-outline px-3! py-1.5! text-xs!"
+                      disabled={busyId === p.id}
+                    >
                       <Pencil className="size-3.5" /> Edit
                     </button>
-                    <button onClick={() => toggleActive(p)} className="btn-ghost px-3! py-1.5! text-xs!" disabled={busyId === p.id}>
-                      {p.is_active ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                      {p.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                    <button
+                      onClick={() => toggleActive(p)}
+                      className="btn-ghost px-3! py-1.5! text-xs!"
+                      disabled={busyId === p.id}
+                    >
+                      {p.is_active ? (
+                        <EyeOff className="size-3.5" />
+                      ) : (
+                        <Eye className="size-3.5" />
+                      )}
+                      {p.is_active ? "Nonaktifkan" : "Aktifkan"}
                     </button>
-                    <button onClick={() => remove(p)} className="btn-ghost px-3! py-1.5! text-xs! text-rose-600 dark:text-rose-400" disabled={busyId === p.id}>
+                    <button
+                      onClick={() => remove(p)}
+                      className="btn-ghost px-3! py-1.5! text-xs! text-rose-600 dark:text-rose-400"
+                      disabled={busyId === p.id}
+                    >
                       <Trash2 className="size-3.5" /> Hapus
                     </button>
                   </div>
@@ -151,7 +228,7 @@ export function AdminProductsView() {
 
       {(creating || editing) && (
         <ProductFormModal
-          key={editing?.id ?? 'new'}
+          key={editing?.id ?? "new"}
           product={editing}
           categories={categories}
           onClose={() => {

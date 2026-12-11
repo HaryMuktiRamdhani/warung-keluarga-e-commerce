@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, LogIn, LogOut, Menu, Package, ShoppingCart, X } from 'lucide-react';
+import { ChevronDown, LogIn, LogOut, Menu, Package, ShoppingCart, User, X } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -104,6 +104,9 @@ export function Navbar() {
                 </button>
                 {menu && (
                   <div className="absolute right-0 mt-2 w-52 overflow-hidden rounded-xl border border-line bg-surface shadow-soft-lg">
+                    <Link href="/profile" className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10">
+                      <User className="size-4" /> Profil Saya
+                    </Link>
                     <Link href="/orders" className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10">
                       <Package className="size-4" /> Pesanan Saya
                     </Link>
@@ -155,6 +158,9 @@ export function Navbar() {
               <li className="mt-1 border-t border-line pt-2">
                 {user ? (
                   <div className="flex flex-col gap-1">
+                    <Link href="/profile" className="flex items-center gap-2 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10">
+                      <User className="size-5" /> Profil Saya
+                    </Link>
                     <Link href="/orders" className="flex items-center gap-2 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10">
                       <Package className="size-5" /> Pesanan Saya
                     </Link>
