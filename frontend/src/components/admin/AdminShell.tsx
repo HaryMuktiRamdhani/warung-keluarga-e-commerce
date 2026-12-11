@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, LogOut, Package, ShoppingBag, Users } from 'lucide-react';
+import { LayoutDashboard, LogOut, Package, ShoppingBag, Ticket, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 const NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/orders', label: 'Pesanan', icon: ShoppingBag },
   { href: '/products', label: 'Produk', icon: Package },
+  { href: '/promos', label: 'Promo & Kupon', icon: Ticket },
   { href: '/customers', label: 'Customer', icon: Users },
 ];
 

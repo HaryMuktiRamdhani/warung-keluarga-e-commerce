@@ -5,6 +5,9 @@ import { HttpError, unwrap } from '../lib/errors';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { orderStatusSchema, productSchema, productUpdateSchema, uuidParam, ORDER_STATUSES } from '../lib/validation';
 
+const promoSchema = z.object({}).passthrough();
+const promoUpdateSchema = z.object({}).partial().passthrough();
+
 export const adminRouter = Router();
 
 // Semua endpoint admin: wajib login + role admin.
@@ -98,4 +101,30 @@ adminRouter.patch('/orders/:id/status', async (req, res) => {
 
 adminRouter.get('/customers', async (_req, res) => {
   res.json({ data: unwrap(await supabaseAdmin.rpc('admin_customers')) });
+});
+
+/* ------------------------------- Promo & Kupon ------------------------------- */
+
+adminRouter.get('/promos', async (_req, res) => {
+  const promos = unwrap(await supabaseAdmin.from('promos').select('*').order('created_at', { ascending: false }));
+  res.json({ data: promos });
+});
+
+adminRouter.post('/promos', async (req, res) => {
+  const body = promoSchema.parse(req.body);
+  const promo = unwrap(await supabaseAdmin.from('promos').insert(body).select().single());
+  res.status(201).json({ data: promo });
+});
+
+adminRouter.put('/promos/:id', async (req, res) => {
+  const { id } = uuidParam.parse(req.params);
+  const body = promoUpdateSchema.parse(req.body);
+  const promo = unwrap(await supabaseAdmin.from('promos').update(body).eq('id', id).select().single());
+  res.json({ data: promo });
+});
+
+adminRouter.delete('/promos/:id', async (req, res) => {
+  const { id } = uuidParam.parse(req.params);
+  unwrap(await supabaseAdmin.from('promos').delete().eq('id', id));
+  res.json({ data: { id } });
 });

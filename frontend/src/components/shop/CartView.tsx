@@ -3,14 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ImageOff, Loader2, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
+import { ImageOff, Loader2, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { useCart } from '@/components/providers/CartProvider';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch, errorMessage } from '@/lib/api';
 import { formatRupiah } from '@/lib/format';
 import { PAYMENT_METHODS } from '@/lib/constants';
-import type { Order, PaymentMethod } from '@/lib/types';
+import type { Order, PaymentMethod, PromoCoupon } from '@/lib/types';
 
 export function CartView() {
   const { items, loading, total, setQuantity, removeItem, refresh, clearLocal } = useCart();
@@ -24,15 +24,58 @@ export function CartView() {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Isi alamat otomatis dari profil (sekali, selama user belum mengetik).
+  // State Kode Kupon
+  const [availablePromos, setAvailablePromos] = useState<PromoCoupon[]>([]);
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; title: string; discount_amount: number } | null>(null);
+  const [checkingPromo, setCheckingPromo] = useState(false);
+
   useEffect(() => {
     if (!addressTouched && profile?.address) setAddress(profile.address);
   }, [profile?.address, addressTouched]);
 
-  // Pastikan stok & harga terbaru saat membuka keranjang.
   useEffect(() => {
     refresh();
+    apiFetch<PromoCoupon[]>('/api/promos')
+      .then(setAvailablePromos)
+      .catch(() => setAvailablePromos([]));
   }, [refresh]);
+
+  // Hitung ulang diskon otomatis jika jumlah item/total keranjang berubah
+  useEffect(() => {
+    if (!appliedPromo || total <= 0) return;
+    apiFetch<{ code: string; title: string; discount_amount: number }>('/api/promos/validate', {
+      method: 'POST',
+      body: JSON.stringify({ code: appliedPromo.code, subtotal: total }),
+    })
+      .then(setAppliedPromo)
+      .catch(() => setAppliedPromo(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [total]);
+
+  async function applyCoupon(targetCode?: string) {
+    const codeToUse = (targetCode ?? promoInput).trim().toUpperCase();
+    if (!codeToUse) {
+      toast.error('Masukkan kode kupon terlebih dahulu');
+      return;
+    }
+    setCheckingPromo(true);
+    try {
+      const res = await apiFetch<{ code: string; title: string; discount_amount: number }>('/api/promos/validate', {
+        method: 'POST',
+        body: JSON.stringify({ code: codeToUse, subtotal: total }),
+      });
+      setAppliedPromo(res);
+      setPromoInput(res.code);
+      toast.success(`Kupon ${res.code} berhasil diterapkan!`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setCheckingPromo(false);
+    }
+  }
+
+  const finalTotal = Math.max(0, total - (appliedPromo?.discount_amount ?? 0));
 
   async function handleCheckout() {
     if (address.trim().length < 10) {
@@ -43,14 +86,19 @@ export function CartView() {
     try {
       const order = await apiFetch<Order>('/api/checkout', {
         method: 'POST',
-        body: JSON.stringify({ shipping_address: address.trim(), payment_method: payment, notes: notes.trim() || null }),
+        body: JSON.stringify({
+          shipping_address: address.trim(),
+          payment_method: payment,
+          notes: notes.trim() || null,
+          promo_code: appliedPromo?.code ?? null,
+        }),
       });
       clearLocal();
       toast.success('Pesanan berhasil dibuat!');
       router.push(`/orders?success=${order.id}`);
     } catch (e) {
       toast.error(errorMessage(e));
-      await refresh(); // stok mungkin berubah
+      await refresh();
     } finally {
       setSubmitting(false);
     }
@@ -141,6 +189,66 @@ export function CartView() {
       <aside className="card h-fit space-y-5 p-5 lg:sticky lg:top-24">
         <h2 className="text-lg font-bold">Ringkasan & Pengiriman</h2>
 
+        {/* Bagian Kode Promo / Voucher */}
+        <div className="rounded-xl border border-line bg-warung-paper/70 p-3.5">
+          <label htmlFor="promo" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-brand">
+            <Tag className="size-3.5" /> Kode Promo / Voucher
+          </label>
+          {appliedPromo ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-emerald-500/15 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-300">
+              <div>
+                <p className="font-mono font-bold">{appliedPromo.code}</p>
+                <p className="text-xs">Potongan {formatRupiah(appliedPromo.discount_amount)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAppliedPromo(null);
+                  setPromoInput('');
+                }}
+                aria-label="Hapus kupon"
+                className="rounded-lg p-1 hover:bg-black/10"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                id="promo"
+                className="input py-2! font-mono uppercase text-sm"
+                placeholder="Masukkan kode…"
+                value={promoInput}
+                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+              />
+              <button
+                type="button"
+                onClick={() => applyCoupon()}
+                disabled={checkingPromo || !promoInput.trim()}
+                className="btn-outline shrink-0 py-2! text-xs"
+              >
+                {checkingPromo ? <Loader2 className="size-4 animate-spin" /> : 'Pakai'}
+              </button>
+            </div>
+          )}
+
+          {!appliedPromo && availablePromos.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {availablePromos.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => applyCoupon(c.code)}
+                  className="rounded-full border border-warung-green/30 bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-brand hover:bg-warung-green hover:text-white"
+                  title={`${c.title} (Min. ${formatRupiah(c.min_purchase)})`}
+                >
+                  {c.code}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div>
           <label htmlFor="address" className="label">
             Alamat Pengiriman
@@ -194,16 +302,22 @@ export function CartView() {
 
         <div className="space-y-1.5 border-t border-dashed border-line-strong pt-4 text-sm">
           <div className="flex justify-between text-warung-gray">
-            <span>Jumlah barang</span>
-            <span>{items.reduce((s, i) => s + i.quantity, 0)}</span>
+            <span>Subtotal ({items.reduce((s, i) => s + i.quantity, 0)} barang)</span>
+            <span>{formatRupiah(total)}</span>
           </div>
-          <div className="flex items-baseline justify-between">
-            <span className="font-semibold">Total</span>
-            <span className="font-display text-xl font-bold text-brand">{formatRupiah(total)}</span>
+          {appliedPromo && (
+            <div className="flex justify-between font-medium text-emerald-700 dark:text-emerald-400">
+              <span>Diskon ({appliedPromo.code})</span>
+              <span>-{formatRupiah(appliedPromo.discount_amount)}</span>
+            </div>
+          )}
+          <div className="flex items-baseline justify-between pt-1">
+            <span className="font-semibold">Total Bayar</span>
+            <span className="font-display text-xl font-bold text-brand">{formatRupiah(finalTotal)}</span>
           </div>
         </div>
 
-        <button onClick={handleCheckout} disabled={submitting} className="btn-primary w-full !py-3">
+        <button onClick={handleCheckout} disabled={submitting} className="btn-primary w-full py-3!">
           {submitting && <Loader2 className="size-4 animate-spin" />}
           Checkout Sekarang
         </button>

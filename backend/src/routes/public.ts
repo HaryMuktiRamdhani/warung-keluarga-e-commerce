@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabaseAdmin } from '../lib/supabase';
-import { unwrap } from '../lib/errors';
+import { HttpError, unwrap } from '../lib/errors';
 
 export const publicRouter = Router();
 
@@ -31,4 +31,68 @@ publicRouter.get('/products', async (req, res) => {
   }
 
   res.json({ data: unwrap(await query) });
+});
+
+/** Daftar promo/kupon yang sedang aktif dan belum kedaluwarsa (publik). */
+publicRouter.get('/promos', async (_req, res) => {
+  const nowIso = new Date().toISOString();
+  const data = unwrap(
+    await supabaseAdmin
+      .from('promos')
+      .select('id, code, title, description, promo_type, discount_type, discount_value, max_discount, min_purchase, usage_limit, used_count, expires_at')
+      .eq('is_active', true)
+      .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+      .order('created_at', { ascending: false }),
+  );
+
+  const available = (data ?? []).filter((p: any) => p.usage_limit === null || p.used_count < p.usage_limit);
+  res.json({ data: available });
+});
+
+/** Cek validitas kode kupon dan hitung nominal potongan di keranjang. */
+publicRouter.post('/promos/validate', async (req, res) => {
+  const { code, subtotal } = z
+    .object({
+      code: z.string().trim().min(1, 'Masukkan kode kupon'),
+      subtotal: z.number().min(0),
+    })
+    .parse(req.body);
+
+  const cleanCode = code.toUpperCase();
+  const { data: promo } = await supabaseAdmin.from('promos').select('*').eq('code', cleanCode).maybeSingle();
+
+  if (!promo || !promo.is_active) {
+    throw new HttpError(400, 'INVALID_PROMO', `Kode kupon "${cleanCode}" tidak ditemukan atau tidak aktif`);
+  }
+  if (promo.expires_at && new Date(promo.expires_at) <= new Date()) {
+    throw new HttpError(400, 'PROMO_EXPIRED', `Kode kupon "${cleanCode}" sudah kedaluwarsa`);
+  }
+  if (promo.usage_limit !== null && promo.used_count >= promo.usage_limit) {
+    throw new HttpError(400, 'PROMO_LIMIT', `Kuota kode kupon "${cleanCode}" sudah habis`);
+  }
+  if (subtotal < Number(promo.min_purchase)) {
+    throw new HttpError(
+      400,
+      'PROMO_MIN_PURCHASE',
+      `Minimal belanja Rp ${Number(promo.min_purchase).toLocaleString('id-ID')} untuk memakai kupon ini`,
+    );
+  }
+
+  let discount =
+    promo.discount_type === 'fixed'
+      ? Number(promo.discount_value)
+      : Math.floor((subtotal * Number(promo.discount_value)) / 100);
+
+  if (promo.discount_type === 'percent' && promo.max_discount && discount > Number(promo.max_discount)) {
+    discount = Number(promo.max_discount);
+  }
+  if (discount > subtotal) discount = subtotal;
+
+  res.json({
+    data: {
+      code: promo.code,
+      title: promo.title,
+      discount_amount: discount,
+    },
+  });
 });

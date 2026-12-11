@@ -38,6 +38,7 @@ customerRouter.post('/checkout', checkoutLimiter, async (req, res) => {
       p_shipping_address: body.shipping_address,
       p_payment_method: body.payment_method,
       p_notes: body.notes,
+      p_promo_code: body.promo_code,
     }),
   ) as string;
 

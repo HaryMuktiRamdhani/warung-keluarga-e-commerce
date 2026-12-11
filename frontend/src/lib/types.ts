@@ -76,3 +76,19 @@ export interface AdminCustomer {
   order_count: number;
   total_spent: number;
 }
+
+export interface PromoCoupon {
+  id: string;
+  code: string;
+  title: string;
+  description: string | null;
+  promo_type: 'harian' | 'mingguan' | 'bulanan';
+  discount_type: 'fixed' | 'percent';
+  discount_value: number;
+  max_discount: number | null;
+  min_purchase: number;
+  usage_limit: number | null;
+  used_count: number;
+  expires_at: string | null;
+  is_active: boolean;
+}

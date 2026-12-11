@@ -19,6 +19,13 @@ export const checkoutSchema = z.object({
     .optional()
     .nullable()
     .transform((v) => (v ? v : null)),
+  promo_code: z
+    .string()
+    .trim()
+    .max(40, 'Kode promo terlalu panjang')
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v.toUpperCase() : null)),
 });
 
 export const orderStatusSchema = z.object({
@@ -55,5 +62,35 @@ export const productSchema = z.object({
 });
 
 export const productUpdateSchema = productSchema.partial().refine((v) => Object.keys(v).length > 0, {
+  error: 'Tidak ada data yang diubah',
+});
+
+export const promoSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(3, 'Kode kupon minimal 3 karakter')
+    .max(30, 'Kode kupon maksimal 30 karakter')
+    .regex(/^[A-Za-z0-9_-]+$/, 'Kode hanya boleh huruf, angka, tanda hubung (-), atau garis bawah (_)')
+    .transform((v) => v.toUpperCase()),
+  title: z.string().trim().min(2, 'Judul promo wajib diisi').max(120),
+  description: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null)),
+  promo_type: z.enum(['harian', 'mingguan', 'bulanan']).default('harian'),
+  discount_type: z.enum(['fixed', 'percent']),
+  discount_value: z.coerce.number().int().min(1, 'Nilai potongan minimal 1'),
+  max_discount: z.coerce.number().int().min(1).nullable().optional().transform((v) => v || null),
+  min_purchase: z.coerce.number().int().min(0).default(0),
+  usage_limit: z.coerce.number().int().min(1).nullable().optional().transform((v) => v || null),
+  expires_at: z.string().nullable().optional().transform((v) => (v ? v : null)),
+  is_active: z.boolean().default(true),
+});
+
+export const promoUpdateSchema = promoSchema.partial().refine((v) => Object.keys(v).length > 0, {
   error: 'Tidak ada data yang diubah',
 });
