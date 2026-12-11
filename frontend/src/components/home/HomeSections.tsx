@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { FaWhatsapp } from 'react-icons/fa';
 import { Reveal } from '@/components/ui/Reveal';
@@ -8,10 +11,10 @@ import { PromoCard, type Promo } from '@/components/ui/PromoCard';
 import { TestimonialCarousel } from '@/components/ui/TestimonialCarousel';
 import type { Testimonial } from '@/components/ui/TestimonialCard';
 import { ProductGrid } from '@/components/shop/ProductGrid';
+import { apiFetch } from '@/lib/api';
 import { site, waLink } from '@/lib/site';
-import promos from '@/content/promos.json';
 import testimonials from '@/content/testimonials.json';
-import type { Product } from '@/lib/types';
+import type { Product, PromoCoupon } from '@/lib/types';
 
 export function KeunggulanSection() {
   return (
@@ -69,14 +72,47 @@ export function StatistikSection() {
 }
 
 export function PromoHighlightSection() {
+  const [items, setItems] = useState<Promo[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    apiFetch<PromoCoupon[]>('/api/promos')
+      .then((data) => {
+        const mapped: Promo[] = data
+          .filter((c) => c.image_url)
+          .slice(0, 3)
+          .map((c) => ({
+            id: c.id,
+            type: c.promo_type,
+            title: c.title,
+            description: c.description || '',
+            image: c.image_url!,
+            expiresAt: c.expires_at || '',
+          }));
+        setItems(mapped);
+      })
+      .catch(() => setItems([]))
+      .finally(() => setLoading(false));
+  }, []);
+
   return (
     <section className="container-page py-20">
       <SectionHeading eyebrow="Jangan Sampai Terlewat" title="Promo Berlangsung" />
-      <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {(promos as Promo[]).map((promo) => (
-          <PromoCard key={promo.id} promo={promo} />
-        ))}
-      </div>
+      {loading ? (
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="card h-72 animate-pulse bg-warung-paper-dim" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <p className="mt-12 text-center text-sm text-warung-gray">Belum ada promo berlangsung saat ini.</p>
+      ) : (
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((promo) => (
+            <PromoCard key={promo.id} promo={promo} />
+          ))}
+        </div>
+      )}
       <Reveal className="mt-10 flex justify-center">
         <Link href="/promo" className="btn-primary px-6! py-3!">
           Lihat Semua Promo
