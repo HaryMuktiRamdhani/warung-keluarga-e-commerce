@@ -37,7 +37,7 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
     <AnimatePresence>
       {product && (
         <motion.div
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-90 flex items-center justify-center bg-black/50 p-4"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -90,7 +90,7 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
                 {formatRupiah(product.price)}
                 <span className="ml-1 text-sm font-normal text-warung-gray">/{product.unit}</span>
               </span>
-              <button onClick={handleAdd} disabled={product.stock <= 0 || busy} className="btn-primary mt-1 w-full !py-3">
+              <button onClick={handleAdd} disabled={product.stock <= 0 || busy} className="btn-primary mt-1 w-full py-3!">
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <ShoppingCart className="size-4" />}
                 Tambah ke Keranjang
               </button>
@@ -98,7 +98,7 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
                 href={waLink(`Halo, saya ingin menanyakan ketersediaan ${product.name}.`)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-outline w-full !py-3"
+                className="btn-outline w-full py-3!"
               >
                 <FaWhatsapp /> Tanya via WhatsApp
               </a>
