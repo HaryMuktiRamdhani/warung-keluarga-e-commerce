@@ -39,7 +39,7 @@ publicRouter.get('/promos', async (_req, res) => {
   const data = unwrap(
     await supabaseAdmin
       .from('promos')
-      .select('id, code, title, description, promo_type, discount_type, discount_value, max_discount, min_purchase, usage_limit, used_count, expires_at')
+      .select('id, code, title, description, promo_type, discount_type, discount_value, max_discount, min_purchase, usage_limit, used_count, image_url, expires_at')
       .eq('is_active', true)
       .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
       .order('created_at', { ascending: false }),
