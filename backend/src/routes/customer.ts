@@ -38,16 +38,16 @@ customerRouter.post('/checkout', checkoutLimiter, async (req, res) => {
   const settings = unwrap(await supabaseAdmin.from('store_settings').select('*').eq('id', 1).single()) as StoreSettings;
 
   // Hitung jarak & cek subtotal keranjang untuk validasi COD
-  const cartRows = unwrap(
+  const cartRows = (unwrap(
     await supabaseAdmin
       .from('cart_items')
       .select('quantity, products(price)')
       .eq('user_id', userId),
-  ) as unknown as Array<{ quantity: number; products: { price: number } | Array<{ price: number }> | null }>;
+  ) ?? []) as Array<{ quantity: number; products: { price: number } | { price: number }[] | null }>;
 
-  const subtotal = (cartRows ?? []).reduce((sum, row) => {
-    const product = Array.isArray(row.products) ? row.products[0] : row.products;
-    return sum + row.quantity * Number(product?.price ?? 0);
+  const subtotal = cartRows.reduce((sum, row) => {
+    const prod = Array.isArray(row.products) ? row.products[0] : row.products;
+    return sum + row.quantity * Number(prod?.price ?? 0);
   }, 0);
 
   const distanceKm =
@@ -91,12 +91,12 @@ customerRouter.post('/checkout', checkoutLimiter, async (req, res) => {
     }),
   ) as string;
 
-  // Ambil total_price hasil RPC lalu tambahkan ongkir + metadata pembayaran
-  const createdOrder = unwrap(await supabaseAdmin.from('orders').select('total_price').eq('id', orderId).single()) as {
-    total_price: number;
+  // Ambil total_amount hasil RPC lalu tambahkan ongkir + metadata pembayaran
+  const createdOrder = unwrap(await supabaseAdmin.from('orders').select('total_amount').eq('id', orderId).single()) as {
+    total_amount: number;
   };
 
-  const finalTotal = Number(createdOrder.total_price) + shipping.fee;
+  const finalTotal = Number(createdOrder.total_amount) + shipping.fee;
   const initialStatus = body.payment_method === 'cod' ? 'processing' : 'pending';
   const paymentStatus = body.payment_method === 'cod' ? 'unpaid' : 'pending_verification';
 
@@ -104,7 +104,7 @@ customerRouter.post('/checkout', checkoutLimiter, async (req, res) => {
     await supabaseAdmin
       .from('orders')
       .update({
-        total_price: finalTotal,
+        total_amount: finalTotal,
         status: initialStatus,
         delivery_method: body.delivery_method,
         delivery_slot: body.delivery_slot,
