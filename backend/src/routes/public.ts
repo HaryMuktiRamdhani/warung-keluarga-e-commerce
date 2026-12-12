@@ -2,11 +2,64 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { supabaseAdmin } from '../lib/supabase';
 import { HttpError, unwrap } from '../lib/errors';
+import { calculateRoadDistanceKm, calculateShippingFee, type StoreSettings } from '../lib/shipping';
 
 export const publicRouter = Router();
 
 publicRouter.get('/health', (_req, res) => {
   res.json({ data: { status: 'ok', service: 'warung-keluarga-api', time: new Date().toISOString() } });
+});
+
+/** Pengaturan publik warung (tarif ongkir, batas jarak, rekening transfer, QRIS). */
+publicRouter.get('/store-settings', async (_req, res) => {
+  const settings = unwrap(await supabaseAdmin.from('store_settings').select('*').eq('id', 1).single());
+  res.json({ data: settings });
+});
+
+/** Hitung estimasi jarak & ongkos kirim sebelum checkout. */
+publicRouter.post('/shipping/estimate', async (req, res) => {
+  const { delivery_method, customer_lat, customer_lng, subtotal } = z
+    .object({
+      delivery_method: z.enum(['delivery', 'pickup']),
+      customer_lat: z.number().min(-90).max(90).nullable().optional(),
+      customer_lng: z.number().min(-180).max(180).nullable().optional(),
+      subtotal: z.number().min(0).default(0),
+    })
+    .parse(req.body);
+
+  const settings = unwrap(await supabaseAdmin.from('store_settings').select('*').eq('id', 1).single()) as StoreSettings;
+
+  if (delivery_method === 'pickup') {
+    return res.json({
+      data: {
+        distance_km: 0,
+        shipping_fee: 0,
+        allowed: true,
+        cod_allowed: true,
+      },
+    });
+  }
+
+  // Jika pin peta belum diatur customer (opsional), anggap jarak default area sekitar 1 km
+  const distanceKm =
+    customer_lat != null && customer_lng != null
+      ? calculateRoadDistanceKm(settings.store_lat, settings.store_lng, customer_lat, customer_lng)
+      : 1.0;
+
+  const result = calculateShippingFee('delivery', distanceKm, subtotal, settings);
+  const codAllowed = distanceKm <= settings.cod_max_km && subtotal + result.fee <= settings.cod_max_amount;
+
+  res.json({
+    data: {
+      distance_km: distanceKm,
+      shipping_fee: result.fee,
+      allowed: result.allowed,
+      reason: result.reason || null,
+      cod_allowed: codAllowed,
+      cod_max_km: settings.cod_max_km,
+      cod_max_amount: settings.cod_max_amount,
+    },
+  });
 });
 
 const listQuery = z.object({

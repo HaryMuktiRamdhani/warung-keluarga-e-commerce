@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, LogOut, Package, ShoppingBag, Ticket, Users } from 'lucide-react';
+import { LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Ticket, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 const NAV = [
@@ -11,6 +11,7 @@ const NAV = [
   { href: '/products', label: 'Produk', icon: Package },
   { href: '/promos', label: 'Promo & Kupon', icon: Ticket },
   { href: '/customers', label: 'Customer', icon: Users },
+  { href: '/settings', label: 'Pengaturan', icon: Settings },
 ];
 
 export function AdminShell({ slug, adminName, children }: { slug: string; adminName: string; children: React.ReactNode }) {

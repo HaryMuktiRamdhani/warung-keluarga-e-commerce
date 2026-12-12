@@ -3,7 +3,14 @@ import { z } from 'zod';
 import { supabaseAdmin } from '../lib/supabase';
 import { HttpError, unwrap } from '../lib/errors';
 import { requireAdmin, requireAuth } from '../middleware/auth';
-import { orderStatusSchema, productSchema, productUpdateSchema, uuidParam, ORDER_STATUSES } from '../lib/validation';
+import {
+  orderStatusSchema,
+  productSchema,
+  productUpdateSchema,
+  storeSettingsUpdateSchema,
+  uuidParam,
+  ORDER_STATUSES,
+} from '../lib/validation';
 
 const promoSchema = z.object({}).passthrough();
 const promoUpdateSchema = z.object({}).partial().passthrough();
@@ -17,6 +24,26 @@ adminRouter.use(requireAuth, requireAdmin);
 
 adminRouter.get('/stats', async (_req, res) => {
   res.json({ data: unwrap(await supabaseAdmin.rpc('admin_dashboard_stats')) });
+});
+
+/* ------------------------------- Pengaturan Warung ------------------------------- */
+
+adminRouter.get('/settings', async (_req, res) => {
+  const settings = unwrap(await supabaseAdmin.from('store_settings').select('*').eq('id', 1).single());
+  res.json({ data: settings });
+});
+
+adminRouter.put('/settings', async (req, res) => {
+  const body = storeSettingsUpdateSchema.parse(req.body);
+  const settings = unwrap(
+    await supabaseAdmin
+      .from('store_settings')
+      .update({ ...body, updated_at: new Date().toISOString() })
+      .eq('id', 1)
+      .select()
+      .single(),
+  );
+  res.json({ data: settings });
 });
 
 /* ------------------------------- Produk ------------------------------- */
@@ -49,7 +76,6 @@ adminRouter.delete('/products/:id', async (req, res) => {
   if (!existing) throw new HttpError(404, 'NOT_FOUND', 'Produk tidak ditemukan');
   unwrap(await supabaseAdmin.from('products').delete().eq('id', id).select('id'));
 
-  // Hapus file gambar di Storage (best-effort) bila gambar berasal dari bucket product-images.
   const match = existing.image_url ? /\/storage\/v1\/object\/public\/product-images\/(.+)$/.exec(existing.image_url) : null;
   if (match) {
     await supabaseAdmin.storage.from('product-images').remove([decodeURIComponent(match[1])]).catch(() => undefined);
@@ -91,6 +117,11 @@ adminRouter.patch('/orders/:id/status', async (req, res) => {
       p_is_admin: true,
     }),
   );
+
+  // Jika pesanan selesai atau diproses, otomatis tandai payment_status sebagai 'paid'
+  if (status === 'processing' || status === 'completed') {
+    await supabaseAdmin.from('orders').update({ payment_status: 'paid' }).eq('id', id);
+  }
 
   const order = unwrap(await supabaseAdmin.from('orders').select(ADMIN_ORDER_SELECT).eq('id', id).single());
   if (!order) throw new HttpError(404, 'NOT_FOUND', 'Pesanan tidak ditemukan');

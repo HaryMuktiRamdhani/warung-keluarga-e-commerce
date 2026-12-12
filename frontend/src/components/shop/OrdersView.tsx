@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   CheckCircle2,
+  Clock,
   ExternalLink,
   ImagePlus,
   Loader2,
@@ -12,17 +13,28 @@ import {
   MessageCircle,
   PackageOpen,
   Receipt,
+  RotateCcw,
+  Store,
+  Truck,
   Wallet,
   XCircle,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { useCart } from '@/components/providers/CartProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { apiFetch, errorMessage } from '@/lib/api';
 import { formatDate, formatRupiah, orderCode } from '@/lib/format';
 import { ORDER_STATUS, STATUS_FLOW, STORE, paymentLabel } from '@/lib/constants';
 import type { Order, OrderStatus } from '@/lib/types';
+
+const PROVIDER_LABELS: Record<string, string> = {
+  seabank: 'SeaBank',
+  jago: 'Bank Jago',
+  dana: 'DANA (QRIS)',
+  gopay: 'GoPay (QRIS)',
+};
 
 function Stepper({ status }: { status: OrderStatus }) {
   if (status === 'cancelled') {
@@ -62,14 +74,17 @@ function Stepper({ status }: { status: OrderStatus }) {
 
 export function OrdersView() {
   const { user } = useAuth();
+  const { refresh: refreshCart } = useCart();
   const toast = useToast();
+  const router = useRouter();
   const params = useSearchParams();
   const successId = params.get('success');
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [live, setLive] = useState(false);
-  const known = useRef<Map<string, Order['status']>>(new Map());
+  const known = useRef<Map<string, string>>(new Map());
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -125,6 +140,32 @@ export function OrdersView() {
     }
   }
 
+  async function handleReorder(id: string) {
+    setReorderingId(id);
+    try {
+      const res = await apiFetch<{ added: string[]; skipped: string[] }>(`/api/orders/${id}/reorder`, {
+        method: 'POST',
+      });
+      await refreshCart();
+
+      if (res.added.length === 0) {
+        toast.error('Semua produk pada pesanan ini sedang habis stoknya.');
+        return;
+      }
+
+      if (res.skipped.length > 0) {
+        toast.info(`${res.added.length} produk masuk keranjang. ${res.skipped.join(', ')} dilewati karena stok habis.`);
+      } else {
+        toast.success(`${res.added.length} produk berhasil dimasukkan ke keranjang!`);
+      }
+      router.push('/cart');
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setReorderingId(null);
+    }
+  }
+
   async function handleUploadProof(order: Order, file: File) {
     if (!user) return;
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
@@ -132,8 +173,8 @@ export function OrdersView() {
       toast.error('Format file harus JPG, PNG, atau WEBP');
       return;
     }
-    if (file.size > 3 * 1024 * 1024) {
-      toast.error('Ukuran file maksimal 3 MB');
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Ukuran file maksimal 5 MB');
       return;
     }
 
@@ -183,7 +224,7 @@ export function OrdersView() {
           <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
           <div>
             <p className="font-semibold">Pesanan {orderCode(successId)} berhasil dibuat!</p>
-            <p className="mt-0.5">Silakan unggah bukti transfer/QRIS atau konfirmasi ke warung lewat WhatsApp agar cepat diproses.</p>
+            <p className="mt-0.5">Silakan konfirmasi ke warung lewat WhatsApp agar pesanan Anda segera disiapkan.</p>
           </div>
         </div>
       )}
@@ -205,16 +246,24 @@ export function OrdersView() {
       ) : (
         orders.map((o) => {
           const isNonCash = o.payment_method === 'bank_transfer' || o.payment_method === 'qris';
+          const isPickup = o.delivery_method === 'pickup';
+          const displayTotal = Number((o as any).total_price ?? o.total_amount ?? 0);
           const waText = encodeURIComponent(
-            `Halo Warung Keluarga, saya ingin konfirmasi pesanan ${orderCode(o.id)} (${formatRupiah(o.total_amount)}) dengan metode ${paymentLabel(
+            `Halo Warung Mamah Zihan, saya ingin konfirmasi pesanan ${orderCode(o.id)} (${formatRupiah(displayTotal)}) dengan metode ${paymentLabel(
               o.payment_method,
-            )}.${o.payment_proof_url ? ` Bukti bayar sudah saya unggah.` : ''}`,
+            )}${o.payment_provider ? ` (${PROVIDER_LABELS[o.payment_provider] ?? o.payment_provider})` : ''}.${o.payment_proof_url ? ` Bukti bayar sudah saya unggah.` : ''}`,
           );
           return (
             <article key={o.id} className={`card p-4 sm:p-5 ${o.id === successId ? 'ring-2 ring-warung-green/40' : ''}`}>
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-display text-base font-bold">{orderCode(o.id)}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-display text-base font-bold">
+                    <span>{orderCode(o.id)}</span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-warung-paper-dim px-2.5 py-0.5 font-sans text-[11px] font-medium text-warung-gray">
+                      {isPickup ? <Store className="size-3" /> : <Truck className="size-3" />}
+                      {isPickup ? 'Ambil di Warung' : `Diantar (${o.distance_km ?? 0} km)`}
+                    </span>
+                  </p>
                   <p className="text-xs text-warung-gray">{formatDate(o.created_at)}</p>
                 </div>
                 <StatusBadge status={o.status} />
@@ -233,6 +282,12 @@ export function OrdersView() {
                     <span className="shrink-0 font-medium">{formatRupiah(it.quantity * Number(it.price_at_purchase))}</span>
                   </li>
                 ))}
+                {(o.shipping_fee ?? 0) > 0 && (
+                  <li className="flex justify-between py-2 text-warung-gray">
+                    <span>Ongkos Kirim ({o.distance_km ?? 0} km)</span>
+                    <span>{formatRupiah(o.shipping_fee ?? 0)}</span>
+                  </li>
+                )}
               </ul>
 
               <div className="mt-4 grid gap-2 text-sm text-warung-gray sm:grid-cols-2">
@@ -240,8 +295,17 @@ export function OrdersView() {
                   <MapPin className="mt-0.5 size-4 shrink-0" /> <span>{o.shipping_address}</span>
                 </p>
                 <p className="flex gap-2">
-                  <Wallet className="mt-0.5 size-4 shrink-0" /> <span>{paymentLabel(o.payment_method)}</span>
+                  <Wallet className="mt-0.5 size-4 shrink-0" />
+                  <span>
+                    {paymentLabel(o.payment_method)}
+                    {o.payment_provider && ` · ${PROVIDER_LABELS[o.payment_provider] ?? o.payment_provider}`}
+                  </span>
                 </p>
+                {o.delivery_slot && (
+                  <p className="flex gap-2">
+                    <Clock className="mt-0.5 size-4 shrink-0" /> <span>Jadwal: {o.delivery_slot}</span>
+                  </p>
+                )}
                 {o.notes && <p className="sm:col-span-2">Catatan: {o.notes}</p>}
               </div>
 
@@ -251,7 +315,7 @@ export function OrdersView() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-2 font-medium text-warung-ink">
                       <Receipt className="size-4 text-brand" />
-                      Bukti Pembayaran ({paymentLabel(o.payment_method)})
+                      Bukti Pembayaran ({o.payment_provider ? PROVIDER_LABELS[o.payment_provider] : paymentLabel(o.payment_method)})
                     </span>
 
                     {o.status === 'pending' && (
@@ -293,7 +357,7 @@ export function OrdersView() {
                   ) : (
                     <p className="mt-1.5 text-xs text-warung-gray">
                       {o.status === 'pending'
-                        ? 'Belum ada bukti bayar. Silakan transfer/scan QRIS warung lalu unggah foto buktinya (maks. 3 MB).'
+                        ? 'Belum ada bukti bayar. Silakan unggah foto bukti pembayaran (maks. 5 MB).'
                         : 'Tidak ada bukti pembayaran yang dilampirkan.'}
                     </p>
                   )}
@@ -301,20 +365,31 @@ export function OrdersView() {
               )}
 
               <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-line-strong pt-4">
-                <p className="font-display text-lg font-bold text-brand">{formatRupiah(o.total_amount)}</p>
+                <p className="font-display text-lg font-bold text-brand">{formatRupiah(displayTotal)}</p>
                 <div className="flex flex-wrap gap-2">
+                  {/* Tombol Beli Lagi (Reorder) */}
+                  <button
+                    type="button"
+                    onClick={() => handleReorder(o.id)}
+                    disabled={reorderingId === o.id}
+                    className="btn-primary py-2! text-xs"
+                  >
+                    {reorderingId === o.id ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}
+                    Beli Lagi
+                  </button>
+
                   {o.status === 'pending' && (
                     <>
                       <a
                         href={`https://wa.me/${STORE.whatsapp}?text=${waText}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="btn-outline py-2!"
+                        className="btn-outline py-2! text-xs"
                       >
-                        <MessageCircle className="size-4" /> Konfirmasi via WhatsApp
+                        <MessageCircle className="size-3.5" /> Konfirmasi WA
                       </a>
-                      <button onClick={() => cancelOrder(o.id)} disabled={cancelling === o.id} className="btn-ghost py-2! text-rose-600 dark:text-rose-400">
-                        {cancelling === o.id && <Loader2 className="size-4 animate-spin" />} Batalkan
+                      <button onClick={() => cancelOrder(o.id)} disabled={cancelling === o.id} className="btn-ghost py-2! text-xs text-rose-600 dark:text-rose-400">
+                        {cancelling === o.id && <Loader2 className="size-3.5 animate-spin" />} Batalkan
                       </button>
                     </>
                   )}

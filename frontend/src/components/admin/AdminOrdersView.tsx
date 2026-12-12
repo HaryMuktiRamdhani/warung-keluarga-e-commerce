@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ExternalLink, Loader2, MapPin, Phone, Receipt, StickyNote, User, Wallet, XCircle } from 'lucide-react';
+import { ChevronDown, Clock, ExternalLink, Loader2, MapPin, Phone, Receipt, StickyNote, Store, Truck, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from './PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/providers/ToastProvider';
@@ -19,6 +19,13 @@ const FILTERS: { value: 'all' | OrderStatus; label: string }[] = [
   { value: 'completed', label: ORDER_STATUS.completed.label },
   { value: 'cancelled', label: ORDER_STATUS.cancelled.label },
 ];
+
+const PROVIDER_LABELS: Record<string, string> = {
+  seabank: 'SeaBank',
+  jago: 'Bank Jago',
+  dana: 'DANA (QRIS)',
+  gopay: 'GoPay (QRIS)',
+};
 
 export function AdminOrdersView() {
   const toast = useToast();
@@ -126,6 +133,9 @@ export function AdminOrdersView() {
             const open = openId === o.id;
             const closed = o.status === 'cancelled';
             const isNonCash = o.payment_method === 'bank_transfer' || o.payment_method === 'qris';
+            const isPickup = o.delivery_method === 'pickup';
+            const displayTotal = Number((o as any).total_price ?? o.total_amount ?? 0);
+
             return (
               <li key={o.id} className="card overflow-hidden">
                 <button
@@ -137,6 +147,10 @@ export function AdminOrdersView() {
                     <p className="flex flex-wrap items-center gap-2 font-display font-bold">
                       <span>{orderCode(o.id)}</span>
                       <span className="font-sans text-sm font-medium text-warung-gray">· {o.profiles?.full_name ?? 'Customer'}</span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-warung-paper-dim px-2 py-0.5 font-sans text-[11px] font-medium">
+                        {isPickup ? <Store className="size-3" /> : <Truck className="size-3" />}
+                        {isPickup ? 'Ambil di Warung' : `Diantar (${o.distance_km ?? 0} km)`}
+                      </span>
                       {o.payment_proof_url && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-[11px] font-medium text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
                           <Receipt className="size-3" /> Bukti Bayar
@@ -147,7 +161,7 @@ export function AdminOrdersView() {
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
                     <div className="hidden text-right sm:block">
-                      <p className="font-semibold">{formatRupiah(o.total_amount)}</p>
+                      <p className="font-semibold">{formatRupiah(displayTotal)}</p>
                     </div>
                     <StatusBadge status={o.status} />
                     <ChevronDown className={`size-5 text-warung-gray transition ${open ? 'rotate-180' : ''}`} />
@@ -172,10 +186,32 @@ export function AdminOrdersView() {
                         )}
                       </p>
                       <p className="flex gap-2 sm:col-span-2">
-                        <MapPin className="mt-0.5 size-4 shrink-0 text-warung-gray" /> {o.shipping_address}
+                        <MapPin className="mt-0.5 size-4 shrink-0 text-warung-gray" />
+                        <span>
+                          {o.shipping_address}
+                          {(o as any).customer_lat != null && (o as any).customer_lng != null && (
+                            <a
+                              href={`https://www.google.com/maps?q=${(o as any).customer_lat},${(o as any).customer_lng}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="ml-2 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                            >
+                              Buka Titik Peta <ExternalLink className="size-3" />
+                            </a>
+                          )}
+                        </span>
                       </p>
+                      {o.delivery_slot && (
+                        <p className="flex gap-2">
+                          <Clock className="mt-0.5 size-4 shrink-0 text-warung-gray" /> Jadwal: {o.delivery_slot}
+                        </p>
+                      )}
                       <p className="flex gap-2">
-                        <Wallet className="mt-0.5 size-4 shrink-0 text-warung-gray" /> {paymentLabel(o.payment_method)}
+                        <Wallet className="mt-0.5 size-4 shrink-0 text-warung-gray" />
+                        <span>
+                          {paymentLabel(o.payment_method)}
+                          {o.payment_provider && ` · ${PROVIDER_LABELS[o.payment_provider] ?? o.payment_provider}`}
+                        </span>
                       </p>
                       {o.notes && (
                         <p className="flex gap-2 sm:col-span-2">
@@ -216,9 +252,15 @@ export function AdminOrdersView() {
                           <span className="shrink-0 font-medium">{formatRupiah(it.quantity * Number(it.price_at_purchase))}</span>
                         </li>
                       ))}
+                      {(o.shipping_fee ?? 0) > 0 && (
+                        <li className="flex justify-between py-2 text-warung-gray">
+                          <span>Ongkos Kirim ({o.distance_km ?? 0} km)</span>
+                          <span>{formatRupiah(o.shipping_fee ?? 0)}</span>
+                        </li>
+                      )}
                       <li className="flex justify-between py-2.5 font-semibold">
                         <span>Total</span>
-                        <span className="text-brand">{formatRupiah(o.total_amount)}</span>
+                        <span className="text-brand">{formatRupiah(displayTotal)}</span>
                       </li>
                     </ul>
 

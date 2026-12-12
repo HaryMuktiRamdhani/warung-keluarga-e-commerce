@@ -19,7 +19,7 @@ export function Hero() {
             e.currentTarget.src = '/warung.jpg';
           }}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-warung-green-dark via-warung-green-dark/80 to-warung-green-dark/40" />
+        <div className="absolute inset-0 bg-linear-to-t from-warung-green-dark via-warung-green-dark/80 to-warung-green-dark/40" />
       </div>
 
       <div className="container-page relative flex flex-col items-center gap-8 pb-20 pt-16 text-center sm:pt-24">

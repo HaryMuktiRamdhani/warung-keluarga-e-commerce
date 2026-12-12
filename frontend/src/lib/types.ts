@@ -1,6 +1,10 @@
+import { ReactNode } from "react";
+
 export type Role = 'customer' | 'admin';
 export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'completed' | 'cancelled';
 export type PaymentMethod = 'bank_transfer' | 'qris' | 'cod';
+export type DeliveryMethod = 'delivery' | 'pickup';
+export type PaymentProvider = 'seabank' | 'jago' | 'dana' | 'gopay';
 
 export interface Profile {
   id: string;
@@ -42,6 +46,11 @@ export interface OrderItem {
 }
 
 export interface Order {
+  delivery_method: string;
+  payment_provider: PaymentProvider;
+  delivery_slot: ReactNode;
+  shipping_fee: number;
+  distance_km: number;
   id: string;
   user_id: string;
   total_amount: number;
@@ -93,4 +102,25 @@ export interface PromoCoupon {
   expires_at?: string | null;
   is_active: boolean;
   created_at?: string;
+}
+
+export interface StoreSettings {
+  id: number;
+  store_name: string;
+  store_lat: number;
+  store_lng: number;
+  delivery_rate_per_km: number;
+  free_delivery_max_km: number;
+  free_delivery_min_purchase: number;
+  max_delivery_km: number;
+  cod_max_km: number;
+  cod_max_amount: number;
+  delivery_open_hour: string;
+  delivery_close_hour: string;
+  seabank_account_number: string | null;
+  seabank_account_name: string | null;
+  jago_account_number: string | null;
+  jago_account_name: string | null;
+  dana_qr_url: string | null;
+  gopay_qr_url: string | null;
 }
