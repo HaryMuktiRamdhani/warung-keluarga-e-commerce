@@ -1,205 +1,253 @@
-# Warung Keluarga — E-Commerce Full-Stack
+# Warung Mamah Zihan — E-Commerce Kebutuhan Harian
 
-Upgrade website Warung Keluarga menjadi toko online lengkap:
+Website e-commerce **Warung Mamah Zihan** untuk belanja kebutuhan harian, sembako, makanan dan minuman, lauk pauk, serta BBM eceran. Aplikasi menyediakan katalog dan transaksi online untuk pelanggan, serta panel pengelolaan toko bagi admin.
 
-| Bagian | Teknologi |
+> **Catatan kondisi database:** kode aplikasi saat ini memakai beberapa tabel, kolom, bucket Storage, dan argumen RPC yang belum tersedia di `database/schema.sql`. Karena itu, schema tersebut belum cukup untuk menyiapkan database baru agar semua fitur berjalan. Rincian ketidakselarasan dan objek yang dibutuhkan tercantum di bagian [Database Supabase](#database-supabase). README ini mendokumentasikan kondisi aktual tanpa mengubah file lain.
+
+## Teknologi
+
+| Area | Teknologi aktual |
 |---|---|
-| `frontend/` | Next.js (App Router) · Tailwind CSS · Lucide Icons · `@supabase/ssr` |
-| `backend/` | Node.js · Express · TypeScript · Supabase Admin SDK (`service_role`) · Vercel Serverless |
-| `database/` | PostgreSQL di Supabase: tabel, trigger, RLS, Storage, RPC `process_checkout` |
+| Frontend | Next.js `^16.5.1` (App Router), React/React DOM `^19.3.1`, TypeScript `^5.9.0` |
+| UI dan tampilan | Tailwind CSS `^4.3.5` dengan `@tailwindcss/postcss`, Framer Motion `^12.43.0`, Lucide React, React Icons |
+| Peta | Leaflet `^1.9.4` |
+| Autentikasi dan akses database frontend | Supabase Auth dan PostgreSQL melalui `@supabase/ssr` `^0.12.7` serta `@supabase/supabase-js` `^2.120.0` |
+| Backend API | Node.js (minimal 20), Express `^5.3.0`, TypeScript, Zod `^4.6.7` |
+| Keamanan API | Helmet, CORS, `express-rate-limit`; JWT Supabase diverifikasi oleh middleware backend |
+| Penyimpanan berkas | Supabase Storage (gambar produk, foto profil, bukti bayar, dan barcode QRIS) |
+| Database | PostgreSQL di Supabase, termasuk RLS, trigger, dan fungsi RPC |
+| Hosting/deployment | Vercel: frontend Next.js dan backend Express serverless adalah dua deployment terpisah |
 
-## Struktur Folder
+Font Inter, Poppins, dan JetBrains Mono disediakan melalui `@fontsource`.
 
-```
-warung-keluarga-ecommerce/
+## Fitur
+
+### Pelanggan
+
+- **Akun dan sesi:** daftar dan masuk menggunakan email/password atau Google OAuth; dukungan callback autentikasi dan verifikasi email.
+- **Beranda dan konten warung:** hero, keunggulan, produk pilihan/terlaris, statistik, promo, testimoni, galeri, informasi tentang warung, BBM eceran, lokasi, kontak, FAQ, serta tautan WhatsApp. Sebagian konten informasional diatur melalui JSON di `frontend/src/content/`.
+- **Katalog produk:** daftar produk aktif dari Supabase, pencarian nama/deskripsi, pengurutan (terlaris, terbaru, harga), kartu dan detail produk. Filter kategori dibentuk dinamis dari kategori produk yang tersedia—tidak dibatasi pada daftar kategori statis.
+- **Favorit:** menambah atau menghapus produk favorit dan melihat favorit pada pengalaman katalog.
+- **Keranjang:** menambah produk, mengubah jumlah sesuai stok, menghapus item, dan melihat subtotal.
+- **Promo/kupon:** melihat promo aktif, memasukkan atau memilih kode kupon, serta melihat potongan harga setelah validasi.
+- **Checkout:** memilih **Diantar Kurir** atau **Ambil di Warung**; memilih slot pengantaran; menyimpan alamat, catatan, dan pin lokasi; menggunakan GPS atau memilih lokasi pada peta.
+- **Estimasi ongkir:** server menghitung estimasi jarak jalan dari koordinat warung dan pelanggan (jarak Haversine dikalikan faktor koreksi 1,25), memeriksa batas pengantaran, tarif per kilometer, dan ketentuan gratis ongkir berdasarkan jarak serta subtotal. Tanpa pin peta, estimasi memakai jarak default 1 km. Pengambilan di warung tidak dikenai ongkir.
+- **Metode pembayaran manual:** Transfer Bank melalui SeaBank/Bank Jago, QRIS melalui DANA/GoPay, atau COD. SeaBank/Jago dan QRIS menampilkan rekening/barcode yang dikonfigurasi admin; kode frontend meminta bukti bayar untuk metode non-COD, yang diunggah sebagai gambar maksimal 5 MB.
+- **Pesanan:** melihat riwayat dan progres status secara real-time, mengunggah/mengganti bukti bayar ketika status masih menunggu, mengonfirmasi pesanan melalui WhatsApp, membatalkan pesanan yang masih menunggu, dan memasukkan ulang item pesanan lama ke keranjang (produk yang tidak tersedia dilewati).
+- **Profil:** mengubah nama, nomor telepon, alamat utama dan foto avatar. Avatar menerima JPG/PNG/WebP hingga 10 MB sebelum kompresi; alamat profil digunakan sebagai isian awal checkout.
+- **Preferensi dan aksesibilitas:** tema terang/gelap, halaman 404, sitemap dan robots untuk SEO, tombol WhatsApp, serta navigasi responsif.
+
+Pembayaran **tidak menggunakan payment gateway**. Transfer, QRIS, dan COD dikelola secara manual oleh warung.
+
+### Pengelola (Admin)
+
+Panel admin berada di path rahasia yang dikonfigurasi melalui `NEXT_PUBLIC_ADMIN_SECRET_PATH`. Login dan role admin tetap diperiksa di server dan backend; path rahasia bukan pengganti otorisasi.
+
+- **Dashboard:** pendapatan dari pesanan diproses/dikirim/selesai, jumlah pesanan hari ini, produk, pelanggan, peringatan stok rendah, dan pesanan terbaru.
+- **Produk:** membuat, mengubah, mencari, memfilter kategori, mengaktifkan/nonaktifkan, menghapus produk, dan mengelola harga, stok, satuan, badge, serta gambar. Kategori admin juga memasukkan kategori khusus dari data produk.
+- **Pesanan:** memfilter status, melihat data customer, alamat/titik peta, slot, metode dan bukti pembayaran, item serta ongkir; mengubah status dan membatalkan pesanan. Pembaruan pesanan menggunakan Supabase Realtime.
+- **Pelanggan:** melihat daftar pelanggan, informasi kontak, jumlah pesanan, dan total belanja.
+- **Promo dan kupon:** mengelola kode promo, jenis/durasi, diskon, minimum belanja, kuota, masa berlaku, serta status aktif.
+- **Pengaturan warung dan pembayaran:** mengatur koordinat toko, tarif dan batas ongkir/gratis ongkir, ketentuan COD, jam pengantaran, rekening SeaBank/Bank Jago, dan gambar QRIS DANA/GoPay.
+
+## Halaman dan struktur proyek
+
+```text
+.
 ├── database/
-│   ├── schema.sql              ← jalankan di Supabase SQL Editor (WAJIB)
-│   └── seed.sql                ← 12 produk contoh dari website lama (opsional)
+│   ├── schema.sql                 # Schema inti, trigger, RLS, RPC, Storage produk
+│   └── seed.sql                   # Data contoh 12 produk (opsional)
 ├── backend/
-│   ├── api/index.ts            ← entry Vercel Serverless Function
+│   ├── api/index.ts               # Entry Vercel Serverless
 │   ├── src/
-│   │   ├── app.ts / server.ts  ← Express app / server lokal
-│   │   ├── config/env.ts       ← validasi environment variable
-│   │   ├── lib/                ← supabase admin client, error helper, validasi zod
-│   │   ├── middleware/         ← requireAuth (verifikasi JWT), requireAdmin, error handler
-│   │   └── routes/             ← public.ts, customer.ts, admin.ts
-│   ├── vercel.json
-│   └── .env.example
+│   │   ├── app.ts, server.ts      # Express app dan server lokal
+│   │   ├── config/env.ts          # Validasi environment backend
+│   │   ├── lib/                   # Supabase admin, shipping, validasi, error
+│   │   ├── middleware/            # Auth/admin, error handler
+│   │   ├── routes/                # public.ts, customer.ts, admin.ts
+│   │   └── types/                 # Deklarasi tipe Express
+│   ├── package.json
+│   └── vercel.json
 └── frontend/
-    ├── public/                 ← logo, favicon, foto warung
+    ├── public/                    # Logo, favicon, foto warung
     ├── src/
-    │   ├── proxy.ts            ← proteksi route (login wajib, area admin, refresh session)
-    │   ├── content/                      ← konten website lama (JSON): site, promo, galeri, testimoni, BBM
     │   ├── app/
-    │   │   ├── (site)/                   ← halaman customer (navbar, footer, WhatsApp melayang)
-    │   │   │   ├── page.tsx              ← beranda + katalog belanja
-    │   │   │   ├── produk/ tentang/ bbm-eceran/ galeri/ promo/ lokasi/ kontak/
-    │   │   │   └── cart/ orders/         ← keranjang & pesanan saya
-    │   │   ├── login/                    ← Masuk / Daftar / Google
-    │   │   ├── auth/callback/route.ts    ← callback OAuth & verifikasi email
-    │   │   ├── sitemap.ts robots.ts      ← SEO
-    │   │   └── [adminSlug]/              ← area admin (hanya hidup di path rahasia)
-    │   ├── components/                   ← providers, layout, shop, admin, ui
-    │   └── lib/                          ← supabase client/server, api, format, types
-    └── .env.example
+    │   │   ├── (site)/            # Beranda, produk, BBM, galeri, promo,
+    │   │   │                      # lokasi, kontak, tentang, cart, orders, profile
+    │   │   ├── [adminSlug]/       # Login dan panel admin; path dikonfigurasi env
+    │   │   ├── auth/callback/     # Callback OAuth/verifikasi
+    │   │   ├── login/             # Login dan pendaftaran pelanggan
+    │   │   └── sitemap.ts, robots.ts, not-found.tsx
+    │   ├── components/
+    │   │   ├── admin/             # Dashboard dan manajemen admin
+    │   │   ├── auth/              # Form autentikasi
+    │   │   ├── home/              # Beranda, galeri, sorotan promo
+    │   │   ├── layout/            # Navbar, footer, chrome
+    │   │   ├── providers/         # Auth, cart, tema, notifikasi
+    │   │   ├── shop/              # Katalog, cart, checkout, profil, pesanan
+    │   │   └── ui/                # Komponen antarmuka bersama
+    │   ├── content/               # Konten situs dalam JSON
+    │   ├── hooks/                 # Hook UI
+    │   └── lib/                   # API client, tipe, format, SEO, Supabase
+    └── package.json
 ```
 
-## Fitur Website Lama yang Ikut Dibawa
+Rute pelanggan utama: `/`, `/produk`, `/bbm-eceran`, `/galeri`, `/promo`, `/lokasi`, `/kontak`, `/tentang`, `/cart`, `/orders`, `/profile`, dan `/login`. Rute panel admin berada di `/<NEXT_PUBLIC_ADMIN_SECRET_PATH>` beserta halaman dashboard, produk, pesanan, pelanggan, promo, dan pengaturan.
 
-Semua yang ada di website Vite/React sebelumnya sudah ada di versi Next.js ini:
+## Database Supabase
 
-| Dari website lama | Sekarang |
+### Tabel inti yang benar-benar didefinisikan di `database/schema.sql`
+
+| Tabel | Kolom/data utama |
 |---|---|
-| Home: hero, keunggulan, produk terlaris, statistik (count-up), promo, testimoni (carousel otomatis), CTA | `/` — ditambah katalog belanja dengan pencarian & filter kategori |
-| Produk: cari, filter kategori, urut (Terlaris/Baru/Harga), detail produk (modal), tanya via WhatsApp | `/produk` + tombol **Tambah ke Keranjang** di kartu & modal |
-| Tentang (sejarah, visi, misi, nilai pelayanan) | `/tentang` |
-| BBM Eceran (harga, status, jam, keselamatan, FAQ accordion) | `/bbm-eceran` |
-| Galeri (filter kategori, lightbox, navigasi panah/Esc) | `/galeri` |
-| Promo (harian/mingguan/bulanan, hitung mundur) | `/promo` |
-| Lokasi (Google Maps embed, alamat, jam) | `/lokasi` |
-| Kontak (WhatsApp, telepon, email, QR WhatsApp, form kirim via WhatsApp/Email) | `/kontak` |
-| Dark mode (tersimpan, mengikuti sistem) | Tombol matahari/bulan di navbar |
-| Splash screen, WhatsApp melayang, tombol kembali ke atas, skip-link, efek struk & label harga | Ikut dibawa |
-| SEO per halaman (title, description, Open Graph, Twitter, canonical), sitemap, robots | `generateMetadata`, `sitemap.xml`, `robots.txt` |
-| Halaman 404 | Ikut dibawa |
+| `profiles` | `id` (relasi ke `auth.users`), `full_name`, `email`, `phone`, `address`, `role` (`customer`/`admin`), `created_at` |
+| `products` | `id`, `name`, `description`, `price`, `stock`, `category`, `unit`, `image_url`, `badge`, `is_new`, `is_active`, `created_at` |
+| `cart_items` | `id`, `user_id`, `product_id`, `quantity`, `created_at`; unik per pasangan user/produk |
+| `orders` | `id`, `user_id`, `total_amount`, `status`, `shipping_address`, `payment_method`, `notes`, `created_at` |
+| `order_items` | `id`, `order_id`, `product_id`, snapshot `product_name`, `quantity`, `price_at_purchase` |
 
-**Cara mengubah konten:**
-- **Produk** (nama, harga, stok, gambar, label *Terlaris/Promo/Baru*): lewat dashboard admin.
-- **Promo, BBM, galeri, testimoni, profil warung** (alamat, jam, kontak, statistik, visi/misi): sama seperti sebelumnya, edit file JSON di `frontend/src/content/` lalu push ke GitHub (Vercel otomatis deploy ulang).
-  > Tanggal `expiresAt` di `promos.json` masih tanggal lama (Agustus 2026), jadi semua promo tampil "Promo telah berakhir". Ganti ke tanggal baru agar hitung mundur berjalan.
+Schema juga mendefinisikan trigger pembuatan profil dan perlindungan perubahan role, validasi item keranjang, kebijakan RLS untuk tabel inti, serta RPC `process_checkout`, `set_order_status`, `admin_dashboard_stats`, dan `admin_customers`. Bucket `product-images` dibuat oleh schema dengan akses baca publik dan kebijakan upload admin. Tabel `orders` dimasukkan ke publikasi Supabase Realtime.
 
-## 1. Setup Supabase
+### Ketidakselarasan schema dengan kode aplikasi
 
-1. Buka <https://supabase.com> → **New project** (catat password database, pilih region terdekat, mis. Singapore).
-2. Buka **SQL Editor → New query**, tempel seluruh isi `database/schema.sql`, klik **Run**.
-   Aman dijalankan ulang. Ini membuat tabel, trigger pendaftaran, RLS, bucket `product-images`, RPC checkout, dan mengaktifkan Realtime untuk tabel `orders`.
-3. (Opsional) Jalankan `database/seed.sql` untuk mengisi 12 produk contoh. Stok di file itu hanya contoh.
-4. Ambil kunci API di **Project Settings → API**:
-   - `Project URL` → `SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_URL`
-   - `anon` (atau *publishable*) key → `NEXT_PUBLIC_SUPABASE_ANON_KEY` (aman di browser)
-   - `service_role` (atau *secret*) key → `SUPABASE_SERVICE_ROLE_KEY` (**RAHASIA**, hanya di backend)
-5. **Authentication → Sign In / Providers → Email**: untuk kemudahan awal, matikan *Confirm email*.
-   Jika dibiarkan aktif, user baru harus klik link verifikasi di email dulu (aplikasi sudah menangani alurnya).
+Jangan menganggap menjalankan `database/schema.sql` saja sudah menyiapkan seluruh aplikasi. Implementasi saat ini juga memerlukan objek berikut, tetapi tidak didefinisikan di file tersebut:
 
-### Google OAuth
+- Tabel `store_settings` dengan konfigurasi lokasi toko, ongkir, COD, jam pengantaran, rekening, dan URL barcode QRIS.
+- Tabel `promos` untuk fitur promo dan kupon.
+- Tabel `favorites` untuk favorit pelanggan.
+- Kolom tambahan `profiles.avatar_url` serta kolom order seperti `delivery_method`, `delivery_slot`, koordinat pelanggan, `distance_km`, `shipping_fee`, `payment_provider`, `payment_proof_url`, dan `payment_status`.
+- Bucket Storage `avatars` dan `payment-proofs`, termasuk kebijakan akses yang sesuai.
+- Backend memanggil `process_checkout` dengan argumen `p_promo_code`, sedangkan deklarasi RPC dalam `schema.sql` saat ini tidak menerima argumen tersebut.
 
-1. <https://console.cloud.google.com> → buat project → **APIs & Services → OAuth consent screen** (External, isi nama aplikasi & email).
-2. **Credentials → Create Credentials → OAuth client ID → Web application**:
-   - *Authorized JavaScript origins*: `http://localhost:3000` dan URL frontend produksi (mis. `https://warung-keluarga.vercel.app`)
-   - *Authorized redirect URIs*: `https://<PROJECT-REF>.supabase.co/auth/v1/callback`
-     (alamat persisnya tertera di Supabase pada halaman provider Google)
-3. Salin **Client ID** dan **Client Secret**.
-4. Supabase → **Authentication → Sign In / Providers → Google** → aktifkan, tempel Client ID & Secret, simpan.
-5. Supabase → **Authentication → URL Configuration**:
-   - *Site URL*: URL frontend produksi
-   - *Redirect URLs*: tambahkan `http://localhost:3000/**` dan `https://<frontend-anda>.vercel.app/**`
+Akibatnya, fitur yang bergantung pada objek-objek tersebut dapat gagal pada database baru yang hanya dibuat dari schema ini. Lengkapi dan selaraskan schema/migrasi serta kebijakan akses Supabase dengan pemanggilan aplikasi sebelum menguji alur penuh. Jangan membuka bucket atau memberi hak akses lebih luas dari kebutuhan; jangan menaruh `service_role` di frontend.
 
-### Membuat akun Admin
+Tipe aplikasi utama berada di `frontend/src/lib/types.ts`, meliputi `Profile`, `Product`, `CartItem`, `Order`, `OrderStatus`, `PaymentMethod`, `DeliveryMethod`, `PaymentProvider`, `PromoCoupon`, dan `StoreSettings`.
 
-1. Daftar akun biasa lewat halaman `/login` (atau **Authentication → Users → Add user** di Supabase).
-2. Di **SQL Editor** jalankan:
+## Environment variables
+
+Buat file lokal dari template masing-masing. Isi nilai di komputer/deployment Anda; jangan masukkan kunci rahasia ke Git.
+
+### Frontend — `frontend/.env.local`
+
+| Variabel | Kegunaan |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | URL project Supabase |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Kunci anon/publishable Supabase; dipakai browser dan dilindungi kebijakan RLS |
+| `NEXT_PUBLIC_API_URL` | URL backend API; default kode lokal `http://localhost:4000` |
+| `NEXT_PUBLIC_ADMIN_SECRET_PATH` | Segmen path untuk halaman masuk admin; isi dengan nilai acak milik deployment |
+| `NEXT_PUBLIC_SITE_URL` | URL publik website untuk canonical, sitemap, dan metadata; default `http://localhost:3000` |
+
+### Backend — `backend/.env`
+
+| Variabel | Wajib | Kegunaan |
+|---|---:|---|
+| `SUPABASE_URL` | Ya | URL project Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | Ya | Kunci service role khusus backend; **rahasia dan tidak boleh dipublikasikan** |
+| `FRONTEND_URL` | Ya | Origin frontend yang diizinkan oleh CORS; lebih dari satu origin dipisahkan koma |
+| `PORT` | Tidak | Port server lokal; default `4000` |
+
+Nama environment var frontend dan backend berbeda untuk URL Supabase. Variabel `NEXT_PUBLIC_*` dimasukkan ke build frontend dan bukan tempat menyimpan secret.
+
+## Menjalankan secara lokal
+
+### Prasyarat
+
+- Node.js 20 atau lebih baru dan npm.
+- Project Supabase dengan Auth, PostgreSQL, dan Storage aktif.
+- Environment variables frontend/backend telah diisi.
+
+### 1. Siapkan Supabase
+
+1. Buat project Supabase.
+2. Jalankan `database/schema.sql` di **SQL Editor** untuk membuat objek inti yang didefinisikannya. Jalankan `database/seed.sql` setelahnya bila ingin mengisi 12 produk contoh.
+3. Perhatikan bagian [ketidakselarasan schema](#ketidakselarasan-schema-dengan-kode-aplikasi): sebelum alur penuh berfungsi, siapkan objek tambahan dan perbarui RPC yang belum tercakup.
+4. Konfigurasikan URL callback/redirect Supabase Auth untuk alamat lokal frontend `http://localhost:3000/auth/callback`. Google OAuth bersifat opsional; aktifkan provider Google dan atur OAuth client/redirect URI di Supabase serta Google Cloud jika ingin menggunakannya.
+5. Untuk memberikan role admin kepada akun yang sudah terdaftar, jalankan di SQL Editor:
+
    ```sql
-   update public.profiles set role = 'admin' where email = 'emailanda@contoh.com';
+   update public.profiles
+   set role = 'admin'
+   where email = 'email-admin-anda@example.com';
    ```
-3. Role **tidak bisa** diubah dari browser/aplikasi; hanya lewat SQL Editor atau `service_role`.
 
-## 2. Jalankan di Komputer / Termux
+### 2. Konfigurasikan dan jalankan backend
 
-```bash
-# Backend
-cd backend
-cp .env.example .env        # isi SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, FRONTEND_URL
-npm install
-npm run dev                 # http://localhost:4000  (cek: /api/health)
+Buat `backend/.env` berdasarkan `backend/.env.example`, lalu isi URL Supabase, service role key, dan origin frontend lokal:
 
-# Frontend (terminal lain)
-cd frontend
-cp .env.example .env.local  # isi semua variabel
-npm install
-npm run dev                 # http://localhost:3000
+```text
+SUPABASE_URL=<URL-project-Supabase>
+SUPABASE_SERVICE_ROLE_KEY=<service-role-secret>
+FRONTEND_URL=http://localhost:3000
+PORT=4000
 ```
 
-Halaman login admin: `http://localhost:3000/<NEXT_PUBLIC_ADMIN_SECRET_PATH>`
-(contoh bawaan: `/admin-portal-rahasia-wk` — **ganti** dengan teks acak milik Anda).
+Di terminal pertama:
 
-## 3. Deploy ke Vercel
+```powershell
+cd backend
+npm install
+npm run dev
+```
 
-Push seluruh folder ini ke satu repository GitHub. Buat **dua project** Vercel dari repository yang sama:
+API lokal berjalan pada `http://localhost:4000`; health check: `http://localhost:4000/api/health`.
 
-### a. Backend (deploy lebih dulu)
-- **Add New → Project** → pilih repo → **Root Directory: `backend`** → Framework Preset: *Other*.
-- Environment Variables:
-  | Nama | Nilai |
-  |---|---|
-  | `SUPABASE_URL` | Project URL Supabase |
-  | `SUPABASE_SERVICE_ROLE_KEY` | service_role / secret key |
-  | `FRONTEND_URL` | sementara isi `http://localhost:3000` (diperbarui di langkah d) |
-- Deploy, lalu cek `https://<backend>.vercel.app/api/health` harus mengembalikan `status: ok`.
+### 3. Konfigurasikan dan jalankan frontend
 
-### b. Frontend
-- **Add New → Project** → repo yang sama → **Root Directory: `frontend`** → Framework: *Next.js* (otomatis).
-- Environment Variables:
-  | Nama | Nilai |
-  |---|---|
-  | `NEXT_PUBLIC_SUPABASE_URL` | Project URL Supabase |
-  | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon / publishable key |
-  | `NEXT_PUBLIC_API_URL` | `https://<backend>.vercel.app` (tanpa `/` di akhir) |
-  | `NEXT_PUBLIC_ADMIN_SECRET_PATH` | teks acak rahasia, mis. `portal-x7k2q9-wk` |
-  | `NEXT_PUBLIC_SITE_URL` | URL frontend produksi, mis. `https://warung-keluarga.vercel.app` (untuk canonical, sitemap, Open Graph) |
-- Deploy.
+Buat `frontend/.env.local` berdasarkan `frontend/.env.example`, lalu isi URL Supabase, anon key, URL API lokal, path admin acak, dan URL situs lokal. Di terminal kedua:
 
-### c. Perbarui Google OAuth & Supabase
-Tambahkan URL frontend produksi ke *Authorized JavaScript origins* (Google) dan *Site URL / Redirect URLs* (Supabase) — lihat bagian Google OAuth.
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
-### d. Perbarui CORS backend
-Di project Vercel backend, ubah `FRONTEND_URL` menjadi URL frontend produksi
-(boleh beberapa, pisahkan koma: `https://warung.vercel.app,https://www.warungku.com`), lalu **Redeploy**.
+Buka `http://localhost:3000`. Setelah perubahan environment variable frontend, mulai ulang server development. Untuk pengecekan tipe/build:
 
-> Setiap mengubah environment variable `NEXT_PUBLIC_*` di frontend, lakukan **Redeploy** agar nilainya ikut ter-build.
+```powershell
+# Jalankan dari frontend/
+npm run typecheck
+npm run build
 
-## 4. Ringkasan Keamanan
+# Jalankan dari backend/ untuk pengecekan tipe API
+npm run typecheck
+```
 
-- **RLS aktif di semua tabel.** Customer hanya membaca produk aktif, dan hanya mengelola keranjang & membaca pesanan miliknya. Admin dikenali lewat fungsi `is_admin()`.
-- **Role tidak bisa dinaikkan sendiri**: kolom `role` tidak boleh di-`UPDATE` oleh user (grant kolom + trigger), dan trigger pendaftaran selalu memberi role `customer`.
-- **Checkout hanya lewat backend**: RPC `process_checkout`, `set_order_status`, `admin_*` hanya bisa dieksekusi `service_role`. Browser tidak bisa memanggilnya.
-- **Atomik & anti-bentrok stok**: baris produk dikunci (`FOR UPDATE`) selama checkout; validasi stok, pembuatan order, pengurangan stok, dan pengosongan keranjang terjadi dalam satu transaksi.
-- **Pembatalan** (admin atau customer untuk pesanan *Menunggu Konfirmasi*) mengembalikan stok otomatis, dan hanya bisa terjadi sekali.
-- **JWT diverifikasi** backend ke Supabase Auth pada setiap request, lalu role dibaca dari tabel `profiles`.
-- **Portal admin rahasia**: tidak ada link ke admin di sisi customer; path selain rahasia menghasilkan 404 biasa; `NEXT_PUBLIC_ADMIN_SECRET_PATH` tidak ikut ter-bundle di halaman customer; login non-admin → logout paksa + pesan generik; area admin juga dijaga ulang di server (`(panel)/layout.tsx`) dan di backend (`requireAdmin`).
-  > Catatan: ini *security by obscurity* sebagai lapis tambahan. Pengaman utama tetap RLS + pengecekan role di server & backend.
-- Helmet, CORS whitelist, rate limit, validasi `zod`, dan redirect `?next=` yang divalidasi (anti open-redirect).
+## Endpoint backend
 
-## 5. Endpoint Backend
+Semua endpoint diawali `/api`.
 
-| Method | Path | Akses |
+| Endpoint | Akses | Kegunaan |
 |---|---|---|
-| GET | `/api/health` | publik |
-| GET | `/api/products?search=&category=` | publik |
-| GET | `/api/me` | login |
-| POST | `/api/checkout` | login |
-| GET | `/api/orders`, `/api/orders/:id` | login (milik sendiri) |
-| POST | `/api/orders/:id/cancel` | login (hanya status *pending*) |
-| GET | `/api/admin/stats` | admin |
-| GET/POST | `/api/admin/products` | admin |
-| PUT/DELETE | `/api/admin/products/:id` | admin |
-| GET | `/api/admin/orders?status=` | admin |
-| PATCH | `/api/admin/orders/:id/status` | admin |
-| GET | `/api/admin/customers` | admin |
+| `GET /health` | Publik | Health check |
+| `GET /products` | Publik | Produk aktif; query opsional `search` dan `category` |
+| `GET /promos`, `POST /promos/validate` | Publik | Daftar dan validasi promo |
+| `GET /store-settings`, `POST /shipping/estimate` | Publik | Konfigurasi yang dipakai checkout dan estimasi ongkir |
+| `GET /me` | Login | Profil sesi |
+| `POST /checkout` | Login | Membuat pesanan |
+| `GET /orders`, `GET /orders/:id` | Login | Riwayat dan detail pesanan sendiri |
+| `POST /orders/:id/cancel`, `POST /orders/:id/reorder` | Login | Membatalkan atau membeli ulang |
+| `GET /favorites`, `POST /favorites/:id` | Login | Daftar dan ubah favorit |
+| `GET /admin/stats`, `/admin/settings`, `/admin/products`, `/admin/orders`, `/admin/customers`, `/admin/promos` | Admin | Dashboard dan daftar data |
+| `POST /admin/products`, `/admin/promos` | Admin | Membuat produk/promo |
+| `PUT`/`DELETE /admin/products/:id`, `PUT`/`DELETE /admin/promos/:id` | Admin | Mengubah atau menghapus produk/promo |
+| `PUT /admin/settings`, `PATCH /admin/orders/:id/status` | Admin | Mengubah pengaturan atau status pesanan |
 
-Upload gambar produk dilakukan langsung dari browser admin ke Supabase Storage (bucket `product-images`; hanya admin yang boleh upload), lalu URL-nya disimpan lewat endpoint produk.
+## Deployment
 
-## 6. Pembayaran
+Frontend dan backend dikonfigurasi sebagai project Vercel terpisah dari repository yang sama:
 
-Aplikasi ini **belum** terhubung ke payment gateway. Transfer Bank & QRIS dikonfirmasi manual: setelah checkout, customer diarahkan mengonfirmasi lewat WhatsApp warung, lalu admin mengubah status pesanan. Pendapatan di dashboard = pesanan berstatus *Diproses*, *Dikirim*, dan *Selesai*.
+1. Deploy backend dengan **Root Directory** `backend`. Set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, dan `FRONTEND_URL` ke origin frontend produksi. `PORT` biasanya tidak perlu diatur di Vercel.
+2. Deploy frontend dengan **Root Directory** `frontend` dan framework Next.js. Set lima variabel frontend sesuai domain frontend dan URL backend produksi.
+3. Atur URL redirect Supabase Auth dan Google OAuth (jika dipakai) untuk domain produksi.
+4. Perbarui `FRONTEND_URL` backend dengan origin produksi yang benar. Beberapa origin dapat dipisahkan koma.
+5. Redeploy frontend setelah mengubah nilai environment `NEXT_PUBLIC_*`, karena nilai tersebut dipakai pada build.
 
-## Troubleshooting
+## Catatan keamanan dan operasional
 
-| Gejala | Penyebab / solusi |
-|---|---|
-| Checkout: "Tidak dapat terhubung ke server" | `NEXT_PUBLIC_API_URL` salah, atau `FRONTEND_URL` backend belum berisi URL frontend (CORS). |
-| Login admin selalu "Email atau password salah" | Akun belum dijadikan admin (lihat *Membuat akun Admin*) atau email belum terverifikasi. |
-| Halaman admin 404 | `NEXT_PUBLIC_ADMIN_SECRET_PATH` belum diisi / tidak sama dengan URL, atau belum redeploy setelah mengubahnya. |
-| Google: `redirect_uri_mismatch` | Redirect URI di Google Cloud harus `https://<ref>.supabase.co/auth/v1/callback`. |
-| Setelah Google login kembali ke `localhost` | Perbarui *Site URL* & *Redirect URLs* di Supabase. |
-| Status pesanan tidak update otomatis | Pastikan `schema.sql` dijalankan penuh (bagian Realtime) dan *Realtime* tidak dimatikan di project Supabase. |
-| Upload gambar ditolak | Hanya admin yang boleh upload; format JPG/PNG/WebP, maks 3 MB setelah kompresi. |
+- Jangan pernah menggunakan `SUPABASE_SERVICE_ROLE_KEY` pada frontend atau mengirimkannya ke browser.
+- Terapkan RLS dan kebijakan Storage yang sesuai pada semua tabel/bucket yang benar-benar dipakai. Schema saat ini hanya mengatur tabel inti dan bucket produk.
+- Backend menerapkan autentikasi bearer token, pemeriksaan role admin, validasi request, CORS, Helmet, dan rate limit.
+- Checkout dan perubahan status pesanan menggunakan RPC backend; pembatalan mengembalikan stok pada implementasi RPC schema.
+- Integrasi pembayaran bersifat manual; admin memeriksa bukti dan memperbarui status, bukan menerima konfirmasi gateway otomatis.
+- Path admin rahasia hanya lapisan tambahan. Pengamanan yang menentukan tetap autentikasi dan pemeriksaan role pada server/backend.
+- Konten profil warung, promo tampilan, galeri, testimoni, dan BBM tertentu juga tersedia sebagai JSON di `frontend/src/content/`; data katalog, transaksi, promo kupon, dan pengaturan admin dirancang memakai Supabase/API.
