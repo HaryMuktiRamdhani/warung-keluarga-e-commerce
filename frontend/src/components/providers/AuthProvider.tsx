@@ -42,7 +42,7 @@ export function AuthProvider({
     const supabase = createClient();
     const { data } = await supabase
       .from('profiles')
-      .select('id, full_name, email, phone, address, role')
+      .select('id, full_name, email, phone, address, role, avatar_url')
       .eq('id', userId)
       .maybeSingle();
     setProfile((data as Profile | null) ?? null);
@@ -55,7 +55,6 @@ export function AuthProvider({
       setUser((prev) => (prev?.id === next?.id ? prev : next));
       if (!next) setProfile(null);
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
-        // jangan await panggilan Supabase di dalam callback ini
         setTimeout(() => router.refresh(), 0);
       }
     });

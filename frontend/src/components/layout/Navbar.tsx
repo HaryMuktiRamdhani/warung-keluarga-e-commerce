@@ -31,7 +31,11 @@ export function Navbar() {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const firstName = (profile?.full_name || user?.email || '').split(' ')[0];
+
+  const displayName = profile?.full_name || user?.email || '';
+  const firstName = displayName.split(' ')[0];
+  const initial = (firstName[0] || 'U').toUpperCase();
+  const avatarUrl = (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null;
 
   useEffect(() => {
     setOpen(false);
@@ -91,14 +95,37 @@ export function Navbar() {
             )}
           </Link>
 
-          <a href={waLink()} target="_blank" rel="noopener noreferrer" aria-label="Chat WhatsApp" className="hidden size-10 items-center justify-center rounded-full bg-warung-green text-warung-paper hover:bg-warung-green-dark xl:flex">
+          <a
+            href={waLink()}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Chat WhatsApp"
+            className="hidden size-10 items-center justify-center rounded-full bg-warung-green text-warung-paper hover:bg-warung-green-dark xl:flex"
+          >
             <FaWhatsapp size={18} />
           </a>
 
           <div className="relative hidden xl:block" ref={menuRef}>
             {user ? (
               <>
-                <button onClick={() => setMenu((v) => !v)} className="btn-ghost py-2!" aria-expanded={menu}>
+                <button
+                  onClick={() => setMenu((v) => !v)}
+                  className="btn-ghost flex items-center gap-2.5 pl-2! pr-3! py-1.5!"
+                  aria-expanded={menu}
+                >
+                  <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full border border-warung-green/30 bg-warung-green/15 text-xs font-bold text-brand">
+                    {avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={avatarUrl}
+                        alt={displayName || 'Foto Profil'}
+                        referrerPolicy="no-referrer"
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      initial
+                    )}
+                  </span>
                   <span className="max-w-24 truncate">Hi, {firstName}</span>
                   <ChevronDown className="size-4" />
                 </button>
@@ -158,8 +185,16 @@ export function Navbar() {
               <li className="mt-1 border-t border-line pt-2">
                 {user ? (
                   <div className="flex flex-col gap-1">
-                    <Link href="/profile" className="flex items-center gap-2 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10">
-                      <User className="size-5" /> Profil Saya
+                    <Link href="/profile" className="flex items-center gap-3 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10">
+                      <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-full border border-warung-green/30 bg-warung-green/15 text-xs font-bold text-brand">
+                        {avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={avatarUrl} alt={displayName || 'Foto Profil'} referrerPolicy="no-referrer" className="size-full object-cover" />
+                        ) : (
+                          initial
+                        )}
+                      </span>
+                      Profil Saya
                     </Link>
                     <Link href="/orders" className="flex items-center gap-2 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10">
                       <Package className="size-5" /> Pesanan Saya

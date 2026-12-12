@@ -1,20 +1,28 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Loader2, Mail, MapPin, Package, Phone, Save, User } from 'lucide-react';
+import { Camera, CheckCircle2, Loader2, Mail, MapPin, Package, Phone, Save, Trash2, User } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { compressImage } from '@/lib/image';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useToast } from '@/components/providers/ToastProvider';
+
+const AVATAR_BUCKET = 'avatars';
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export function ProfileView() {
   const { user, profile, refreshProfile } = useAuth();
   const toast = useToast();
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  const avatarUrl = (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null;
 
   useEffect(() => {
     if (!profile) return;
@@ -22,6 +30,72 @@ export function ProfileView() {
     setPhone(profile.phone || '');
     setAddress(profile.address || '');
   }, [profile]);
+
+  async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !user) return;
+
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      toast.error('Format foto harus JPG, PNG, atau WebP');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Ukuran foto maksimal 10 MB');
+      return;
+    }
+
+    setUploadingAvatar(true);
+    try {
+      const supabase = createClient();
+      const compressed = await compressImage(file);
+      const ext = compressed.type === 'image/webp' ? 'webp' : compressed.type === 'image/png' ? 'png' : 'jpg';
+      const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from(AVATAR_BUCKET)
+        .upload(path, compressed, { contentType: compressed.type, cacheControl: '31536000' });
+
+      if (uploadError) throw uploadError;
+
+      const publicUrl = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl;
+
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: publicUrl })
+        .eq('id', user.id);
+
+      if (updateError) throw updateError;
+
+      await refreshProfile();
+      toast.success('Foto profil berhasil diperbarui!');
+    } catch {
+      toast.error('Gagal mengunggah foto profil');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    if (!user || !avatarUrl) return;
+    setUploadingAvatar(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('profiles')
+        .update({ avatar_url: null })
+        .eq('id', user.id);
+
+      if (error) throw error;
+
+      await refreshProfile();
+      toast.success('Foto profil dihapus');
+    } catch {
+      toast.error('Gagal menghapus foto profil');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -82,15 +156,76 @@ export function ProfileView() {
   return (
     <div className="space-y-6">
       <div className="card flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3.5">
-          <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-warung-green/10 text-brand">
-            <User className="size-6" />
+        <div className="flex items-center gap-4">
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploadingAvatar}
+              aria-label="Ubah foto profil"
+              className="group relative grid size-16 place-items-center overflow-hidden rounded-full border-2 border-warung-green/30 bg-warung-green/10 text-brand transition hover:border-warung-green"
+            >
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarUrl}
+                  alt={profile.full_name || 'Foto Profil'}
+                  referrerPolicy="no-referrer"
+                  className="size-full object-cover"
+                />
+              ) : (
+                <User className="size-7" />
+              )}
+
+              <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition group-hover:opacity-100">
+                {uploadingAvatar ? <Loader2 className="size-5 animate-spin" /> : <Camera className="size-5" />}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploadingAvatar}
+              title="Ganti foto profil"
+              className="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full border border-surface bg-warung-green text-white shadow-sm transition hover:bg-warung-green-dark"
+            >
+              {uploadingAvatar ? <Loader2 className="size-3.5 animate-spin" /> : <Camera className="size-3.5" />}
+            </button>
+
+            <input
+              ref={fileRef}
+              type="file"
+              accept={ALLOWED_TYPES.join(',')}
+              className="hidden"
+              onChange={handleAvatarChange}
+            />
           </div>
+
           <div className="min-w-0">
             <h2 className="truncate text-base font-bold sm:text-lg">{profile.full_name || 'Pelanggan Warung'}</h2>
             <p className="flex items-center gap-1.5 truncate text-xs text-warung-gray sm:text-sm">
               <Mail className="size-3.5 shrink-0" /> {user.email || profile.email || '-'}
             </p>
+            <div className="mt-1.5 flex items-center gap-3 text-xs">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                disabled={uploadingAvatar}
+                className="font-medium text-brand hover:underline"
+              >
+                {avatarUrl ? 'Ganti foto profil' : 'Tambah foto profil'}
+              </button>
+              {avatarUrl && (
+                <button
+                  type="button"
+                  onClick={handleRemoveAvatar}
+                  disabled={uploadingAvatar}
+                  className="inline-flex items-center gap-1 text-rose-500 hover:underline"
+                >
+                  <Trash2 className="size-3" /> Hapus
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

@@ -13,6 +13,7 @@ export interface Profile {
   phone: string | null;
   address: string | null;
   role: Role;
+  avatar_url?: string | null;
 }
 
 export interface Product {
