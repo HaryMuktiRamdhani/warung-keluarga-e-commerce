@@ -10,6 +10,7 @@ import type { Product } from '@/lib/types';
 
 const BUCKET = 'product-images';
 const ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
+const NEW_CATEGORY_OPTION = '__NEW_CATEGORY__';
 
 interface Props {
   product: Product | null; // null = produk baru
@@ -24,12 +25,18 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
   const [saving, setSaving] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(product?.image_url ?? null);
+
+  const initialCategory = product?.category ?? categories[0] ?? 'Kebutuhan Harian';
+  const [isCustomCategory, setIsCustomCategory] = useState(
+    Boolean(product?.category && !categories.includes(product.category)),
+  );
+
   const [form, setForm] = useState({
     name: product?.name ?? '',
     description: product?.description ?? '',
     price: product ? String(product.price) : '',
     stock: product ? String(product.stock) : '',
-    category: product?.category ?? categories[0] ?? '',
+    category: initialCategory,
     unit: product?.unit ?? 'pcs',
     badge: product?.badge ?? '',
     is_new: product?.is_new ?? false,
@@ -128,7 +135,7 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="group relative grid aspect-[16/9] w-full place-items-center overflow-hidden rounded-xl border-2 border-dashed border-line-strong bg-warung-paper hover:border-warung-green/50"
+              className="group relative grid aspect-video w-full place-items-center overflow-hidden rounded-xl border-2 border-dashed border-line-strong bg-warung-paper hover:border-warung-green/50"
             >
               {preview ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -172,12 +179,41 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
               <label className="label" htmlFor="p-category">
                 Kategori
               </label>
-              <input id="p-category" list="category-list" className="input" value={form.category} onChange={set('category')} required />
-              <datalist id="category-list">
+              <select
+                id="p-category"
+                className="input"
+                value={isCustomCategory ? NEW_CATEGORY_OPTION : form.category}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === NEW_CATEGORY_OPTION) {
+                    setIsCustomCategory(true);
+                    setForm((f) => ({ ...f, category: '' }));
+                  } else {
+                    setIsCustomCategory(false);
+                    setForm((f) => ({ ...f, category: val }));
+                  }
+                }}
+              >
                 {categories.map((c) => (
-                  <option key={c} value={c} />
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
                 ))}
-              </datalist>
+                <option value={NEW_CATEGORY_OPTION}>+ Tambah Kategori Baru...</option>
+              </select>
+
+              {isCustomCategory && (
+                <input
+                  type="text"
+                  className="input mt-2"
+                  placeholder="Ketik nama kategori baru…"
+                  value={form.category}
+                  onChange={set('category')}
+                  autoFocus
+                  required
+                  maxLength={60}
+                />
+              )}
             </div>
             <div>
               <label className="label" htmlFor="p-unit">
