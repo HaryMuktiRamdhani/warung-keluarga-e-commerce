@@ -31,6 +31,7 @@ export function AdminProductsView() {
   const toast = useToast();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [query, setQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [editing, setEditing] = useState<Product | null>(null);
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -44,12 +45,25 @@ export function AdminProductsView() {
       });
   }, [toast]);
 
+  // Gabungan kategori default + seluruh kategori dari produk yang ada maupun yang baru dibuat
   const categories = useMemo(
     () =>
       Array.from(
         new Set([
           ...DEFAULT_CATEGORIES,
-          ...(products ?? []).map((p) => p.category),
+          ...(products ?? []).map((p) => p.category.trim()).filter(Boolean),
+        ]),
+      ).sort(),
+    [products],
+  );
+
+  // Kategori yang ditampilkan di bar filter (Semua + semua kategori yang tersedia)
+  const filterCategories = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...(products ?? []).map((p) => p.category.trim()).filter(Boolean),
+          ...DEFAULT_CATEGORIES,
         ]),
       ).sort(),
     [products],
@@ -57,13 +71,25 @@ export function AdminProductsView() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (products ?? []).filter(
-      (p) =>
+    return (products ?? []).filter((p) => {
+      const matchCategory =
+        selectedCategory === "ALL" ||
+        p.category.trim().toLowerCase() === selectedCategory.toLowerCase();
+      const matchQuery =
         !q ||
         p.name.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q),
-    );
-  }, [products, query]);
+        p.category.toLowerCase().includes(q);
+      return matchCategory && matchQuery;
+    });
+  }, [products, query, selectedCategory]);
+
+  const countByCategory = (cat: string) => {
+    if (!products) return 0;
+    if (cat === "ALL") return products.length;
+    return products.filter(
+      (p) => p.category.trim().toLowerCase() === cat.toLowerCase(),
+    ).length;
+  };
 
   function upsert(p: Product) {
     setProducts((prev) => {
@@ -125,7 +151,8 @@ export function AdminProductsView() {
         }
       />
 
-      <div className="relative mb-4 max-w-md">
+      {/* Search Bar */}
+      <div className="relative mb-3 max-w-md">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-warung-gray" />
         <input
           className="input pl-10!"
@@ -135,13 +162,48 @@ export function AdminProductsView() {
         />
       </div>
 
+      {/* Filter Kategori Horizontal */}
+      <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+        <button
+          type="button"
+          onClick={() => setSelectedCategory("ALL")}
+          className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
+            selectedCategory === "ALL"
+              ? "border-warung-green bg-warung-green text-white"
+              : "border-line bg-surface text-warung-ink hover:border-warung-green/50"
+          }`}
+        >
+          Semua <span className="opacity-75">({countByCategory("ALL")})</span>
+        </button>
+
+        {filterCategories.map((cat) => {
+          const active =
+            selectedCategory.toLowerCase() === cat.toLowerCase();
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
+                active
+                  ? "border-warung-green bg-warung-green text-white"
+                  : "border-line bg-surface text-warung-ink hover:border-warung-green/50"
+              }`}
+            >
+              {cat}{" "}
+              <span className="opacity-75">({countByCategory(cat)})</span>
+            </button>
+          );
+        })}
+      </div>
+
       {products === null ? (
         <div className="grid place-items-center py-24 text-warung-gray">
           <Loader2 className="size-8 animate-spin" />
         </div>
       ) : filtered.length === 0 ? (
         <div className="card px-6 py-16 text-center text-sm text-warung-gray">
-          Produk tidak ditemukan.
+          Produk tidak ditemukan pada kategori ini.
         </div>
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
