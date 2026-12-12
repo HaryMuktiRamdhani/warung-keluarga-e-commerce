@@ -42,14 +42,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   } = await supabase.auth.getUser();
 
   let profile: Profile | null = null;
-  if (user) {
-    const { data } = await supabase
-      .from('profiles')
-      .select('id, full_name, email, phone, address, role')
-      .eq('id', user.id)
-      .maybeSingle();
-    profile = (data as Profile | null) ?? null;
-  }
+if (user) {
+  const { data } = await supabase
+    .from('profiles')
+    .select('id, full_name, email, phone, address, role, avatar_url')
+    .eq('id', user.id)
+    .maybeSingle();
+  profile = (data as Profile | null) ?? null;
+}
 
   return (
     <html lang="id" suppressHydrationWarning>
