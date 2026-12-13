@@ -13,7 +13,7 @@ const NAV = [
   { href: '/bbm', label: 'BBM Eceran', icon: Fuel },
   { href: '/promos', label: 'Promo & Kupon', icon: Ticket },
   { href: '/customers', label: 'Customer', icon: Users },
-  { href: '/settings', label: 'Pembayaran & Ongkir', icon: Wallet },
+  { href: '/pembayaran-ongkir', label: 'Pembayaran & Ongkir', icon: Wallet },
 ];
 
 export function AdminShell({ slug, adminName, children }: { slug: string; adminName: string; children: React.ReactNode }) {
