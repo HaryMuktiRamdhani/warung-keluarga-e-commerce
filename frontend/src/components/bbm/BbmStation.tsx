@@ -141,12 +141,12 @@ export function BbmStation({ products }: { products: Product[] }) {
     if (!selectedFuel?.product || isOutOfStock || melebihiStok) return;
     setAdding(true);
     try {
-      // Jika keranjang masih kosong, masukkan BBM yang dipilih dulu lalu langsung ke /checkout
+      // Jika keranjang masih kosong, masukkan BBM yang dipilih dulu lalu langsung ke /cart
       if (items.length === 0) {
         const ok = await addItem(selectedFuel.product, safeLiter);
         if (!ok) return;
       }
-      router.push('/checkout');
+      router.push('/cart');
     } finally {
       setAdding(false);
     }
@@ -353,7 +353,7 @@ export function BbmStation({ products }: { products: Product[] }) {
                     </button>
 
                     {items.length > 0 ? (
-                      <Link href="/checkout" className="btn-outline w-full cursor-pointer py-3!">
+                      <Link href="/cart" className="btn-outline w-full cursor-pointer py-3!">
                         Lanjut ke Checkout ({items.reduce((s, i) => s + i.quantity, 0)} item) <ArrowRight className="size-4" />
                       </Link>
                     ) : (
