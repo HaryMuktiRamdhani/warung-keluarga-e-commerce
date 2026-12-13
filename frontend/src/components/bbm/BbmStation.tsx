@@ -2,13 +2,13 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { FaClock, FaGasPump, FaShieldAlt, FaShoppingBasket, FaWhatsapp } from 'react-icons/fa';
 import { ArrowRight, CheckCircle2, Fuel } from 'lucide-react';
 import { Reveal } from '@/components/ui/Reveal';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Faq } from '@/components/ui/Faq';
 import { useCart } from '@/components/providers/CartProvider';
-import { useToast } from '@/components/providers/ToastProvider';
 import { formatRupiah } from '@/lib/format';
 import { waLink } from '@/lib/site';
 import bbm from '@/content/bbm.json';
@@ -60,10 +60,9 @@ const SAFETY = [
 const LITER_PRESETS = [1, 2, 3, 5, 10];
 
 export function BbmStation({ products }: { products: Product[] }) {
-  const { addItem } = useCart();
-  const toast = useToast();
+  const { items, addItem } = useCart();
+  const router = useRouter();
 
-  // Ambil produk BBM dari database Admin (Supabase), fallback ke bbm.json jika belum diinput Admin
   const fuels: FuelItem[] = useMemo(() => {
     const dbBbm = products.filter(
       (p) =>
@@ -133,9 +132,21 @@ export function BbmStation({ products }: { products: Product[] }) {
     setAdding(true);
     try {
       await addItem(selectedFuel.product, safeLiter);
-      toast.success(`${selectedFuel.nama} (${safeLiter} ${selectedFuel.satuan}) masuk ke keranjang!`);
-    } catch {
-      toast.error('Gagal menambahkan ke keranjang');
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleDirectCheckout() {
+    if (!selectedFuel?.product || isOutOfStock || melebihiStok) return;
+    setAdding(true);
+    try {
+      // Jika keranjang masih kosong, masukkan BBM yang dipilih dulu lalu langsung ke /checkout
+      if (items.length === 0) {
+        const ok = await addItem(selectedFuel.product, safeLiter);
+        if (!ok) return;
+      }
+      router.push('/checkout');
     } finally {
       setAdding(false);
     }
@@ -165,7 +176,7 @@ export function BbmStation({ products }: { products: Product[] }) {
         </div>
       </section>
 
-      {/* Kartu Pemesanan BBM Terpadu (Sejajar & Tanpa Sticky Melayang) */}
+      {/* Kartu Pemesanan BBM Terpadu */}
       <section className="container-page py-14">
         <div className="overflow-hidden rounded-3xl border border-line bg-surface shadow-soft-lg">
           <div className="grid lg:grid-cols-12">
@@ -189,7 +200,7 @@ export function BbmStation({ products }: { products: Product[] }) {
                         key={item.id}
                         type="button"
                         onClick={() => setSelectedId(item.id)}
-                        className={`flex flex-col justify-between rounded-2xl border p-5 text-left transition ${
+                        className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-5 text-left transition ${
                           active
                             ? 'border-warung-green bg-warung-green/5 ring-2 ring-warung-green/30 dark:border-emerald-400 dark:bg-emerald-950/40 dark:ring-emerald-400/30'
                             : 'border-line bg-warung-paper-dim/50 hover:border-warung-green/40'
@@ -242,7 +253,7 @@ export function BbmStation({ products }: { products: Product[] }) {
                       key={val}
                       type="button"
                       onClick={() => setLiter(val)}
-                      className={`rounded-xl px-4 py-2.5 font-mono text-xs font-semibold transition ${
+                      className={`cursor-pointer rounded-xl px-4 py-2.5 font-mono text-xs font-semibold transition ${
                         safeLiter === val
                           ? 'bg-warung-yellow text-warung-green-dark shadow-xs'
                           : 'bg-warung-paper-dim text-warung-ink hover:bg-warung-green/10'
@@ -314,7 +325,6 @@ export function BbmStation({ products }: { products: Product[] }) {
                   </div>
                 </div>
 
-                {/* Info Alur Pengiriman */}
                 <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-warung-green/10 p-3.5 text-xs leading-relaxed text-warung-ink">
                   <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand" />
                   <span>
@@ -332,7 +342,7 @@ export function BbmStation({ products }: { products: Product[] }) {
                       type="button"
                       disabled={isOutOfStock || melebihiStok || adding}
                       onClick={handleAddToCart}
-                      className="btn-primary w-full py-3.5!"
+                      className="btn-primary w-full cursor-pointer py-3.5!"
                     >
                       <FaShoppingBasket className="size-4" />
                       {isOutOfStock
@@ -342,12 +352,20 @@ export function BbmStation({ products }: { products: Product[] }) {
                           : `Tambah ke Keranjang (${safeLiter} ${selectedFuel.satuan})`}
                     </button>
 
-                    <Link
-                      href="/keranjang"
-                      className="btn-outline w-full py-3!"
-                    >
-                      Lihat Keranjang & Checkout <ArrowRight className="size-4" />
-                    </Link>
+                    {items.length > 0 ? (
+                      <Link href="/checkout" className="btn-outline w-full cursor-pointer py-3!">
+                        Lanjut ke Checkout ({items.reduce((s, i) => s + i.quantity, 0)} item) <ArrowRight className="size-4" />
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isOutOfStock || melebihiStok || adding}
+                        onClick={handleDirectCheckout}
+                        className="btn-outline w-full cursor-pointer py-3!"
+                      >
+                        Pesan & Checkout Sekarang <ArrowRight className="size-4" />
+                      </button>
+                    )}
                   </>
                 ) : (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-center text-xs text-amber-800 dark:text-amber-300">
@@ -359,7 +377,7 @@ export function BbmStation({ products }: { products: Product[] }) {
                   href={waLink(whatsappText)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 pt-1 text-xs font-medium text-warung-gray transition hover:text-brand"
+                  className="flex cursor-pointer items-center justify-center gap-2 pt-1 text-xs font-medium text-warung-gray transition hover:text-brand"
                 >
                   <FaWhatsapp className="size-3.5 text-emerald-600" /> Butuh bantuan cepat? Tanya via WhatsApp
                 </a>
