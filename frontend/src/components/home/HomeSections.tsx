@@ -48,7 +48,10 @@ export function ProdukTerlarisSection({ products }: { products: Product[] }) {
           <ProductGrid products={best} columns="four" />
         </div>
         <Reveal className="mt-10 flex justify-center">
-          <Link href="/produk" className="rounded-xl border border-warung-green px-6 py-3 text-sm font-semibold text-brand hover:bg-warung-green hover:text-warung-paper">
+          <Link
+            href="/produk"
+            className="rounded-xl border border-warung-green px-6 py-3 text-sm font-semibold text-brand transition hover:bg-warung-green hover:text-white"
+          >
             Lihat Semua Produk
           </Link>
         </Reveal>
@@ -59,7 +62,7 @@ export function ProdukTerlarisSection({ products }: { products: Product[] }) {
 
 export function StatistikSection() {
   return (
-    <section className="bg-warung-green-dark py-16">
+    <section className="bg-warung-green-dark py-16 dark:bg-[#0e261b]">
       <div className="container-page">
         <Reveal className="grid grid-cols-2 gap-8 lg:grid-cols-4">
           {site.statistik.map((s) => (
@@ -142,7 +145,10 @@ export function TestimoniSection() {
 export function CtaSection() {
   return (
     <section className="container-page py-20">
-      <Reveal type="zoom" className="relative overflow-hidden rounded-3xl bg-warung-green px-6 py-14 text-center shadow-soft-lg sm:px-12">
+      <Reveal
+        type="zoom"
+        className="relative overflow-hidden rounded-3xl border border-warung-green/20 bg-warung-green px-6 py-14 text-center shadow-soft-lg dark:border-white/10 dark:bg-[#143d29] sm:px-12"
+      >
         <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-warung-yellow/20" />
         <div className="pointer-events-none absolute -bottom-14 -left-10 size-48 rounded-full bg-white/10" />
         <h2 className="relative font-display text-3xl font-semibold text-warung-paper sm:text-4xl">Butuh Sesuatu Hari Ini?</h2>
