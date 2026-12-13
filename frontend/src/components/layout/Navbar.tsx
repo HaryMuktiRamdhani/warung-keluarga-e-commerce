@@ -1,26 +1,35 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, LogIn, LogOut, Menu, Package, ShoppingCart, User, X } from 'lucide-react';
-import { FaWhatsapp } from 'react-icons/fa';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
-import { useAuth } from '@/components/providers/AuthProvider';
-import { useCart } from '@/components/providers/CartProvider';
-import { useScrollPosition } from '@/hooks/useScrollPosition';
-import { site, waLink } from '@/lib/site';
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ChevronDown,
+  LogIn,
+  LogOut,
+  Menu,
+  Package,
+  ShoppingCart,
+  User,
+  X,
+} from "lucide-react";
+import { FaWhatsapp } from "react-icons/fa";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { useCart } from "@/components/providers/CartProvider";
+import { useScrollPosition } from "@/hooks/useScrollPosition";
+import { site, waLink } from "@/lib/site";
 
 const NAV_LINKS = [
-  { to: '/', label: 'Home' },
-  { to: '/tentang', label: 'Tentang' },
-  { to: '/produk', label: 'Produk' },
-  { to: '/bbm-eceran', label: 'BBM' },
-  { to: '/galeri', label: 'Galeri' },
-  { to: '/promo', label: 'Promo' },
-  { to: '/lokasi', label: 'Lokasi' },
-  { to: '/kontak', label: 'Kontak' },
+  { to: "/", label: "Home" },
+  { to: "/tentang", label: "Tentang" },
+  { to: "/produk", label: "Produk" },
+  { to: "/bbm-eceran", label: "BBM" },
+  { to: "/galeri", label: "Galeri" },
+  { to: "/promo", label: "Promo" },
+  { to: "/lokasi", label: "Lokasi" },
+  { to: "/kontak", label: "Kontak" },
 ];
 
 export function Navbar() {
@@ -32,10 +41,11 @@ export function Navbar() {
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const displayName = profile?.full_name || user?.email || '';
-  const firstName = displayName.split(' ')[0];
-  const initial = (firstName[0] || 'U').toUpperCase();
-  const avatarUrl = (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null;
+  const displayName = profile?.full_name || user?.email || "";
+  const firstName = displayName.split(" ")[0];
+  const initial = (firstName[0] || "U").toUpperCase();
+  const avatarUrl =
+    (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null;
 
   useEffect(() => {
     setOpen(false);
@@ -47,24 +57,35 @@ export function Navbar() {
     const close = (e: MouseEvent) => {
       if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
     };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
   }, [menu]);
 
-  const isActive = (to: string) => (to === '/' ? pathname === '/' : pathname.startsWith(to));
+  const isActive = (to: string) =>
+    to === "/" ? pathname === "/" : pathname.startsWith(to);
 
   return (
     <header
       className={`sticky top-0 z-50 w-full border-b transition-all duration-300 ${
         scrolled
-          ? 'border-warung-green/10 bg-warung-paper/90 py-2 shadow-soft backdrop-blur-md'
-          : 'border-transparent bg-warung-paper/70 py-4 backdrop-blur-sm'
+          ? "border-warung-green/10 bg-warung-paper/90 py-2 shadow-soft backdrop-blur-md"
+          : "border-transparent bg-warung-paper/70 py-4 backdrop-blur-sm"
       }`}
     >
-      <nav className="container-page flex items-center justify-between gap-3" aria-label="Navigasi utama">
-        <Link href="/" className="flex items-center gap-2 font-display text-lg font-semibold text-brand">
+      <nav
+        className="container-page flex items-center justify-between gap-3"
+        aria-label="Navigasi utama"
+      >
+        <Link
+          href="/"
+          className="flex items-center gap-2 font-display text-lg font-semibold text-brand"
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/e-commerce-warung.png" alt={`Logo ${site.namaWarung}`} className="h-20 w-auto object-contain" />
+          <img
+            src="/e-commerce-warung.png"
+            alt={`Logo ${site.namaWarung}`}
+            className="h-15 w-auto object-contain"
+          />
           <span className="hidden sm:inline">{site.namaWarung}</span>
         </Link>
 
@@ -74,7 +95,9 @@ export function Navbar() {
               <Link
                 href={l.to}
                 className={`rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${
-                  isActive(l.to) ? 'bg-warung-green text-warung-paper' : 'text-warung-ink/80 hover:bg-warung-green/10 hover:text-brand'
+                  isActive(l.to)
+                    ? "bg-warung-green text-warung-paper"
+                    : "text-warung-ink/80 hover:bg-warung-green/10 hover:text-brand"
                 }`}
               >
                 {l.label}
@@ -86,11 +109,15 @@ export function Navbar() {
         <div className="flex items-center gap-2">
           <ThemeToggle />
 
-          <Link href="/cart" aria-label="Keranjang belanja" className="btn-outline relative px-3 py-2">
+          <Link
+            href="/cart"
+            aria-label="Keranjang belanja"
+            className="btn-outline relative px-3 py-2"
+          >
             <ShoppingCart className="size-5" />
             {count > 0 && (
               <span className="absolute -right-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-warung-yellow px-1 text-[11px] font-bold text-warung-ink">
-                {count > 99 ? '99+' : count}
+                {count > 99 ? "99+" : count}
               </span>
             )}
           </Link>
@@ -118,7 +145,7 @@ export function Navbar() {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={avatarUrl}
-                        alt={displayName || 'Foto Profil'}
+                        alt={displayName || "Foto Profil"}
                         referrerPolicy="no-referrer"
                         className="size-full object-cover"
                       />
@@ -131,13 +158,22 @@ export function Navbar() {
                 </button>
                 {menu && (
                   <div className="absolute right-0 mt-2 w-52 overflow-hidden rounded-xl border border-line bg-surface shadow-soft-lg">
-                    <Link href="/profile" className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10">
+                    <Link
+                      href="/profile"
+                      className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                    >
                       <User className="size-4" /> Profil Saya
                     </Link>
-                    <Link href="/orders" className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10">
+                    <Link
+                      href="/orders"
+                      className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                    >
                       <Package className="size-4" /> Pesanan Saya
                     </Link>
-                    <button onClick={signOut} className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10">
+                    <button
+                      onClick={signOut}
+                      className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                    >
                       <LogOut className="size-4" /> Keluar
                     </button>
                   </div>
@@ -153,7 +189,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            aria-label={open ? 'Tutup menu' : 'Buka menu'}
+            aria-label={open ? "Tutup menu" : "Buka menu"}
             aria-expanded={open}
             className="flex size-10 items-center justify-center rounded-full text-brand xl:hidden"
           >
@@ -166,9 +202,9 @@ export function Navbar() {
         {open && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
+            animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.25, ease: 'easeInOut' }}
+            transition={{ duration: 0.25, ease: "easeInOut" }}
             className="overflow-hidden xl:hidden"
           >
             <ul className="container-page flex flex-col gap-1 pb-4 pt-2">
@@ -176,7 +212,7 @@ export function Navbar() {
                 <li key={l.to}>
                   <Link
                     href={l.to}
-                    className={`block rounded-xl px-4 py-3 text-base font-medium ${isActive(l.to) ? 'bg-warung-green text-warung-paper' : 'text-warung-ink/80 hover:bg-warung-green/10'}`}
+                    className={`block rounded-xl px-4 py-3 text-base font-medium ${isActive(l.to) ? "bg-warung-green text-warung-paper" : "text-warung-ink/80 hover:bg-warung-green/10"}`}
                   >
                     {l.label}
                   </Link>
@@ -185,21 +221,35 @@ export function Navbar() {
               <li className="mt-1 border-t border-line pt-2">
                 {user ? (
                   <div className="flex flex-col gap-1">
-                    <Link href="/profile" className="flex items-center gap-3 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10">
+                    <Link
+                      href="/profile"
+                      className="flex items-center gap-3 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10"
+                    >
                       <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-full border border-warung-green/30 bg-warung-green/15 text-xs font-bold text-brand">
                         {avatarUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={avatarUrl} alt={displayName || 'Foto Profil'} referrerPolicy="no-referrer" className="size-full object-cover" />
+                          <img
+                            src={avatarUrl}
+                            alt={displayName || "Foto Profil"}
+                            referrerPolicy="no-referrer"
+                            className="size-full object-cover"
+                          />
                         ) : (
                           initial
                         )}
                       </span>
                       Profil Saya
                     </Link>
-                    <Link href="/orders" className="flex items-center gap-2 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10">
+                    <Link
+                      href="/orders"
+                      className="flex items-center gap-2 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10"
+                    >
                       <Package className="size-5" /> Pesanan Saya
                     </Link>
-                    <button onClick={signOut} className="flex items-center gap-2 rounded-xl px-4 py-3 text-left text-base font-medium hover:bg-warung-green/10">
+                    <button
+                      onClick={signOut}
+                      className="flex items-center gap-2 rounded-xl px-4 py-3 text-left text-base font-medium hover:bg-warung-green/10"
+                    >
                       <LogOut className="size-5" /> Keluar ({firstName})
                     </button>
                   </div>
@@ -210,7 +260,12 @@ export function Navbar() {
                 )}
               </li>
               <li>
-                <a href={waLink()} target="_blank" rel="noopener noreferrer" className="btn-outline mt-1 w-full py-3!">
+                <a
+                  href={waLink()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-outline mt-1 w-full py-3!"
+                >
                   <FaWhatsapp /> Chat WhatsApp
                 </a>
               </li>
