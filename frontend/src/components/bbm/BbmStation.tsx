@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { FaClock, FaGasPump, FaMotorcycle, FaShieldAlt, FaShoppingBasket, FaWhatsapp } from 'react-icons/fa';
-import { ArrowLeftRight, CheckCircle2, Fuel, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { FaClock, FaGasPump, FaShieldAlt, FaShoppingBasket, FaWhatsapp } from 'react-icons/fa';
+import { ArrowRight, CheckCircle2, Fuel } from 'lucide-react';
 import { Reveal } from '@/components/ui/Reveal';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Faq } from '@/components/ui/Faq';
@@ -28,17 +29,17 @@ interface FuelItem {
 
 const STOCK_BADGE: Record<string, { label: string; dot: string; badge: string }> = {
   tersedia: {
-    label: 'Stok Tersedia',
+    label: 'Tersedia',
     dot: 'bg-emerald-500',
     badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/20',
   },
   'hampir-habis': {
-    label: 'Hampir Habis',
+    label: 'Stok Menipis',
     dot: 'bg-amber-500',
     badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500/25',
   },
   habis: {
-    label: 'Stok Habis',
+    label: 'Habis',
     dot: 'bg-rose-500',
     badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-1 ring-rose-500/20',
   },
@@ -52,18 +53,17 @@ const STOCK_BADGE: Record<string, { label: string; dot: string; badge: string }>
 const SAFETY = [
   'Matikan mesin kendaraan sebelum pengisian BBM berlangsung.',
   'Dilarang merokok atau menyalakan api di sekitar area pengisian.',
-  'Gunakan jerigen/wadah standar SNI untuk pembelian dibawa pulang.',
-  'Pemesanan online dikirim menggunakan kemasan aman tersegel oleh kurir warung.',
+  'Pengantaran ke rumah dikemas dalam jerigen/botol takar aman tersegel.',
+  'Pilihan Ambil di Warung (Pickup) atau Antar ke Rumah (Delivery) dipilih saat Checkout.',
 ];
 
-const NOMINAL_PRESETS = [10000, 15000, 20000, 30000, 50000];
-const LITER_PRESETS = [1, 2, 3, 5];
+const LITER_PRESETS = [1, 2, 3, 5, 10];
 
 export function BbmStation({ products }: { products: Product[] }) {
   const { addItem } = useCart();
   const toast = useToast();
 
-  // Sinkronkan produk kategori BBM dari database Admin dengan fallback bbm.json
+  // Ambil produk BBM dari database Admin (Supabase), fallback ke bbm.json jika belum diinput Admin
   const fuels: FuelItem[] = useMemo(() => {
     const dbBbm = products.filter(
       (p) =>
@@ -90,7 +90,7 @@ export function BbmStation({ products }: { products: Product[] }) {
             p.description ||
             (isPertamax
               ? 'Pembakaran lebih bersih dan responsif untuk mesin modern.'
-              : 'Bahan bakar harian hemat dan terjangkau untuk motor & kendaraan niaga.'),
+              : 'Bahan bakar harian hemat untuk motor dan kendaraan operasional.'),
           product: p,
         };
       });
@@ -109,386 +109,260 @@ export function BbmStation({ products }: { products: Product[] }) {
         ron: isPertamax ? 'RON 92' : 'RON 90',
         deskripsi: isPertamax
           ? 'Pembakaran lebih bersih dan responsif untuk mesin modern.'
-          : 'Bahan bakar harian hemat dan terjangkau untuk motor & kendaraan niaga.',
+          : 'Bahan bakar harian hemat untuk motor dan kendaraan operasional.',
         product: null,
       };
     });
   }, [products]);
 
   const [selectedId, setSelectedId] = useState<string>(fuels[0]?.id ?? '');
-  const [mode, setMode] = useState<'rupiah' | 'liter'>('rupiah');
-  const [nominal, setNominal] = useState<number>(20000);
-  const [literInput, setLiterInput] = useState<number>(2);
-  const [metodeAmbil, setMetodeAmbil] = useState<'pickup' | 'delivery'>('pickup');
+  const [liter, setLiter] = useState<number>(2);
   const [adding, setAdding] = useState(false);
 
   const selectedFuel = fuels.find((f) => f.id === selectedId) ?? fuels[0];
-
-  const { totalRupiah, totalLiter, roundedLiterQty, estimasiKm } = useMemo(() => {
-    if (!selectedFuel || selectedFuel.harga <= 0) {
-      return { totalRupiah: 0, totalLiter: 0, roundedLiterQty: 1, estimasiKm: 0 };
-    }
-    if (mode === 'rupiah') {
-      const safeNominal = Math.max(0, nominal);
-      const liters = safeNominal / selectedFuel.harga;
-      return {
-        totalRupiah: safeNominal,
-        totalLiter: liters,
-        roundedLiterQty: Math.max(1, Math.round(liters)),
-        estimasiKm: Math.round(liters * 45),
-      };
-    }
-    const safeLiter = Math.max(0.5, literInput);
-    return {
-      totalRupiah: Math.round(safeLiter * selectedFuel.harga),
-      totalLiter: safeLiter,
-      roundedLiterQty: Math.max(1, Math.round(safeLiter)),
-      estimasiKm: Math.round(safeLiter * 45),
-    };
-  }, [selectedFuel, mode, nominal, literInput]);
+  const safeLiter = Math.max(1, Math.floor(liter || 1));
+  const totalBayar = selectedFuel ? selectedFuel.harga * safeLiter : 0;
 
   const isOutOfStock =
     !selectedFuel || selectedFuel.stokStatus === 'habis' || selectedFuel.stokStatus === 'belum tersedia';
+  const melebihiStok =
+    selectedFuel?.stokAngka !== null && selectedFuel?.stokAngka !== undefined && safeLiter > selectedFuel.stokAngka;
 
   async function handleAddToCart() {
-    if (!selectedFuel?.product || isOutOfStock) return;
+    if (!selectedFuel?.product || isOutOfStock || melebihiStok) return;
     setAdding(true);
     try {
-      await addItem(selectedFuel.product, roundedLiterQty);
-      toast.success(
-        `${selectedFuel.nama} (${roundedLiterQty} ${selectedFuel.satuan}) ditambahkan ke keranjang`,
-      );
+      await addItem(selectedFuel.product, safeLiter);
+      toast.success(`${selectedFuel.nama} (${safeLiter} ${selectedFuel.satuan}) masuk ke keranjang!`);
     } catch {
-      toast.error('Gagal menambahkan BBM ke keranjang');
+      toast.error('Gagal menambahkan ke keranjang');
     } finally {
       setAdding(false);
     }
   }
 
-  const whatsappMessage = selectedFuel
-    ? `Halo Warung Mamah Zihan, saya ingin pesan BBM Eceran:\n` +
-      `• Jenis: *${selectedFuel.nama}* (${selectedFuel.ron})\n` +
-      `• Takaran: *${totalLiter.toFixed(2)} ${selectedFuel.satuan}*\n` +
-      `• Total: *${formatRupiah(totalRupiah)}*\n` +
-      `• Layanan: *${metodeAmbil === 'pickup' ? 'Isi / Ambil di Warung' : 'Antar ke Alamat (Delivery)'}*\n\n` +
-      `Apakah stok tersedia sekarang?`
+  const whatsappText = selectedFuel
+    ? `Halo Warung Mamah Zihan, saya ingin tanya/pesan *${selectedFuel.nama}* sebanyak *${safeLiter} ${selectedFuel.satuan}* (${formatRupiah(totalBayar)}).`
     : '';
 
   return (
     <>
       {/* Hero Banner */}
-      <section className="relative overflow-hidden bg-warung-green-dark py-16 text-center dark:bg-emerald-950">
-        <div className="pointer-events-none absolute left-1/2 top-1/2 size-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-warung-yellow/10 blur-3xl" />
+      <section className="relative overflow-hidden bg-warung-green-dark py-14 text-center dark:bg-emerald-950">
         <div className="container-page relative">
-          <Reveal className="mx-auto flex max-w-2xl flex-col items-center gap-4">
+          <Reveal className="mx-auto flex max-w-2xl flex-col items-center gap-3">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-medium text-white">
-              <span className="size-2 animate-pulse rounded-full bg-warung-yellow" />
-              Mini Fuel Station • Takaran Pas & Terjaga
+              <Fuel className="size-3.5 text-warung-yellow" /> Layanan BBM Eceran
             </span>
-            <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl lg:text-5xl">
-              Layanan BBM Eceran
+            <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl">
+              Pesan BBM Eceran Online
             </h1>
             <p className="text-sm text-white/80 sm:text-base">
-              Cek ketersediaan stok secara langsung, hitung takaran Rupiah ke Liter secara otomatis, lalu pesan
-              lewat keranjang atau WhatsApp.
+              Pilih jenis BBM dan jumlah liter, masukkan ke keranjang, lalu pilih ambil di warung atau antar ke rumah
+              saat checkout.
             </p>
           </Reveal>
         </div>
       </section>
 
-      {/* Main Interactive Dispenser & Struk Digital */}
+      {/* Kartu Pemesanan BBM Terpadu (Sejajar & Tanpa Sticky Melayang) */}
       <section className="container-page py-14">
-        <div className="grid gap-8 lg:grid-cols-12">
-          {/* Kolom Kiri: Pilih Jenis BBM & Kalkulator */}
-          <div className="flex flex-col gap-6 lg:col-span-7">
-            <div>
-              <span className="eyebrow">Langkah 1</span>
-              <h2 className="mt-2 font-display text-xl font-semibold text-warung-ink">Pilih Jenis Bahan Bakar</h2>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              {fuels.map((item) => {
-                const active = selectedFuel?.id === item.id;
-                const stock = STOCK_BADGE[item.stokStatus] ?? STOCK_BADGE['tersedia'];
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setSelectedId(item.id)}
-                    className={`group relative flex flex-col justify-between rounded-2xl border p-5 text-left transition-all ${
-                      active
-                        ? 'border-warung-green bg-warung-green/5 shadow-soft ring-2 ring-warung-green/30 dark:border-emerald-400 dark:bg-emerald-950/50 dark:ring-emerald-400/30'
-                        : 'border-line bg-surface hover:border-warung-green/40'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
-                          style={{ backgroundColor: item.warna }}
-                        >
-                          <FaGasPump className="size-3" /> {item.ron}
-                        </span>
-                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${stock.badge}`}>
-                          <span className={`size-1.5 rounded-full ${stock.dot}`} />
-                          {stock.label}
-                        </span>
-                      </div>
-
-                      <h3 className="mt-3 font-display text-lg font-semibold text-warung-ink">{item.nama}</h3>
-                      <p className="mt-1 line-clamp-2 text-xs text-warung-gray">{item.deskripsi}</p>
-                    </div>
-
-                    <div className="mt-4 flex items-baseline justify-between border-t border-line pt-3">
-                      <div>
-                        <span className="font-mono text-2xl font-bold text-brand">{formatRupiah(item.harga)}</span>
-                        <span className="ml-1 text-xs text-warung-gray">/{item.satuan}</span>
-                      </div>
-                      {item.stokAngka !== null && item.stokAngka > 0 && (
-                        <span className="font-mono text-xs text-warung-gray">Sisa {item.stokAngka}L</span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Kalkulator Takaran */}
-            <div className="card p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="eyebrow">Langkah 2</span>
-                  <h2 className="mt-1.5 font-display text-lg font-semibold text-warung-ink">
-                    Atur Nominal atau Jumlah Liter
-                  </h2>
-                </div>
-
-                {/* Toggle Mode Rupiah <-> Liter */}
-                <div className="inline-flex rounded-xl bg-warung-paper-dim p-1 ring-1 ring-line">
-                  <button
-                    type="button"
-                    onClick={() => setMode('rupiah')}
-                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      mode === 'rupiah'
-                        ? 'bg-warung-green text-white shadow-xs'
-                        : 'text-warung-gray hover:text-warung-ink'
-                    }`}
-                  >
-                    Nominal (Rp)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMode('liter')}
-                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      mode === 'liter'
-                        ? 'bg-warung-green text-white shadow-xs'
-                        : 'text-warung-gray hover:text-warung-ink'
-                    }`}
-                  >
-                    Takaran (Liter)
-                  </button>
-                </div>
-              </div>
-
-              {mode === 'rupiah' ? (
-                <div className="mt-5">
-                  <div className="flex flex-wrap gap-2">
-                    {NOMINAL_PRESETS.map((val) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setNominal(val)}
-                        className={`rounded-xl px-3.5 py-2 font-mono text-xs font-semibold transition ${
-                          nominal === val
-                            ? 'bg-warung-yellow text-warung-green-dark shadow-xs'
-                            : 'bg-warung-paper-dim text-warung-ink hover:bg-warung-green/10'
-                        }`}
-                      >
-                        {formatRupiah(val)}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-4">
-                    <label htmlFor="bbm-nominal" className="label">
-                      Atau ketik nominal pembelian (Rp)
-                    </label>
-                    <input
-                      id="bbm-nominal"
-                      type="number"
-                      min={2000}
-                      step={1000}
-                      value={nominal || ''}
-                      onChange={(e) => setNominal(Number(e.target.value))}
-                      className="input font-mono text-base font-semibold"
-                      placeholder="Contoh: 25000"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-5">
-                  <div className="flex flex-wrap gap-2">
-                    {LITER_PRESETS.map((ltr) => (
-                      <button
-                        key={ltr}
-                        type="button"
-                        onClick={() => setLiterInput(ltr)}
-                        className={`rounded-xl px-4 py-2 font-mono text-xs font-semibold transition ${
-                          literInput === ltr
-                            ? 'bg-warung-yellow text-warung-green-dark shadow-xs'
-                            : 'bg-warung-paper-dim text-warung-ink hover:bg-warung-green/10'
-                        }`}
-                      >
-                        {ltr} Liter
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-4">
-                    <label htmlFor="bbm-liter" className="label">
-                      Atau ketik jumlah liter
-                    </label>
-                    <input
-                      id="bbm-liter"
-                      type="number"
-                      min={0.5}
-                      max={20}
-                      step={0.5}
-                      value={literInput || ''}
-                      onChange={(e) => setLiterInput(Number(e.target.value))}
-                      className="input font-mono text-base font-semibold"
-                      placeholder="Contoh: 2.5"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Pilihan Metode Pengambilan */}
-              <div className="mt-5 border-t border-line pt-4">
-                <span className="label">Metode Pelayanan</span>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setMetodeAmbil('pickup')}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
-                      metodeAmbil === 'pickup'
-                        ? 'border-warung-green bg-warung-green/10 text-brand'
-                        : 'border-line text-warung-gray hover:text-warung-ink'
-                    }`}
-                  >
-                    <Fuel className="size-4" /> Isi di Warung (Pickup)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMetodeAmbil('delivery')}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
-                      metodeAmbil === 'delivery'
-                        ? 'border-warung-green bg-warung-green/10 text-brand'
-                        : 'border-line text-warung-gray hover:text-warung-ink'
-                    }`}
-                  >
-                    <FaMotorcycle className="size-4" /> Antar ke Rumah
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Kolom Kanan: Struk Digital Dispenser & Tombol Aksi */}
-          <div className="lg:col-span-5">
-            <div className="sticky top-24 overflow-hidden rounded-3xl border border-line bg-surface shadow-soft-lg">
-              {/* Header Struk */}
-              <div className="bg-warung-green-dark px-6 py-5 text-white dark:bg-emerald-950">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-warung-yellow">
-                    <Sparkles className="size-3.5" /> Ringkasan Pengisian
+        <div className="overflow-hidden rounded-3xl border border-line bg-surface shadow-soft-lg">
+          <div className="grid lg:grid-cols-12">
+            {/* Sisi Kiri (7 kolom): Pilih Jenis & Takaran Liter */}
+            <div className="space-y-8 p-6 sm:p-8 lg:col-span-7">
+              {/* Step 1 */}
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-warung-green text-xs font-bold text-white">
+                    1
                   </span>
-                  <ArrowLeftRight className="size-4 text-white/60" />
+                  <h2 className="font-display text-lg font-semibold text-warung-ink">Pilih Jenis Bahan Bakar</h2>
                 </div>
-                <p className="mt-1 font-display text-lg font-semibold">
-                  {selectedFuel?.nama ?? 'Pilih Jenis BBM'}
-                </p>
+
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {fuels.map((item) => {
+                    const active = selectedFuel?.id === item.id;
+                    const stock = STOCK_BADGE[item.stokStatus] ?? STOCK_BADGE['tersedia'];
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSelectedId(item.id)}
+                        className={`flex flex-col justify-between rounded-2xl border p-5 text-left transition ${
+                          active
+                            ? 'border-warung-green bg-warung-green/5 ring-2 ring-warung-green/30 dark:border-emerald-400 dark:bg-emerald-950/40 dark:ring-emerald-400/30'
+                            : 'border-line bg-warung-paper-dim/50 hover:border-warung-green/40'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold text-white"
+                              style={{ backgroundColor: item.warna }}
+                            >
+                              <FaGasPump className="size-3" /> {item.ron}
+                            </span>
+                            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${stock.badge}`}>
+                              <span className={`size-1.5 rounded-full ${stock.dot}`} />
+                              {stock.label}
+                            </span>
+                          </div>
+                          <h3 className="mt-3 font-display text-base font-semibold text-warung-ink">{item.nama}</h3>
+                          <p className="mt-1 line-clamp-2 text-xs text-warung-gray">{item.deskripsi}</p>
+                        </div>
+
+                        <div className="mt-4 flex items-baseline justify-between border-t border-line pt-3">
+                          <div>
+                            <span className="font-mono text-xl font-bold text-brand">{formatRupiah(item.harga)}</span>
+                            <span className="ml-1 text-xs text-warung-gray">/{item.satuan}</span>
+                          </div>
+                          {item.stokAngka !== null && item.stokAngka > 0 && (
+                            <span className="font-mono text-xs text-warung-gray">Stok: {item.stokAngka}L</span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* Layar Digital Dispenser */}
-              <div className="space-y-4 p-6">
-                <div className="rounded-2xl bg-warung-paper-dim p-4 ring-1 ring-line">
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-xs font-medium uppercase tracking-wide text-warung-gray">Total Bayar</span>
-                    <span className="font-mono text-2xl font-bold text-brand sm:text-3xl">
-                      {formatRupiah(totalRupiah)}
+              {/* Step 2 */}
+              <div className="border-t border-line pt-6">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-warung-green text-xs font-bold text-white">
+                    2
+                  </span>
+                  <h2 className="font-display text-lg font-semibold text-warung-ink">Tentukan Jumlah Liter</h2>
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {LITER_PRESETS.map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setLiter(val)}
+                      className={`rounded-xl px-4 py-2.5 font-mono text-xs font-semibold transition ${
+                        safeLiter === val
+                          ? 'bg-warung-yellow text-warung-green-dark shadow-xs'
+                          : 'bg-warung-paper-dim text-warung-ink hover:bg-warung-green/10'
+                      }`}
+                    >
+                      {val} Liter
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-4 max-w-xs">
+                  <label htmlFor="jumlah-liter" className="label">
+                    Atau masukkan jumlah liter manual
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="jumlah-liter"
+                      type="number"
+                      min={1}
+                      max={selectedFuel?.stokAngka ?? 50}
+                      step={1}
+                      value={liter}
+                      onChange={(e) => setLiter(Math.max(1, Number(e.target.value)))}
+                      className="input font-mono text-base font-semibold"
+                    />
+                    <span className="text-sm font-medium text-warung-gray">Liter</span>
+                  </div>
+                  {melebihiStok && (
+                    <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">
+                      Jumlah melebihi sisa stok tersedia ({selectedFuel?.stokAngka} Liter).
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Sisi Kanan (5 kolom): Ringkasan Pesanan & Checkout */}
+            <div className="flex flex-col justify-between border-t border-line bg-warung-paper-dim p-6 sm:p-8 lg:col-span-5 lg:border-l lg:border-t-0">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-warung-green text-xs font-bold text-white">
+                    3
+                  </span>
+                  <h2 className="font-display text-lg font-semibold text-warung-ink">Ringkasan Pesanan BBM</h2>
+                </div>
+
+                <div className="mt-5 rounded-2xl border border-line bg-surface p-5 shadow-soft">
+                  <div className="flex items-center justify-between border-b border-line pb-3">
+                    <span className="text-xs text-warung-gray">Jenis BBM</span>
+                    <span className="font-display text-sm font-semibold text-warung-ink">
+                      {selectedFuel?.nama ?? '-'}
                     </span>
                   </div>
-                  <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
-                    <span className="text-xs font-medium uppercase tracking-wide text-warung-gray">
-                      Volume Didapat
+                  <div className="flex items-center justify-between border-b border-line py-3">
+                    <span className="text-xs text-warung-gray">Harga Satuan</span>
+                    <span className="font-mono text-sm font-medium text-warung-ink">
+                      {selectedFuel ? `${formatRupiah(selectedFuel.harga)} / ${selectedFuel.satuan}` : '-'}
                     </span>
-                    <span className="font-mono text-xl font-bold text-warung-ink">
-                      {totalLiter.toFixed(2)} <span className="text-sm font-normal text-warung-gray">Liter</span>
+                  </div>
+                  <div className="flex items-center justify-between border-b border-line py-3">
+                    <span className="text-xs text-warung-gray">Jumlah Pesanan</span>
+                    <span className="font-mono text-sm font-semibold text-warung-ink">
+                      {safeLiter} {selectedFuel?.satuan ?? 'Liter'}
                     </span>
+                  </div>
+                  <div className="flex items-baseline justify-between pt-4">
+                    <span className="text-sm font-semibold text-warung-ink">Total Harga</span>
+                    <span className="font-mono text-2xl font-bold text-brand">{formatRupiah(totalBayar)}</span>
                   </div>
                 </div>
 
-                {/* Detail & Estimasi Jarak */}
-                <ul className="space-y-2.5 text-xs text-warung-gray">
-                  <li className="flex justify-between">
-                    <span>Harga per Liter</span>
-                    <span className="font-mono font-medium text-warung-ink">
-                      {selectedFuel ? formatRupiah(selectedFuel.harga) : '-'}
-                    </span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span>Layanan</span>
-                    <span className="font-medium text-warung-ink">
-                      {metodeAmbil === 'pickup' ? 'Isi di Tempat (Warung)' : 'Antar Kurir (Kemasan Jerigen)'}
-                    </span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span>Estimasi Jarak Tempuh Motor</span>
-                    <span className="inline-flex items-center gap-1 font-mono font-medium text-brand">
-                      <CheckCircle2 className="size-3.5" /> ± {estimasiKm} km
-                    </span>
-                  </li>
-                </ul>
+                {/* Info Alur Pengiriman */}
+                <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-warung-green/10 p-3.5 text-xs leading-relaxed text-warung-ink">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand" />
+                  <span>
+                    Bisa digabung dengan belanja sembako. Opsi <strong>Ambil di Warung (Pickup)</strong> atau{' '}
+                    <strong>Antar ke Rumah (Delivery + Ongkir)</strong> dipilih pada halaman Checkout.
+                  </span>
+                </div>
+              </div>
 
-                {/* Tombol Aksi */}
-                <div className="space-y-2.5 pt-2">
-                  {selectedFuel?.product && (
+              {/* Tombol Aksi */}
+              <div className="mt-6 space-y-3">
+                {selectedFuel?.product ? (
+                  <>
                     <button
                       type="button"
-                      disabled={isOutOfStock || adding || totalRupiah <= 0}
+                      disabled={isOutOfStock || melebihiStok || adding}
                       onClick={handleAddToCart}
-                      className="btn-primary w-full py-3!"
+                      className="btn-primary w-full py-3.5!"
                     >
                       <FaShoppingBasket className="size-4" />
                       {isOutOfStock
-                        ? 'Stok BBM Sedang Habis'
+                        ? 'Stok BBM Habis'
                         : adding
                           ? 'Menambahkan...'
-                          : `Tambah ke Keranjang (${roundedLiterQty} ${selectedFuel.satuan})`}
+                          : `Tambah ke Keranjang (${safeLiter} ${selectedFuel.satuan})`}
                     </button>
-                  )}
 
-                  <a
-                    href={isOutOfStock ? undefined : waLink(whatsappMessage)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-disabled={isOutOfStock}
-                    className={`btn w-full py-3! ${
-                      isOutOfStock
-                        ? 'pointer-events-none bg-gray-300 text-gray-500 dark:bg-white/10 dark:text-gray-400'
-                        : 'bg-warung-yellow text-warung-green-dark hover:brightness-95'
-                    }`}
-                  >
-                    <FaWhatsapp className="size-4" />
-                    {isOutOfStock ? 'Stok Belum Tersedia' : 'Pesan Cepat via WhatsApp'}
-                  </a>
-                </div>
-
-                {selectedFuel?.product && mode === 'rupiah' && (
-                  <p className="text-center text-xs leading-relaxed text-warung-gray">
-                    *Pembelian lewat keranjang dibulatkan ke kelipatan 1 {selectedFuel.satuan}. Untuk nominal eceran
-                    bebas, gunakan tombol WhatsApp atau isi langsung di warung.
-                  </p>
+                    <Link
+                      href="/keranjang"
+                      className="btn-outline w-full py-3!"
+                    >
+                      Lihat Keranjang & Checkout <ArrowRight className="size-4" />
+                    </Link>
+                  </>
+                ) : (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-center text-xs text-amber-800 dark:text-amber-300">
+                    Produk BBM belum ditambahkan ke katalog Admin. Silakan pesan lewat WhatsApp atau hubungi admin.
+                  </div>
                 )}
+
+                <a
+                  href={waLink(whatsappText)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-2 pt-1 text-xs font-medium text-warung-gray transition hover:text-brand"
+                >
+                  <FaWhatsapp className="size-3.5 text-emerald-600" /> Butuh bantuan cepat? Tanya via WhatsApp
+                </a>
               </div>
             </div>
           </div>
