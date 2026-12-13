@@ -27,7 +27,7 @@ export function Hero() {
           initial={{ opacity: 0, y: -12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-sm text-warung-paper/90"
+          className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-sm text-white/90"
         >
           <FaStore className="text-warung-yellow" /> Melayani warga sejak 2019
         </motion.span>
@@ -36,7 +36,7 @@ export function Hero() {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.1 }}
-          className="max-w-3xl font-display text-4xl font-semibold leading-tight text-warung-paper sm:text-5xl lg:text-6xl"
+          className="max-w-3xl font-display text-4xl font-semibold leading-tight text-white sm:text-5xl lg:text-6xl"
         >
           {site.namaWarung}
         </motion.h1>
@@ -45,7 +45,7 @@ export function Hero() {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.2 }}
-          className="max-w-xl text-base text-warung-paper/80 sm:text-lg"
+          className="max-w-xl text-base text-white/80 sm:text-lg"
         >
           {site.slogan}
         </motion.p>
@@ -58,7 +58,7 @@ export function Hero() {
         >
           <Link
             href="/#produk"
-            className="flex items-center justify-center gap-2 rounded-xl bg-warung-yellow px-6 py-3.5 text-sm font-semibold text-warung-ink shadow-soft-lg transition-transform hover:-translate-y-0.5"
+            className="flex items-center justify-center gap-2 rounded-xl bg-warung-yellow px-6 py-3.5 text-sm font-semibold text-white shadow-soft-lg transition-transform hover:-translate-y-0.5"
           >
             <ShoppingBasket className="size-4" /> Belanja Sekarang
           </Link>
@@ -66,7 +66,7 @@ export function Hero() {
             href={waLink()}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 rounded-xl bg-white/10 px-6 py-3.5 text-sm font-semibold text-warung-paper backdrop-blur transition-transform hover:-translate-y-0.5 hover:bg-white/20"
+            className="flex items-center justify-center gap-2 rounded-xl bg-white/10 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur transition-transform hover:-translate-y-0.5 hover:bg-white/20"
           >
             <FaWhatsapp /> Chat WhatsApp
           </a>
@@ -74,7 +74,7 @@ export function Hero() {
             href={site.mapsLink}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 rounded-xl border border-white/25 px-6 py-3.5 text-sm font-semibold text-warung-paper transition-transform hover:-translate-y-0.5 hover:bg-white/10"
+            className="flex items-center justify-center gap-2 rounded-xl border border-white/25 px-6 py-3.5 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 hover:bg-white/10"
           >
             <FaMapMarkerAlt /> Lihat Lokasi
           </a>

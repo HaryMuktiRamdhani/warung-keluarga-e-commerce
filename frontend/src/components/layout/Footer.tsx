@@ -21,16 +21,16 @@ export function Footer() {
   ];
 
   return (
-    <footer className="border-t border-warung-green/10 bg-warung-green-dark text-warung-paper/90 transition-colors dark:border-white/10 dark:bg-[#0c1a13]">
+    <footer className="border-t border-warung-green/10 bg-warung-green-dark text-white/90 transition-colors dark:border-white/10 dark:bg-[#0c1a13]">
       <div className="container-page grid gap-10 py-14 lg:grid-cols-4">
         <div>
-          <div className="flex items-center gap-2 font-display text-lg font-semibold text-warung-paper">
+          <div className="flex items-center gap-2 font-display text-lg font-semibold text-white">
             <span className="flex size-9 items-center justify-center rounded-xl bg-warung-yellow text-sm font-bold text-warung-green-dark">
               WK
             </span>
             {site.namaWarung}
           </div>
-          <p className="mt-3 text-sm leading-relaxed text-warung-paper/75">{site.deskripsiSingkat}</p>
+          <p className="mt-3 text-sm leading-relaxed text-white/75">{site.deskripsiSingkat}</p>
           <div className="mt-4 flex gap-3">
             {social.map(({ href, label, Icon }) => (
               <a
@@ -39,7 +39,7 @@ export function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={label}
-                className="flex size-9 items-center justify-center rounded-full bg-white/10 text-warung-paper transition hover:bg-warung-yellow hover:text-warung-green-dark"
+                className="flex size-9 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-warung-yellow hover:text-warung-green-dark"
               >
                 <Icon />
               </a>
@@ -49,7 +49,7 @@ export function Footer() {
 
         <div>
           <h3 className="font-display text-sm font-semibold uppercase tracking-wide text-warung-yellow">Navigasi</h3>
-          <ul className="mt-4 space-y-2 text-sm text-warung-paper/80">
+          <ul className="mt-4 space-y-2 text-sm text-white/80">
             {LINKS.map((l) => (
               <li key={l.to}>
                 <Link href={l.to} className="transition hover:text-warung-yellow">
@@ -62,11 +62,11 @@ export function Footer() {
 
         <div>
           <h3 className="font-display text-sm font-semibold uppercase tracking-wide text-warung-yellow">Jam Buka</h3>
-          <ul className="mt-4 space-y-2 text-sm text-warung-paper/80">
+          <ul className="mt-4 space-y-2 text-sm text-white/80">
             {site.jamOperasional.map((j) => (
               <li key={j.hari} className="flex justify-between gap-4">
                 <span>{j.hari}</span>
-                <span className="font-mono text-warung-paper">{j.jam}</span>
+                <span className="font-mono text-[white">{j.jam}</span>
               </li>
             ))}
           </ul>
@@ -74,7 +74,7 @@ export function Footer() {
 
         <div>
           <h3 className="font-display text-sm font-semibold uppercase tracking-wide text-warung-yellow">Kontak</h3>
-          <ul className="mt-4 space-y-3 text-sm text-warung-paper/80">
+          <ul className="mt-4 space-y-3 text-sm text-white/80">
             <li className="flex items-start gap-2">
               <FaMapMarkerAlt className="mt-1 shrink-0 text-warung-yellow" /> {site.alamat}
             </li>
@@ -90,7 +90,7 @@ export function Footer() {
           </ul>
         </div>
       </div>
-      <div className="border-t border-white/10 py-5 text-center text-xs text-warung-paper/65">
+      <div className="border-t border-white/10 py-5 text-center text-xs text-white/65">
         © {year} {site.namaWarung}. Seluruh hak cipta dilindungi.
       </div>
     </footer>

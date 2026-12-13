@@ -151,15 +151,15 @@ export function CtaSection() {
       >
         <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-warung-yellow/20" />
         <div className="pointer-events-none absolute -bottom-14 -left-10 size-48 rounded-full bg-white/10" />
-        <h2 className="relative font-display text-3xl font-semibold text-warung-paper sm:text-4xl">Butuh Sesuatu Hari Ini?</h2>
-        <p className="relative mx-auto mt-3 max-w-xl text-sm text-warung-paper/80 sm:text-base">
+        <h2 className="relative font-display text-3xl font-semibold text-white sm:text-4xl">Butuh Sesuatu Hari Ini?</h2>
+        <p className="relative mx-auto mt-3 max-w-xl text-sm text-white/80 sm:text-base">
           Hubungi kami langsung lewat WhatsApp untuk cek stok, tanya harga, atau titip antar kebutuhan rumah Anda.
         </p>
         <a
           href={waLink()}
           target="_blank"
           rel="noopener noreferrer"
-          className="relative mt-7 inline-flex items-center gap-2 rounded-xl bg-warung-yellow px-6 py-3.5 text-sm font-semibold text-warung-ink shadow-soft transition-transform hover:-translate-y-0.5"
+          className="relative mt-7 inline-flex items-center gap-2 rounded-xl bg-warung-yellow px-6 py-3.5 text-sm font-semibold text-black shadow-soft transition-transform hover:-translate-y-0.5"
         >
           <FaWhatsapp /> Hubungi Sekarang
         </a>

@@ -14,7 +14,7 @@ export function StatisticCard({ label, value, suffix = '' }: { label: string; va
         {count.toLocaleString('id-ID')}
         {suffix}
       </span>
-      <span className="text-sm text-warung-paper/75">{label}</span>
+      <span className="text-sm text-white/80">{label}</span>
     </div>
   );
 }
