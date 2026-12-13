@@ -51,7 +51,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-3 z-[100] flex flex-col items-center gap-2 px-3 sm:items-end sm:px-6"
+        className="pointer-events-none fixed inset-x-0 top-3 z-100 flex flex-col items-center gap-2 px-3 sm:items-end sm:px-6"
       >
         {items.map((t) => {
           const Icon = t.type === 'success' ? CheckCircle2 : t.type === 'error' ? XCircle : Info;

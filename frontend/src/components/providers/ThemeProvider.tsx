@@ -1,31 +1,36 @@
-'use client';
+"use client";
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from "react";
 
-type Theme = 'light' | 'dark';
-const KEY = 'warung-theme';
+type Theme = "light" | "dark";
+const KEY = "warung-theme";
 
-const ThemeContext = createContext<{ theme: Theme; toggleTheme: () => void } | null>(null);
+const ThemeContext = createContext<{
+  theme: Theme;
+  toggleTheme: () => void;
+} | null>(null);
 
 export function useTheme() {
   const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error('useTheme harus dipakai di dalam ThemeProvider');
+  if (!ctx) throw new Error("useTheme harus dipakai di dalam ThemeProvider");
   return ctx;
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>('light');
+  const [theme, setTheme] = useState<Theme>("light");
   const [ready, setReady] = useState(false);
 
   // Sinkronkan dengan class yang sudah dipasang skrip inline di <head> (tanpa kedip).
   useEffect(() => {
-    setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    setTheme(
+      document.documentElement.classList.contains("dark") ? "dark" : "light",
+    );
     setReady(true);
   }, []);
 
   useEffect(() => {
     if (!ready) return;
-    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.classList.toggle("dark", theme === "dark");
     try {
       localStorage.setItem(KEY, theme);
     } catch {
@@ -34,7 +39,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [theme, ready]);
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );
