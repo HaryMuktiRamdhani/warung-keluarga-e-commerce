@@ -19,13 +19,17 @@ import type { Profile } from '@/lib/types';
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Warung Keluarga Barokah — Warung Kelontong & BBM Eceran',
+    default: `${site.namaWarung} — Warung Kelontong & BBM Eceran`,
     template: `%s | ${site.namaWarung}`,
   },
   description:
-    'Warung Keluarga Barokah — warung kelontong keluarga menyediakan sembako, makanan, minuman, kebutuhan harian, dan BBM eceran untuk warga sekitar. Belanja online, antar ke rumah.',
+    'Warung Mamah Zihan — warung kelontong keluarga menyediakan sembako, makanan, minuman, kebutuhan harian, dan BBM eceran untuk warga sekitar. Belanja online, antar ke rumah.',
   robots: { index: true, follow: true },
-  icons: { icon: '/logo_warung.svg' },
+  icons: {
+    icon: '/e-commerce-warung.png',
+    shortcut: '/e-commerce-warung.png',
+    apple: '/e-commerce-warung.png',
+  },
   openGraph: { type: 'website', siteName: site.namaWarung, locale: 'id_ID' },
 };
 
@@ -42,14 +46,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   } = await supabase.auth.getUser();
 
   let profile: Profile | null = null;
-if (user) {
-  const { data } = await supabase
-    .from('profiles')
-    .select('id, full_name, email, phone, address, role, avatar_url')
-    .eq('id', user.id)
-    .maybeSingle();
-  profile = (data as Profile | null) ?? null;
-}
+  if (user) {
+    const { data } = await supabase
+      .from('profiles')
+      .select('id, full_name, email, phone, address, role, avatar_url')
+      .eq('id', user.id)
+      .maybeSingle();
+    profile = (data as Profile | null) ?? null;
+  }
 
   return (
     <html lang="id" suppressHydrationWarning>
@@ -58,11 +62,11 @@ if (user) {
       </head>
       <body className="min-h-dvh antialiased">
         <ThemeProvider>
-        <ToastProvider>
-          <AuthProvider initialUser={user ? { id: user.id, email: user.email ?? null } : null} initialProfile={profile}>
-            <CartProvider>{children}</CartProvider>
-          </AuthProvider>
-        </ToastProvider>
+          <ToastProvider>
+            <AuthProvider initialUser={user ? { id: user.id, email: user.email ?? null } : null} initialProfile={profile}>
+              <CartProvider>{children}</CartProvider>
+            </AuthProvider>
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>
