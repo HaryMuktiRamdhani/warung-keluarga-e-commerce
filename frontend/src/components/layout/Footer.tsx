@@ -24,11 +24,14 @@ export function Footer() {
     <footer className="border-t border-warung-green/10 bg-warung-green-dark text-white/90 transition-colors dark:border-white/10 dark:bg-[#0c1a13]">
       <div className="container-page grid gap-10 py-14 lg:grid-cols-4">
         <div>
-          <div className="flex items-center gap-2 font-display text-lg font-semibold text-white">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-warung-yellow text-sm font-bold text-warung-green-dark">
-              WK
-            </span>
-            {site.namaWarung}
+          <div className="flex items-center gap-2.5 font-display text-lg font-semibold text-white">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/e-commerce-warung.png"
+              alt={`Logo ${site.namaWarung}`}
+              className="h-11 w-auto object-contain"
+            />
+            <span>{site.namaWarung}</span>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-white/75">{site.deskripsiSingkat}</p>
           <div className="mt-4 flex gap-3">
@@ -66,7 +69,7 @@ export function Footer() {
             {site.jamOperasional.map((j) => (
               <li key={j.hari} className="flex justify-between gap-4">
                 <span>{j.hari}</span>
-                <span className="font-mono text-[white">{j.jam}</span>
+                <span className="font-mono text-white">{j.jam}</span>
               </li>
             ))}
           </ul>
