@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -10,42 +10,46 @@ import {
   Plus,
   Search,
   Trash2,
-} from "lucide-react";
-import { PageHeader } from "./PageHeader";
-import { ProductFormModal } from "./ProductFormModal";
-import { useToast } from "@/components/providers/ToastProvider";
-import { apiFetch, errorMessage } from "@/lib/api";
-import { formatRupiah } from "@/lib/format";
-import { LOW_STOCK_THRESHOLD } from "@/lib/constants";
-import type { Product } from "@/lib/types";
+} from 'lucide-react';
+import { PageHeader } from './PageHeader';
+import { ProductFormModal } from './ProductFormModal';
+import { useToast } from '@/components/providers/ToastProvider';
+import { apiFetch, errorMessage } from '@/lib/api';
+import { formatRupiah } from '@/lib/format';
+import { LOW_STOCK_THRESHOLD } from '@/lib/constants';
+import type { Product } from '@/lib/types';
 
 const DEFAULT_CATEGORIES = [
-  "Makanan",
-  "Minuman",
-  "Sembako",
-  "Kebutuhan Harian",
-  "Lauk Pauk",
+  'Makanan',
+  'Minuman',
+  'Sembako',
+  'Kebutuhan Harian',
+  'Lauk Pauk',
 ];
+
+const isBbmProduct = (p: Product) =>
+  p.category.toLowerCase().includes('bbm') ||
+  p.name.toLowerCase().includes('pertalite') ||
+  p.name.toLowerCase().includes('pertamax');
 
 export function AdminProductsView() {
   const toast = useToast();
   const [products, setProducts] = useState<Product[] | null>(null);
-  const [query, setQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  const [query, setQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [editing, setEditing] = useState<Product | null>(null);
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<Product[]>("/api/admin/products")
-      .then(setProducts)
+    apiFetch<Product[]>('/api/admin/products')
+      .then((all) => setProducts(all.filter((p) => !isBbmProduct(p))))
       .catch((e) => {
         toast.error(errorMessage(e));
         setProducts([]);
       });
   }, [toast]);
 
-  // Gabungan kategori default + seluruh kategori dari produk yang ada maupun yang baru dibuat
   const categories = useMemo(
     () =>
       Array.from(
@@ -57,7 +61,6 @@ export function AdminProductsView() {
     [products],
   );
 
-  // Kategori yang ditampilkan di bar filter (Semua + semua kategori yang tersedia)
   const filterCategories = useMemo(
     () =>
       Array.from(
@@ -73,7 +76,7 @@ export function AdminProductsView() {
     const q = query.trim().toLowerCase();
     return (products ?? []).filter((p) => {
       const matchCategory =
-        selectedCategory === "ALL" ||
+        selectedCategory === 'ALL' ||
         p.category.trim().toLowerCase() === selectedCategory.toLowerCase();
       const matchQuery =
         !q ||
@@ -85,13 +88,14 @@ export function AdminProductsView() {
 
   const countByCategory = (cat: string) => {
     if (!products) return 0;
-    if (cat === "ALL") return products.length;
+    if (cat === 'ALL') return products.length;
     return products.filter(
       (p) => p.category.trim().toLowerCase() === cat.toLowerCase(),
     ).length;
   };
 
   function upsert(p: Product) {
+    if (isBbmProduct(p)) return;
     setProducts((prev) => {
       const list = prev ?? [];
       return list.some((x) => x.id === p.id)
@@ -106,12 +110,12 @@ export function AdminProductsView() {
     setBusyId(p.id);
     try {
       const updated = await apiFetch<Product>(`/api/admin/products/${p.id}`, {
-        method: "PUT",
+        method: 'PUT',
         body: JSON.stringify({ is_active: !p.is_active }),
       });
       upsert(updated);
       toast.success(
-        updated.is_active ? "Produk diaktifkan" : "Produk dinonaktifkan",
+        updated.is_active ? 'Produk diaktifkan' : 'Produk dinonaktifkan',
       );
     } catch (e) {
       toast.error(errorMessage(e));
@@ -129,9 +133,9 @@ export function AdminProductsView() {
       return;
     setBusyId(p.id);
     try {
-      await apiFetch(`/api/admin/products/${p.id}`, { method: "DELETE" });
+      await apiFetch(`/api/admin/products/${p.id}`, { method: 'DELETE' });
       setProducts((prev) => prev?.filter((x) => x.id !== p.id) ?? prev);
-      toast.success("Produk dihapus");
+      toast.success('Produk dihapus');
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -142,8 +146,8 @@ export function AdminProductsView() {
   return (
     <>
       <PageHeader
-        title="Manajemen Produk"
-        subtitle="Tambah, ubah harga/stok, nonaktifkan, atau hapus produk"
+        title="Manajemen Produk Warung"
+        subtitle="Kelola barang kelontong, sembako, makanan, dan kebutuhan harian"
         action={
           <button onClick={() => setCreating(true)} className="btn-primary">
             <Plus className="size-4" /> Tambah Produk
@@ -166,14 +170,14 @@ export function AdminProductsView() {
       <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
         <button
           type="button"
-          onClick={() => setSelectedCategory("ALL")}
+          onClick={() => setSelectedCategory('ALL')}
           className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
-            selectedCategory === "ALL"
-              ? "border-warung-green bg-warung-green text-white"
-              : "border-line bg-surface text-warung-ink hover:border-warung-green/50"
+            selectedCategory === 'ALL'
+              ? 'border-warung-green bg-warung-green text-white'
+              : 'border-line bg-surface text-warung-ink hover:border-warung-green/50'
           }`}
         >
-          Semua <span className="opacity-75">({countByCategory("ALL")})</span>
+          Semua <span className="opacity-75">({countByCategory('ALL')})</span>
         </button>
 
         {filterCategories.map((cat) => {
@@ -186,11 +190,11 @@ export function AdminProductsView() {
               onClick={() => setSelectedCategory(cat)}
               className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
                 active
-                  ? "border-warung-green bg-warung-green text-white"
-                  : "border-line bg-surface text-warung-ink hover:border-warung-green/50"
+                  ? 'border-warung-green bg-warung-green text-white'
+                  : 'border-line bg-surface text-warung-ink hover:border-warung-green/50'
               }`}
             >
-              {cat}{" "}
+              {cat}{' '}
               <span className="opacity-75">({countByCategory(cat)})</span>
             </button>
           );
@@ -212,7 +216,7 @@ export function AdminProductsView() {
             return (
               <li
                 key={p.id}
-                className={`card flex gap-3 p-3 sm:p-4 ${p.is_active ? "" : "opacity-70"}`}
+                className={`card flex gap-3 p-3 sm:p-4 ${p.is_active ? '' : 'opacity-70'}`}
               >
                 <div className="size-20 shrink-0 overflow-hidden rounded-xl bg-warung-paper-dim sm:size-24">
                   {p.image_url ? (
@@ -236,7 +240,7 @@ export function AdminProductsView() {
                       {p.name}
                     </h3>
                     {!p.is_active && (
-                      <span className="shrink-0 rounded-full bg-gray-200 dark:bg-white/15 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:text-gray-300">
+                      <span className="shrink-0 rounded-full bg-gray-200 dark:bg-white/15 px-2 py-0.5 text-xs font-medium text-gray-600 dark:text-gray-300">
                         Nonaktif
                       </span>
                     )}
@@ -248,7 +252,7 @@ export function AdminProductsView() {
                     </span>
                     <span className="text-warung-gray"> / {p.unit}</span>
                     <span
-                      className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${low ? "bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300" : "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"}`}
+                      className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${low ? 'bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'}`}
                     >
                       Stok {p.stock}
                     </span>
@@ -271,7 +275,7 @@ export function AdminProductsView() {
                       ) : (
                         <Eye className="size-3.5" />
                       )}
-                      {p.is_active ? "Nonaktifkan" : "Aktifkan"}
+                      {p.is_active ? 'Nonaktifkan' : 'Aktifkan'}
                     </button>
                     <button
                       onClick={() => remove(p)}
@@ -290,7 +294,7 @@ export function AdminProductsView() {
 
       {(creating || editing) && (
         <ProductFormModal
-          key={editing?.id ?? "new"}
+          key={editing?.id ?? 'new'}
           product={editing}
           categories={categories}
           onClose={() => {
