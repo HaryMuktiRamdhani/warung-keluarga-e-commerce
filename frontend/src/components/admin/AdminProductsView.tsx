@@ -2,14 +2,18 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
   Eye,
   EyeOff,
   ImageOff,
   Loader2,
+  Package,
   Pencil,
   Plus,
   Search,
+  Tag,
   Trash2,
+  ZoomIn,
 } from 'lucide-react';
 import { PageHeader } from './PageHeader';
 import { ProductFormModal } from './ProductFormModal';
@@ -40,6 +44,7 @@ export function AdminProductsView() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<{ url: string; name: string } | null>(null);
 
   useEffect(() => {
     apiFetch<Product[]>('/api/admin/products')
@@ -114,9 +119,7 @@ export function AdminProductsView() {
         body: JSON.stringify({ is_active: !p.is_active }),
       });
       upsert(updated);
-      toast.success(
-        updated.is_active ? 'Produk diaktifkan' : 'Produk dinonaktifkan',
-      );
+      toast.success(updated.is_active ? 'Produk diaktifkan' : 'Produk dinonaktifkan');
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -147,33 +150,33 @@ export function AdminProductsView() {
     <>
       <PageHeader
         title="Manajemen Produk Warung"
-        subtitle="Kelola barang kelontong, sembako, makanan, dan kebutuhan harian"
+        subtitle="Kelola foto, harga, stok, dan kategori barang dagangan warung"
         action={
-          <button onClick={() => setCreating(true)} className="btn-primary">
+          <button type="button" onClick={() => setCreating(true)} className="btn-primary cursor-pointer">
             <Plus className="size-4" /> Tambah Produk
           </button>
         }
       />
 
       {/* Search Bar */}
-      <div className="relative mb-3 max-w-md">
+      <div className="relative mb-4 max-w-md">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-warung-gray" />
         <input
           className="input pl-10!"
-          placeholder="Cari produk atau kategori…"
+          placeholder="Cari nama produk atau kategori…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
 
       {/* Filter Kategori Horizontal */}
-      <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+      <div className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
         <button
           type="button"
           onClick={() => setSelectedCategory('ALL')}
-          className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
+          className={`shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
             selectedCategory === 'ALL'
-              ? 'border-warung-green bg-warung-green text-white'
+              ? 'border-warung-green bg-warung-green text-white shadow-xs'
               : 'border-line bg-surface text-warung-ink hover:border-warung-green/50'
           }`}
         >
@@ -181,21 +184,19 @@ export function AdminProductsView() {
         </button>
 
         {filterCategories.map((cat) => {
-          const active =
-            selectedCategory.toLowerCase() === cat.toLowerCase();
+          const active = selectedCategory.toLowerCase() === cat.toLowerCase();
           return (
             <button
               key={cat}
               type="button"
               onClick={() => setSelectedCategory(cat)}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
+              className={`shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
                 active
-                  ? 'border-warung-green bg-warung-green text-white'
+                  ? 'border-warung-green bg-warung-green text-white shadow-xs'
                   : 'border-line bg-surface text-warung-ink hover:border-warung-green/50'
               }`}
             >
-              {cat}{' '}
-              <span className="opacity-75">({countByCategory(cat)})</span>
+              {cat} <span className="opacity-75">({countByCategory(cat)})</span>
             </button>
           );
         })}
@@ -210,79 +211,112 @@ export function AdminProductsView() {
           Produk tidak ditemukan pada kategori ini.
         </div>
       ) : (
-        <ul className="grid gap-3 lg:grid-cols-2">
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((p) => {
             const low = p.stock < LOW_STOCK_THRESHOLD;
             return (
               <li
                 key={p.id}
-                className={`card flex gap-3 p-3 sm:p-4 ${p.is_active ? '' : 'opacity-70'}`}
+                className={`card flex flex-col overflow-hidden transition hover:border-warung-green/40 ${
+                  p.is_active ? '' : 'opacity-70'
+                }`}
               >
-                <div className="size-20 shrink-0 overflow-hidden rounded-xl bg-warung-paper-dim sm:size-24">
+                {/* Gambar Produk Besar & Jelas */}
+                <div className="relative aspect-4/3 w-full overflow-hidden border-b border-line bg-warung-paper-dim">
                   {p.image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={p.image_url}
-                      alt={p.name}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="size-full object-cover"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setPreviewImage({ url: p.image_url!, name: p.name })}
+                      className="group relative size-full cursor-pointer"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.image_url}
+                        alt={p.name}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="size-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                      <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-lg bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 transition group-hover:opacity-100">
+                        <ZoomIn className="size-3.5" /> Perbesar
+                      </span>
+                    </button>
                   ) : (
-                    <div className="grid size-full place-items-center text-warung-gray/50">
-                      <ImageOff className="size-6" />
+                    <div className="grid size-full place-items-center text-warung-gray/40">
+                      <ImageOff className="size-10" />
                     </div>
                   )}
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="line-clamp-2 text-sm font-semibold sm:text-base">
-                      {p.name}
-                    </h3>
+
+                  {/* Badge Kategori & Status */}
+                  <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-black/70 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
+                      <Tag className="size-3 text-warung-yellow" /> {p.category}
+                    </span>
                     {!p.is_active && (
-                      <span className="shrink-0 rounded-full bg-gray-200 dark:bg-white/15 px-2 py-0.5 text-xs font-medium text-gray-600 dark:text-gray-300">
+                      <span className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white">
                         Nonaktif
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-warung-gray">{p.category}</p>
-                  <p className="mt-1 text-sm">
-                    <span className="font-display font-bold text-brand">
-                      {formatRupiah(p.price)}
-                    </span>
-                    <span className="text-warung-gray"> / {p.unit}</span>
+                </div>
+
+                {/* Info Produk */}
+                <div className="flex flex-1 flex-col p-4">
+                  <h3 className="line-clamp-2 font-display text-base font-bold text-warung-ink">{p.name}</h3>
+                  {p.description && (
+                    <p className="mt-1 line-clamp-2 text-xs text-warung-gray">{p.description}</p>
+                  )}
+
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-warung-paper-dim/70 px-3 py-2.5">
+                    <div>
+                      <p className="text-[11px] text-warung-gray">Harga Jual</p>
+                      <p className="font-mono text-base font-bold text-brand">
+                        {formatRupiah(p.price)}
+                        <span className="font-sans text-xs font-normal text-warung-gray"> / {p.unit}</span>
+                      </p>
+                    </div>
+
                     <span
-                      className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${low ? 'bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'}`}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                        p.stock === 0
+                          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                          : low
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      }`}
                     >
-                      Stok {p.stock}
+                      <Package className="size-3.5" />
+                      {p.stock === 0 ? 'Habis' : `Stok ${p.stock}`}
                     </span>
-                  </p>
-                  <div className="mt-auto flex flex-wrap gap-1 pt-2">
+                  </div>
+
+                  {/* Aksi CRUD */}
+                  <div className="mt-4 flex items-center gap-1.5 border-t border-line pt-3">
                     <button
+                      type="button"
                       onClick={() => setEditing(p)}
-                      className="btn-outline px-3! py-1.5! text-xs!"
+                      className="btn-outline flex-1 cursor-pointer justify-center px-3! py-2! text-xs!"
                       disabled={busyId === p.id}
                     >
                       <Pencil className="size-3.5" /> Edit
                     </button>
                     <button
+                      type="button"
                       onClick={() => toggleActive(p)}
-                      className="btn-ghost px-3! py-1.5! text-xs!"
+                      className="btn-ghost cursor-pointer px-3! py-2! text-xs!"
                       disabled={busyId === p.id}
+                      title={p.is_active ? 'Nonaktifkan produk' : 'Aktifkan produk'}
                     >
-                      {p.is_active ? (
-                        <EyeOff className="size-3.5" />
-                      ) : (
-                        <Eye className="size-3.5" />
-                      )}
-                      {p.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                      {p.is_active ? <EyeOff className="size-4" /> : <CheckCircle2 className="size-4 text-brand" />}
                     </button>
                     <button
+                      type="button"
                       onClick={() => remove(p)}
-                      className="btn-ghost px-3! py-1.5! text-xs! text-rose-600 dark:text-rose-400"
+                      className="btn-ghost cursor-pointer px-3! py-2! text-xs! text-rose-600 dark:text-rose-400"
                       disabled={busyId === p.id}
+                      title="Hapus produk"
                     >
-                      <Trash2 className="size-3.5" /> Hapus
+                      <Trash2 className="size-4" />
                     </button>
                   </div>
                 </div>
@@ -292,6 +326,7 @@ export function AdminProductsView() {
         </ul>
       )}
 
+      {/* Modal Form Produk */}
       {(creating || editing) && (
         <ProductFormModal
           key={editing?.id ?? 'new'}
@@ -303,6 +338,29 @@ export function AdminProductsView() {
           }}
           onSaved={upsert}
         />
+      )}
+
+      {/* Lightbox Perbesar Gambar Produk */}
+      {previewImage && (
+        <div
+          onClick={() => setPreviewImage(null)}
+          className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="max-w-xl cursor-default overflow-hidden rounded-2xl bg-surface p-3 shadow-2xl">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={previewImage.url} alt={previewImage.name} className="max-h-[75vh] w-full rounded-xl object-contain" />
+            <div className="mt-3 flex items-center justify-between px-1">
+              <p className="font-display text-sm font-bold text-warung-ink">{previewImage.name}</p>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="cursor-pointer rounded-lg bg-warung-paper-dim px-3 py-1.5 text-xs font-semibold text-warung-ink"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
