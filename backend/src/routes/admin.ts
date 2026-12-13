@@ -159,3 +159,59 @@ adminRouter.delete('/promos/:id', async (req, res) => {
   unwrap(await supabaseAdmin.from('promos').delete().eq('id', id));
   res.json({ data: { id } });
 });
+
+/* ------------------------------- Galeri Warung ------------------------------- */
+
+const gallerySchema = z.object({
+  title: z.string().min(1, 'Judul foto wajib diisi').max(120),
+  category: z.string().min(1).max(60),
+  description: z.string().max(300).nullable().optional(),
+  image_url: z.string().url('URL gambar tidak valid'),
+  is_featured: z.boolean().optional(),
+  is_active: z.boolean().optional(),
+  sort_order: z.number().int().optional(),
+});
+
+const galleryUpdateSchema = gallerySchema.partial();
+
+adminRouter.get('/gallery', async (_req, res) => {
+  const items = unwrap(
+    await supabaseAdmin
+      .from('gallery_items')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: false }),
+  );
+  res.json({ data: items });
+});
+
+adminRouter.post('/gallery', async (req, res) => {
+  const body = gallerySchema.parse(req.body);
+  const item = unwrap(await supabaseAdmin.from('gallery_items').insert(body).select().single());
+  res.status(201).json({ data: item });
+});
+
+adminRouter.put('/gallery/:id', async (req, res) => {
+  const { id } = uuidParam.parse(req.params);
+  const body = galleryUpdateSchema.parse(req.body);
+  const item = unwrap(await supabaseAdmin.from('gallery_items').update(body).eq('id', id).select().single());
+  res.json({ data: item });
+});
+
+adminRouter.delete('/gallery/:id', async (req, res) => {
+  const { id } = uuidParam.parse(req.params);
+  const existing = unwrap(await supabaseAdmin.from('gallery_items').select('id, image_url').eq('id', id).single()) as {
+    id: string;
+    image_url: string | null;
+  } | null;
+  if (!existing) throw new HttpError(404, 'NOT_FOUND', 'Foto galeri tidak ditemukan');
+
+  unwrap(await supabaseAdmin.from('gallery_items').delete().eq('id', id));
+
+  const match = existing.image_url ? /\/storage\/v1\/object\/public\/product-images\/(.+)$/.exec(existing.image_url) : null;
+  if (match) {
+    await supabaseAdmin.storage.from('product-images').remove([decodeURIComponent(match[1])]).catch(() => undefined);
+  }
+
+  res.json({ data: { id } });
+});

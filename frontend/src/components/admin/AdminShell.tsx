@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Fuel, LayoutDashboard, LogOut, Package, ShoppingBag, Ticket, Users, Wallet } from 'lucide-react';
+import { Fuel, Images, LayoutDashboard, LogOut, Package, ShoppingBag, Ticket, Users, Wallet } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { site } from '@/lib/site';
 
@@ -12,6 +12,7 @@ const NAV = [
   { href: '/products', label: 'Produk Warung', icon: Package },
   { href: '/bbm', label: 'BBM Eceran', icon: Fuel },
   { href: '/promos', label: 'Promo & Kupon', icon: Ticket },
+  { href: '/galeri', label: 'Galeri Warung', icon: Images },
   { href: '/customers', label: 'Customer', icon: Users },
   { href: '/pembayaran-ongkir', label: 'Pembayaran & Ongkir', icon: Wallet },
 ];
@@ -28,7 +29,7 @@ export function AdminShell({ slug, adminName, children }: { slug: string; adminN
 
   return (
     <div className="min-h-dvh bg-warung-paper-dim lg:flex">
-      {/* Sidebar Desktop — Sticky penuh agar tidak tenggelam saat di-scroll */}
+      {/* Sidebar Desktop */}
       <aside className="hidden w-68 shrink-0 flex-col border-r border-white/10 bg-warung-green-dark text-white dark:bg-emerald-950 lg:sticky lg:top-0 lg:flex lg:h-dvh">
         {/* Brand Header */}
         <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
@@ -58,7 +59,7 @@ export function AdminShell({ slug, adminName, children }: { slug: string; adminN
               <Link
                 key={href}
                 href={`/${slug}${href}`}
-                className={`group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                className={`group flex cursor-pointer items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                   active
                     ? 'bg-warung-yellow text-warung-green-dark font-semibold shadow-xs'
                     : 'text-white/80 hover:bg-white/10 hover:text-white'
@@ -90,7 +91,7 @@ export function AdminShell({ slug, adminName, children }: { slug: string; adminN
           <button
             type="button"
             onClick={logout}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/15 px-3.5 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500 hover:text-white"
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/15 px-3.5 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500 hover:text-white"
           >
             <LogOut className="size-4 shrink-0" />
             <span>Keluar dari Admin</span>
@@ -111,7 +112,7 @@ export function AdminShell({ slug, adminName, children }: { slug: string; adminN
             <button
               type="button"
               onClick={logout}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-500/15 px-2.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500 hover:text-white"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-500/15 px-2.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500 hover:text-white"
               aria-label="Keluar"
             >
               <LogOut className="size-3.5" />
@@ -125,7 +126,7 @@ export function AdminShell({ slug, adminName, children }: { slug: string; adminN
                 <Link
                   key={href}
                   href={`/${slug}${href}`}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     active ? 'bg-warung-yellow text-warung-green-dark' : 'bg-white/10 text-white/80'
                   }`}
                 >
