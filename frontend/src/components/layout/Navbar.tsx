@@ -64,7 +64,7 @@ export function Navbar() {
       <nav className="container-page flex items-center justify-between gap-3" aria-label="Navigasi utama">
         <Link href="/" className="flex items-center gap-2 font-display text-lg font-semibold text-brand">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/e-commerce-warung.png" alt={`Logo ${site.namaWarung}`} className="h-10 w-auto object-contain" />
+          <img src="/e-commerce-warung.png" alt={`Logo ${site.namaWarung}`} className="h-20 w-auto object-contain" />
           <span className="hidden sm:inline">{site.namaWarung}</span>
         </Link>
 
