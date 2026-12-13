@@ -16,23 +16,18 @@ export function LoadingScreen() {
     <AnimatePresence>
       {show && (
         <motion.div
-          className="fixed inset-0 z-100 flex flex-col items-center justify-center overflow-hidden bg-warung-green-dark px-6 dark:bg-[#0e261b]"
+          className="fixed inset-0 z-100 flex flex-col items-center justify-center overflow-hidden bg-warung-green-dark px-6 dark:bg-emerald-950"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0, scale: 1.02 }}
           transition={{ duration: 0.45, ease: 'easeInOut' }}
         >
-          {/* Dekorasi latar kiri-kanan agar layar tidak kosong */}
-          <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.7 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.7, ease: 'easeOut' }}
-              className="absolute left-1/2 top-1/2 size-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-warung-yellow/15 blur-3xl sm:size-112"
-            />
-            <div className="absolute -left-24 top-1/2 size-64 -translate-y-1/2 rounded-full border border-white/10 sm:size-96" />
-            <div className="absolute -right-24 top-1/2 size-64 -translate-y-1/2 rounded-full border border-white/10 sm:size-96" />
-            <div className="absolute left-1/2 top-1/2 size-88 -translate-x-1/2 -translate-y-1/2 rounded-full border border-warung-yellow/15 sm:size-120" />
-          </div>
+          {/* Pendaran cahaya lembut di belakang logo */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.75 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.7, ease: 'easeOut' }}
+            className="pointer-events-none absolute left-1/2 top-1/2 size-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-warung-yellow/15 blur-3xl sm:size-96"
+          />
 
           {/* Konten Utama di Tengah */}
           <div className="relative z-10 flex flex-col items-center text-center">
@@ -50,7 +45,7 @@ export function LoadingScreen() {
               <img
                 src="/e-commerce-warung.png"
                 alt={`Logo ${site.namaWarung}`}
-                className="h-32 w-auto object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.35)] sm:h-40"
+                className="h-32 w-auto object-contain drop-shadow-2xl sm:h-40"
               />
             </motion.div>
 
@@ -61,18 +56,18 @@ export function LoadingScreen() {
               transition={{ duration: 0.4, delay: 0.15 }}
               className="mt-4 flex items-center gap-3 sm:gap-4"
             >
-              <span className="h-px w-8 bg-linear-to-r from-transparent to-warung-yellow/70 sm:w-14" />
+              <span className="h-px w-10 bg-linear-to-r from-transparent to-warung-yellow/70 sm:w-16" />
               <p className="font-display text-base font-semibold tracking-wide text-white sm:text-lg">
                 {site.namaWarung}
               </p>
-              <span className="h-px w-8 bg-linear-to-l from-transparent to-warung-yellow/70 sm:w-14" />
+              <span className="h-px w-10 bg-linear-to-l from-transparent to-warung-yellow/70 sm:w-16" />
             </motion.div>
 
             <motion.p
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.4, delay: 0.25 }}
-              className="mt-1 text-xs text-white/70 sm:text-sm"
+              className="mt-1 text-xs text-white/75 sm:text-sm"
             >
               {site.slogan}
             </motion.p>
