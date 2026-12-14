@@ -61,7 +61,6 @@ export function Hero() {
       router.push('/#produk');
       return;
     }
-    // Simpan kata kunci pencarian sementara lalu arahkan ke etalase beranda
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('home-product-search', { detail: q }));
     }
@@ -128,7 +127,7 @@ export function Hero() {
           {site.slogan}
         </motion.p>
 
-        {/* Kotak Pencarian Cepat Center */}
+        {/* Kotak Pencarian Cepat Center (Efek focus menyatu di container luar) */}
         <motion.form
           onSubmit={handleSearchSubmit}
           initial={{ opacity: 0, y: 16 }}
@@ -136,14 +135,14 @@ export function Hero() {
           transition={{ duration: 0.5, delay: 0.22 }}
           className="mt-8 w-full max-w-xl"
         >
-          <div className="flex items-center rounded-2xl border border-white/20 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md dark:bg-surface">
+          <div className="flex items-center rounded-2xl border border-white/20 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md transition focus-within:border-warung-yellow/80 focus-within:ring-2 focus-within:ring-warung-yellow/30 dark:bg-surface">
             <Search className="ml-3.5 size-5 shrink-0 text-warung-gray" />
             <input
               type="text"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Cari beras, minyak, mie instan, minuman, atau BBM…"
-              className="w-full bg-transparent px-3 py-2.5 text-sm text-warung-ink outline-none placeholder:text-warung-gray"
+              className="w-full border-none bg-transparent px-3 py-2.5 text-sm text-warung-ink outline-none ring-0 placeholder:text-warung-gray focus:outline-none focus:ring-0 focus-visible:outline-none"
             />
             <button
               type="submit"
