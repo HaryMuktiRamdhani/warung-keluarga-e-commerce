@@ -2,6 +2,8 @@ import { notFound, redirect } from 'next/navigation';
 import { AdminShell } from '@/components/admin/AdminShell';
 import { createClient } from '@/lib/supabase/server';
 
+export const preferredRegion = 'sin1';
+
 /** Penjaga utama area admin (sisi server): harus login DAN role = admin, selain itu 404. */
 export default async function AdminPanelLayout({
   children,
