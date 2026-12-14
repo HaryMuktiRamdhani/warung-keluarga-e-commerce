@@ -30,6 +30,7 @@ const NAV_LINKS = [
   { to: "/promo", label: "Promo" },
   { to: "/lokasi", label: "Lokasi" },
   { to: "/kontak", label: "Kontak" },
+  { to: "/bantuan", label: "Bantuan"},
 ];
 
 export function Navbar() {
