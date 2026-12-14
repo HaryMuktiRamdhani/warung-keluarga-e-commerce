@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronDown,
+  HelpCircle,
   LogIn,
   LogOut,
   Menu,
@@ -30,7 +31,6 @@ const NAV_LINKS = [
   { to: "/promo", label: "Promo" },
   { to: "/lokasi", label: "Lokasi" },
   { to: "/kontak", label: "Kontak" },
-  { to: "/bantuan", label: "Bantuan"},
 ];
 
 export function Navbar() {
@@ -171,9 +171,15 @@ export function Navbar() {
                     >
                       <Package className="size-4" /> Pesanan Saya
                     </Link>
+                    <Link
+                      href="/bantuan"
+                      className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <HelpCircle className="size-4" /> Bantuan & FAQ
+                    </Link>
                     <button
                       onClick={signOut}
-                      className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                      className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10"
                     >
                       <LogOut className="size-4" /> Keluar
                     </button>
@@ -219,6 +225,14 @@ export function Navbar() {
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link
+                  href="/bantuan"
+                  className={`flex items-center gap-2 rounded-xl px-4 py-3 text-base font-medium ${isActive("/bantuan") ? "bg-warung-green text-warung-paper" : "text-warung-ink/80 hover:bg-warung-green/10"}`}
+                >
+                  <HelpCircle className="size-5" /> Bantuan & FAQ
+                </Link>
+              </li>
               <li className="mt-1 border-t border-line pt-2">
                 {user ? (
                   <div className="flex flex-col gap-1">
