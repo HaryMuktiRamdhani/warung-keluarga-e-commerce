@@ -86,6 +86,19 @@ publicRouter.get('/products', async (req, res) => {
   res.json({ data: unwrap(await query) });
 });
 
+/** Daftar foto galeri aktif (publik). */
+publicRouter.get('/gallery', async (_req, res) => {
+  const rows = unwrap(
+    await supabaseAdmin
+      .from('gallery_items')
+      .select('id, title, category, description, image_url, is_featured')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: false }),
+  );
+  res.json({ data: rows });
+});
+
 /** Daftar promo/kupon yang sedang aktif dan belum kedaluwarsa (publik). */
 publicRouter.get('/promos', async (_req, res) => {
   const nowIso = new Date().toISOString();

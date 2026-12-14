@@ -12,7 +12,7 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import { apiFetch } from '@/lib/api';
 import { site } from '@/lib/site';
 
 interface PublicGalleryItem {
@@ -32,16 +32,9 @@ export function GalleryView() {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    const supabase = createClient();
-    supabase
-      .from('gallery_items')
-      .select('id, title, category, description, image_url, is_featured')
-      .eq('is_active', true)
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: false })
-      .then(({ data }) => {
-        setItems((data as PublicGalleryItem[]) ?? []);
-      });
+    apiFetch<PublicGalleryItem[]>('/api/gallery')
+      .then((data) => setItems(data ?? []))
+      .catch(() => setItems([]));
   }, []);
 
   const categories = useMemo(() => {
@@ -155,6 +148,7 @@ export function GalleryView() {
                     src={item.image_url}
                     alt={item.title}
                     loading="lazy"
+                    referrerPolicy="no-referrer"
                     className="size-full object-cover transition duration-500 group-hover:scale-105"
                   />
 
@@ -238,6 +232,7 @@ export function GalleryView() {
             <img
               src={currentPhoto.image_url}
               alt={currentPhoto.title}
+              referrerPolicy="no-referrer"
               className="max-h-[72vh] w-auto rounded-2xl object-contain shadow-2xl"
             />
             <div className="mt-4 max-w-xl text-center text-white">
