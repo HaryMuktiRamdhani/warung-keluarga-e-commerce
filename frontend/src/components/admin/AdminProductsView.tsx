@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from './PageHeader';
 import { ProductFormModal } from './ProductFormModal';
+import { ExportReportModal } from './ExportReportModal';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch, errorMessage } from '@/lib/api';
 import { formatRupiah } from '@/lib/format';
@@ -150,11 +151,40 @@ export function AdminProductsView() {
     <>
       <PageHeader
         title="Manajemen Produk Warung"
-        subtitle="Kelola foto, harga, stok, dan kategori barang dagangan warung"
+        subtitle="Kelola foto, harga, dan kategori barang dagangan warung"
         action={
-          <button type="button" onClick={() => setCreating(true)} className="btn-primary cursor-pointer">
-            <Plus className="size-4" /> Tambah Produk
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportReportModal
+              title="Laporan Katalog & Sisa Stok Produk"
+              subtitle={`Kategori: ${selectedCategory === 'ALL' ? 'Semua Kategori' : selectedCategory}`}
+              fileName="laporan_produk_warung"
+              columns={[
+                { header: 'Nama Produk', key: 'name' },
+                { header: 'Kategori', key: 'category' },
+                { header: 'Satuan', key: 'unit' },
+                { header: 'Harga Jual', key: 'price' },
+                { header: 'Sisa Stok', key: 'stock' },
+                { header: 'Status', key: 'status' },
+              ]}
+              rows={filtered.map((p) => ({
+                name: p.name,
+                category: p.category,
+                unit: p.unit,
+                price: formatRupiah(p.price),
+                stock: `${p.stock} ${p.unit}`,
+                status: !p.is_active
+                  ? 'Nonaktif'
+                  : p.stock === 0
+                    ? 'Habis'
+                    : p.stock < LOW_STOCK_THRESHOLD
+                      ? 'Menipis'
+                      : 'Aman',
+              }))}
+            />
+            <button type="button" onClick={() => setCreating(true)} className="btn-primary cursor-pointer">
+              <Plus className="size-4" /> Tambah Produk
+            </button>
+          </div>
         }
       />
 

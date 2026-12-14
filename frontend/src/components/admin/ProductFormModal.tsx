@@ -35,7 +35,7 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
     name: product?.name ?? '',
     description: product?.description ?? '',
     price: product ? String(product.price) : '',
-    stock: product ? String(product.stock) : '',
+    stock: product ? String(product.stock) : '0',
     category: initialCategory,
     unit: product?.unit ?? 'pcs',
     badge: product?.badge ?? '',
@@ -82,7 +82,6 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
     e.preventDefault();
     if (!form.name.trim()) return toast.error('Nama produk wajib diisi');
     if (form.price === '' || Number(form.price) < 0) return toast.error('Harga tidak valid');
-    if (form.stock === '' || Number(form.stock) < 0) return toast.error('Stok tidak valid');
     if (!form.category.trim()) return toast.error('Kategori wajib diisi');
 
     setSaving(true);
@@ -94,7 +93,7 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
         name: form.name.trim(),
         description: form.description.trim() || null,
         price: Number(form.price),
-        stock: Number(form.stock),
+        stock: product ? product.stock : 0,
         category: form.category.trim(),
         unit: form.unit.trim() || 'pcs',
         image_url,
@@ -124,7 +123,7 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
       >
         <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="text-lg font-bold">{product ? 'Edit Produk' : 'Tambah Produk Baru'}</h2>
-          <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg p-1.5 hover:bg-black/5 dark:hover:bg-white/10">
+          <button type="button" onClick={onClose} aria-label="Tutup" className="cursor-pointer rounded-lg p-1.5 hover:bg-black/5 dark:hover:bg-white/10">
             <X className="size-5" />
           </button>
         </header>
@@ -135,7 +134,7 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="group relative grid aspect-video w-full place-items-center overflow-hidden rounded-xl border-2 border-dashed border-line-strong bg-warung-paper hover:border-warung-green/50"
+              className="group relative grid aspect-video w-full cursor-pointer place-items-center overflow-hidden rounded-xl border-2 border-dashed border-line-strong bg-warung-paper hover:border-warung-green/50"
             >
               {preview ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -171,9 +170,21 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
             </div>
             <div>
               <label className="label" htmlFor="p-stock">
-                Stok
+                Stok Saat Ini
               </label>
-              <input id="p-stock" type="number" inputMode="numeric" min={0} step={1} className="input" value={form.stock} onChange={set('stock')} required />
+              <input
+                id="p-stock"
+                type="number"
+                readOnly
+                disabled
+                className="input cursor-not-allowed bg-warung-paper-dim/80 opacity-80"
+                value={product ? form.stock : '0'}
+              />
+              <p className="mt-1 text-[11px] text-warung-gray">
+                {product
+                  ? 'Stok dikelola lewat menu Barang Masuk / Opname.'
+                  : 'Stok awal otomatis 0. Isi stok lewat menu Barang Masuk.'}
+              </p>
             </div>
             <div>
               <label className="label" htmlFor="p-category">
@@ -181,7 +192,7 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
               </label>
               <select
                 id="p-category"
-                className="input"
+                className="input cursor-pointer"
                 value={isCustomCategory ? NEW_CATEGORY_OPTION : form.category}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -228,7 +239,7 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
               <label className="label" htmlFor="p-badge">
                 Label di kartu
               </label>
-              <select id="p-badge" className="input" value={form.badge} onChange={(e) => setForm((f) => ({ ...f, badge: e.target.value }))}>
+              <select id="p-badge" className="input cursor-pointer" value={form.badge} onChange={(e) => setForm((f) => ({ ...f, badge: e.target.value }))}>
                 <option value="">Tanpa label</option>
                 <option value="best-seller">Terlaris</option>
                 <option value="promo">Promo</option>
@@ -263,10 +274,10 @@ export function ProductFormModal({ product, categories, onClose, onSaved }: Prop
         </div>
 
         <footer className="flex justify-end gap-2 border-t border-line px-5 py-4">
-          <button type="button" onClick={onClose} className="btn-ghost" disabled={saving}>
+          <button type="button" onClick={onClose} className="btn-ghost cursor-pointer" disabled={saving}>
             Batal
           </button>
-          <button type="submit" className="btn-primary" disabled={saving}>
+          <button type="submit" className="btn-primary cursor-pointer" disabled={saving}>
             {saving && <Loader2 className="size-4 animate-spin" />} {product ? 'Simpan Perubahan' : 'Tambah Produk'}
           </button>
         </footer>

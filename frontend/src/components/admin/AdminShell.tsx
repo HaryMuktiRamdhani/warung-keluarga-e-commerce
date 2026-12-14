@@ -2,7 +2,21 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Fuel, Images, LayoutDashboard, LogOut, Package, ShoppingBag, Ticket, Users, Wallet } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ClipboardCheck,
+  Fuel,
+  Images,
+  LayoutDashboard,
+  LogOut,
+  Package,
+  ShoppingBag,
+  Ticket,
+  Truck,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { site } from '@/lib/site';
 
@@ -11,6 +25,10 @@ const NAV = [
   { href: '/orders', label: 'Pesanan', icon: ShoppingBag },
   { href: '/products', label: 'Produk Warung', icon: Package },
   { href: '/bbm', label: 'BBM Eceran', icon: Fuel },
+  { href: '/suppliers', label: 'Data Supplier', icon: Truck },
+  { href: '/stock-in', label: 'Barang Masuk', icon: ArrowDownToLine },
+  { href: '/stock-out', label: 'Barang Keluar', icon: ArrowUpFromLine },
+  { href: '/stock-opname', label: 'Stok Opname', icon: ClipboardCheck },
   { href: '/promos', label: 'Promo & Kupon', icon: Ticket },
   { href: '/galeri', label: 'Galeri Warung', icon: Images },
   { href: '/customers', label: 'Customer', icon: Users },
