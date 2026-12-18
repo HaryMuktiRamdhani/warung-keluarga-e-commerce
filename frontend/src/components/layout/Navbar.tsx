@@ -7,10 +7,13 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronDown,
   HelpCircle,
+  Images,
+  Info,
   LogIn,
   LogOut,
   Menu,
   Package,
+  Phone,
   ShoppingCart,
   User,
   X,
@@ -24,13 +27,17 @@ import { site, waLink } from "@/lib/site";
 
 const NAV_LINKS = [
   { to: "/", label: "Home" },
-  { to: "/tentang", label: "Tentang" },
   { to: "/produk", label: "Produk" },
   { to: "/bbm-eceran", label: "BBM" },
-  { to: "/galeri", label: "Galeri" },
   { to: "/promo", label: "Promo" },
   { to: "/lokasi", label: "Lokasi" },
-  { to: "/kontak", label: "Kontak" },
+];
+
+const INFO_LINKS = [
+  { to: "/tentang", label: "Tentang Warung", icon: Info },
+  { to: "/galeri", label: "Galeri", icon: Images },
+  { to: "/kontak", label: "Kontak", icon: Phone },
+  { to: "/bantuan", label: "Bantuan & FAQ", icon: HelpCircle },
 ];
 
 export function Navbar() {
@@ -158,30 +165,46 @@ export function Navbar() {
                   <ChevronDown className="size-4" />
                 </button>
                 {menu && (
-                  <div className="absolute right-0 mt-2 w-52 overflow-hidden rounded-xl border border-line bg-surface shadow-soft-lg">
-                    <Link
-                      href="/profile"
-                      className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10"
-                    >
-                      <User className="size-4" /> Profil Saya
-                    </Link>
-                    <Link
-                      href="/orders"
-                      className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10"
-                    >
-                      <Package className="size-4" /> Pesanan Saya
-                    </Link>
-                    <Link
-                      href="/bantuan"
-                      className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/10"
-                    >
-                      <HelpCircle className="size-4" /> Bantuan & FAQ
-                    </Link>
+                  <div className="absolute right-0 mt-2 w-56 overflow-hidden rounded-xl border border-line bg-surface shadow-soft-lg">
+                    {/* Bagian Akun & Belanja */}
+                    <div className="py-1">
+                      <Link
+                        href="/profile"
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                      >
+                        <User className="size-4 text-warung-gray" /> Profil Saya
+                      </Link>
+                      <Link
+                        href="/orders"
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                      >
+                        <Package className="size-4 text-warung-gray" /> Pesanan Saya
+                      </Link>
+                    </div>
+
+                    {/* Bagian Informasi & Bantuan */}
+                    <div className="border-t border-line py-1">
+                      {INFO_LINKS.map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <Link
+                            key={item.to}
+                            href={item.to}
+                            className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                          >
+                            <Icon className="size-4 text-warung-gray" />{" "}
+                            {item.label}
+                          </Link>
+                        );
+                      })}
+                    </div>
+
+                    {/* Keluar */}
                     <button
                       onClick={signOut}
-                      className="flex w-full items-center gap-2 border-t border-line px-4 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                      className="flex w-full items-center gap-2.5 border-t border-line px-4 py-2.5 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10"
                     >
-                      <LogOut className="size-4" /> Keluar
+                      <LogOut className="size-4 text-warung-gray" /> Keluar
                     </button>
                   </div>
                 )}
@@ -219,20 +242,36 @@ export function Navbar() {
                 <li key={l.to}>
                   <Link
                     href={l.to}
-                    className={`block rounded-xl px-4 py-3 text-base font-medium ${isActive(l.to) ? "bg-warung-green text-warung-paper" : "text-warung-ink/80 hover:bg-warung-green/10"}`}
+                    className={`block rounded-xl px-4 py-3 text-base font-medium ${
+                      isActive(l.to)
+                        ? "bg-warung-green text-warung-paper"
+                        : "text-warung-ink/80 hover:bg-warung-green/10"
+                    }`}
                   >
                     {l.label}
                   </Link>
                 </li>
               ))}
-              <li>
-                <Link
-                  href="/bantuan"
-                  className={`flex items-center gap-2 rounded-xl px-4 py-3 text-base font-medium ${isActive("/bantuan") ? "bg-warung-green text-warung-paper" : "text-warung-ink/80 hover:bg-warung-green/10"}`}
-                >
-                  <HelpCircle className="size-5" /> Bantuan & FAQ
-                </Link>
+
+              <li className="mt-1 border-t border-line pt-2">
+                {INFO_LINKS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.to}
+                      href={item.to}
+                      className={`flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-base font-medium ${
+                        isActive(item.to)
+                          ? "bg-warung-green text-warung-paper"
+                          : "text-warung-ink/80 hover:bg-warung-green/10"
+                      }`}
+                    >
+                      <Icon className="size-4" /> {item.label}
+                    </Link>
+                  );
+                })}
               </li>
+
               <li className="mt-1 border-t border-line pt-2">
                 {user ? (
                   <div className="flex flex-col gap-1">
@@ -257,15 +296,15 @@ export function Navbar() {
                     </Link>
                     <Link
                       href="/orders"
-                      className="flex items-center gap-2 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10"
+                      className="flex items-center gap-2.5 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10"
                     >
-                      <Package className="size-5" /> Pesanan Saya
+                      <Package className="size-4" /> Pesanan Saya
                     </Link>
                     <button
                       onClick={signOut}
-                      className="flex items-center gap-2 rounded-xl px-4 py-3 text-left text-base font-medium hover:bg-warung-green/10"
+                      className="flex items-center gap-2.5 rounded-xl px-4 py-3 text-left text-base font-medium hover:bg-warung-green/10"
                     >
-                      <LogOut className="size-5" /> Keluar ({firstName})
+                      <LogOut className="size-4" /> Keluar ({firstName})
                     </button>
                   </div>
                 ) : (
