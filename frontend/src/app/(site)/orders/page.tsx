@@ -1,21 +1,27 @@
 import { Suspense } from 'react';
-import { OrdersView } from '@/components/shop/OrdersView';
-import { MyProductRequests } from '@/components/shop/MyProductRequests';
+import { OrdersHub } from '@/components/shop/OrdersHub';
 import { pageMeta } from '@/lib/seo';
 
 export const metadata = {
-  ...pageMeta('Pesanan Saya', 'Riwayat dan status pesanan Anda.', '/orders'),
+  ...pageMeta('Pesanan & Request Barang', 'Riwayat pesanan produk dan usulan request barang Anda.', '/orders'),
   robots: { index: false },
 };
 
 export default function OrdersPage() {
   return (
     <div className="container-page max-w-3xl py-8">
-      <h1 className="mb-6 text-2xl font-bold text-brand sm:text-3xl">Pesanan Saya</h1>
+      <div className="mb-6">
+        <h1 className="font-display text-2xl font-bold text-brand sm:text-3xl">
+          Aktivitas Belanja
+        </h1>
+        <p className="mt-1 text-sm text-warung-gray">
+          Pantau status pesanan produk dan balasan request barangmu di satu tempat.
+        </p>
+      </div>
+
       <Suspense>
-        <OrdersView />
+        <OrdersHub />
       </Suspense>
-      <MyProductRequests />
     </div>
   );
 }
