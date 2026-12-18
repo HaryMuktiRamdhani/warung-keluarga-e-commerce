@@ -143,7 +143,7 @@ export function Hero() {
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Cari beras, minyak, mie instan, minuman, atau BBM…"
               style={{ outline: 'none', boxShadow: 'none' }}
-              className="w-full border-0! bg-transparent px-3 py-32.5 text-sm text-warung-ink outline-none! ring-0! placeholder:text-warung-gray focus:border-0! focus:outline-none! focus:ring-0! focus-visible:outline-none!"
+              className="w-full border-0! bg-transparent px-3 py-2.5 text-sm text-warung-ink outline-none! ring-0! placeholder:text-warung-gray focus:border-0! focus:outline-none! focus:ring-0! focus-visible:outline-none!"
             />
             <button
               type="submit"
