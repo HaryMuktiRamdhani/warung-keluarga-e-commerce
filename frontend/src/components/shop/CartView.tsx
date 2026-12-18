@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   Download,
+  Home,
   ImageOff,
   Loader2,
   LocateFixed,
@@ -29,6 +30,12 @@ import { LocationPickerMap } from './LocationPickerMap';
 import { apiFetch, errorMessage } from '@/lib/api';
 import { createClient } from '@/lib/supabase/client';
 import { formatRupiah } from '@/lib/format';
+import {
+  getDefaultAddress,
+  readSavedAddresses,
+  readUserPrefs,
+  type SavedAddress,
+} from '@/lib/userPrefs';
 import type { DeliveryMethod, Order, PaymentMethod, PaymentProvider, PromoCoupon, StoreSettings } from '@/lib/types';
 
 const DELIVERY_SLOTS = [
@@ -67,6 +74,10 @@ function BankLogo({ provider }: { provider: PaymentProvider }) {
   );
 }
 
+function formatSavedAddress(addr: SavedAddress) {
+  return addr.note ? `${addr.address} (Patokan: ${addr.note})` : addr.address;
+}
+
 export function CartView() {
   const { items, loading, total, setQuantity, removeItem, refresh, clearLocal } = useCart();
   const { profile, user } = useAuth();
@@ -78,6 +89,10 @@ export function CartView() {
   const [deliverySlot, setDeliverySlot] = useState(DELIVERY_SLOTS[0]);
   const [address, setAddress] = useState('');
   const [addressTouched, setAddressTouched] = useState(false);
+
+  // Alamat tersimpan daripada halaman /pengaturan
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [prefsApplied, setPrefsApplied] = useState(false);
 
   // Pin lokasi opsional
   const [showMap, setShowMap] = useState(false);
@@ -110,9 +125,43 @@ export function CartView() {
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; title: string; discount_amount: number } | null>(null);
   const [checkingPromo, setCheckingPromo] = useState(false);
 
+  // Muat preferensi pengguna & alamat tersimpan daripada /pengaturan
   useEffect(() => {
-    if (!addressTouched && profile?.address) setAddress(profile.address);
-  }, [profile?.address, addressTouched]);
+    if (!user || prefsApplied) return;
+    const prefs = readUserPrefs(user.id);
+    const list = readSavedAddresses(user.id);
+    const defaultAddr = getDefaultAddress(user.id);
+
+    setSavedAddresses(list);
+    setDeliveryMethod(prefs.deliveryMethod);
+    setPayment(prefs.paymentMethod);
+
+    if (prefs.paymentMethod === 'qris') {
+      setProvider(
+        prefs.paymentProvider && ['dana', 'gopay'].includes(prefs.paymentProvider)
+          ? (prefs.paymentProvider as PaymentProvider)
+          : 'dana',
+      );
+    } else if (prefs.paymentMethod === 'bank_transfer') {
+      setProvider(
+        prefs.paymentProvider && ['seabank', 'jago'].includes(prefs.paymentProvider)
+          ? (prefs.paymentProvider as PaymentProvider)
+          : 'seabank',
+      );
+    }
+
+    if (defaultAddr && !addressTouched) {
+      setAddress(formatSavedAddress(defaultAddr));
+    }
+
+    setPrefsApplied(true);
+  }, [user, prefsApplied, addressTouched]);
+
+  useEffect(() => {
+    if (!addressTouched && !address && profile?.address) {
+      setAddress(profile.address);
+    }
+  }, [profile?.address, addressTouched, address]);
 
   useEffect(() => {
     refresh();
@@ -200,8 +249,8 @@ export function CartView() {
       const { data } = supabase.storage.from('payment-proofs').getPublicUrl(filePath);
       setProofUrl(data.publicUrl);
       toast.success('Bukti pembayaran berhasil diunggah!');
-    } catch (e: any) {
-      toast.error(e?.message || 'Gagal mengunggah bukti pembayaran');
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Gagal mengunggah bukti pembayaran');
     } finally {
       setUploadingProof(false);
     }
@@ -420,6 +469,42 @@ export function CartView() {
                 ))}
               </select>
             </div>
+
+            {savedAddresses.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="flex items-center justify-between text-[11px] font-semibold text-warung-gray">
+                  <span>Alamat Tersimpan</span>
+                  <Link href="/pengaturan" className="text-brand hover:underline">
+                    Ubah
+                  </Link>
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {savedAddresses.map((addr) => {
+                    const formatted = formatSavedAddress(addr);
+                    const active = address === formatted;
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => {
+                          setAddressTouched(true);
+                          setAddress(formatted);
+                          toast.success(`Alamat "${addr.label}" dipilih`);
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                          active
+                            ? 'border-warung-green bg-warung-green text-white'
+                            : 'border-line bg-surface text-warung-ink hover:border-warung-green/50'
+                        }`}
+                      >
+                        <Home className="size-3" /> {addr.label}
+                        {addr.isDefault && ' (Utama)'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div>
               <label htmlFor="address" className="label text-xs">

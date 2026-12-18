@@ -38,6 +38,13 @@ import { apiFetch } from "@/lib/api";
 import { ORDER_STATUS } from "@/lib/constants";
 import { formatDate, formatRupiah, orderCode } from "@/lib/format";
 import { site, waLink } from "@/lib/site";
+import {
+  DEFAULT_PREFS,
+  NOTIF_RESET_EVENT,
+  PREFS_UPDATED_EVENT,
+  readUserPrefs,
+  type UserPrefs,
+} from "@/lib/userPrefs";
 import type { OrderStatus, PromoCoupon } from "@/lib/types";
 
 type NotifTab = "semua" | "pesanan" | "promo" | "info";
@@ -76,7 +83,6 @@ const NOTIF_TABS: { key: NotifTab; label: string }[] = [
   { key: "info", label: "Info" },
 ];
 
-// Notifikasi info umum statis (tetap dianggap sudah dibaca setelah diklik)
 const STATIC_INFO_NOTIFS: NotifItem[] = [
   {
     id: "info-welcome-wmz",
@@ -105,13 +111,31 @@ export function Navbar() {
   const [promoNotifs, setPromoNotifs] = useState<NotifItem[]>([]);
   const [readIds, setReadIds] = useState<string[]>([]);
   const [notifReady, setNotifReady] = useState(false);
+  const [prefs, setPrefs] = useState<UserPrefs>(DEFAULT_PREFS);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const storageKey = `wmz_read_notifs_${user?.id ?? "guest"}`;
 
-  // 1. Muat daftar ID notifikasi yang sudah dibaca dari localStorage
+  // 1. Sinkronkan preferensi notifikasi & reset status baca secara real-time
+  useEffect(() => {
+    const syncPrefs = () => setPrefs(readUserPrefs(user?.id));
+    const syncReset = () => setReadIds([]);
+
+    syncPrefs();
+    window.addEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+    window.addEventListener(NOTIF_RESET_EVENT, syncReset);
+    window.addEventListener("storage", syncPrefs);
+
+    return () => {
+      window.removeEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+      window.removeEventListener(NOTIF_RESET_EVENT, syncReset);
+      window.removeEventListener("storage", syncPrefs);
+    };
+  }, [user?.id]);
+
+  // 2. Muat daftar ID notifikasi yang sudah dibaca dari localStorage
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
@@ -137,7 +161,7 @@ export function Navbar() {
     }
   };
 
-  // 2. Ambil notifikasi pesanan asli dari Supabase
+  // 3. Ambil notifikasi pesanan asli dari Supabase
   const loadOrderNotifs = useCallback(async () => {
     if (!user) {
       setOrderNotifs([]);
@@ -162,7 +186,6 @@ export function Navbar() {
         const total = Number(o.total_amount ?? 0);
 
         return {
-          // ID menyertakan status: jika admin mengubah status, otomatis jadi notif baru
           id: `order-${o.id}-${o.status}`,
           type: "pesanan",
           title: `Pesanan ${orderCode(o.id)}: ${statusLabel}`,
@@ -186,7 +209,7 @@ export function Navbar() {
     loadOrderNotifs();
   }, [loadOrderNotifs]);
 
-  // 3. Langganan Realtime untuk update status pesanan otomatis
+  // 4. Langganan Realtime untuk update status pesanan otomatis
   useEffect(() => {
     if (!user) return;
     const supabase = createClient();
@@ -211,7 +234,7 @@ export function Navbar() {
     };
   }, [user, loadOrderNotifs]);
 
-  // 4. Ambil notifikasi promo aktif dari Express API (/api/promos)
+  // 5. Ambil notifikasi promo aktif dari Express API (/api/promos)
   useEffect(() => {
     let cancelled = false;
     apiFetch<PromoCoupon[]>("/api/promos")
@@ -247,16 +270,22 @@ export function Navbar() {
     };
   }, []);
 
-  // Gabungkan semua notifikasi dan tandai status read dari localStorage
+  // Gabungkan semua notifikasi sesuai toggle di /pengaturan
   const notifs = useMemo(() => {
-    const merged = [...orderNotifs, ...promoNotifs, ...STATIC_INFO_NOTIFS].sort(
-      (a, b) => b.sortTime - a.sortTime
-    );
+    const activeOrders = prefs.notifOrders ? orderNotifs : [];
+    const activePromos = prefs.notifPromos ? promoNotifs : [];
+
+    const merged = [
+      ...activeOrders,
+      ...activePromos,
+      ...STATIC_INFO_NOTIFS,
+    ].sort((a, b) => b.sortTime - a.sortTime);
+
     return merged.map((n) => ({
       ...n,
       read: readIds.includes(n.id),
     }));
-  }, [orderNotifs, promoNotifs, readIds]);
+  }, [orderNotifs, promoNotifs, prefs.notifOrders, prefs.notifPromos, readIds]);
 
   const unreadCount = notifReady ? notifs.filter((n) => !n.read).length : 0;
   const filteredNotifs =
@@ -343,7 +372,6 @@ export function Navbar() {
             </Link>
           </li>
 
-          {/* Dropdown Hover: Produk */}
           <li
             className="relative"
             onMouseEnter={() => setHoverMenu("produk")}
@@ -435,7 +463,6 @@ export function Navbar() {
             </Link>
           </li>
 
-          {/* Dropdown Hover: Promo */}
           <li
             className="relative"
             onMouseEnter={() => setHoverMenu("promo")}
@@ -514,7 +541,6 @@ export function Navbar() {
         <div className="flex items-center gap-2">
           <ThemeToggle />
 
-          {/* Ikon Produk Favorit */}
           <Link
             href="/favorit"
             aria-label="Produk favorit"
@@ -523,7 +549,6 @@ export function Navbar() {
             <Heart className="size-4.5" />
           </Link>
 
-          {/* Ikon & Dropdown Notifikasi Ber-tab */}
           <div className="relative" ref={notifRef}>
             <button
               type="button"
@@ -567,7 +592,6 @@ export function Navbar() {
                     )}
                   </div>
 
-                  {/* Tab Kategori Notifikasi */}
                   <div className="flex gap-1 border-b border-line px-3 py-2">
                     {NOTIF_TABS.map((tab) => (
                       <button
@@ -585,7 +609,6 @@ export function Navbar() {
                     ))}
                   </div>
 
-                  {/* Daftar Notifikasi */}
                   <div className="max-h-72 divide-y divide-line overflow-y-auto">
                     {filteredNotifs.length > 0 ? (
                       filteredNotifs.map((n) => (
@@ -643,7 +666,6 @@ export function Navbar() {
             </AnimatePresence>
           </div>
 
-          {/* Keranjang */}
           <Link
             href="/cart"
             aria-label="Keranjang belanja"
@@ -657,7 +679,6 @@ export function Navbar() {
             )}
           </Link>
 
-          {/* Profil / Login Desktop */}
           <div className="relative hidden xl:block" ref={menuRef}>
             {user ? (
               <>
@@ -746,7 +767,6 @@ export function Navbar() {
             )}
           </div>
 
-          {/* Toggle Menu Mobile */}
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}

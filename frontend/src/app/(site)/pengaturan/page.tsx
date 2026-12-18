@@ -48,6 +48,21 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
+import {
+  DEFAULT_PREFS,
+  NOTIF_RESET_EVENT,
+  applyThemePref,
+  readSavedAddresses,
+  readUserPrefs,
+  writeSavedAddresses,
+  writeUserPrefs,
+  type DeliveryPref,
+  type PaymentMethod,
+  type PaymentProvider,
+  type SavedAddress,
+  type ThemePref,
+  type UserPrefs,
+} from "@/lib/userPrefs";
 
 type SettingTab =
   | "profil"
@@ -56,43 +71,6 @@ type SettingTab =
   | "notifikasi"
   | "tampilan"
   | "keamanan";
-
-type PaymentMethod = "cod" | "qris" | "bank_transfer";
-type PaymentProvider = "dana" | "gopay" | "seabank" | "jago" | "";
-type DeliveryPref = "delivery" | "pickup";
-type ThemePref = "light" | "dark" | "system";
-
-interface SavedAddress {
-  id: string;
-  label: string;
-  recipient: string;
-  phone: string;
-  address: string;
-  note: string;
-  isDefault: boolean;
-}
-
-interface UserPrefs {
-  deliveryMethod: DeliveryPref;
-  paymentMethod: PaymentMethod;
-  paymentProvider: PaymentProvider;
-  notifOrders: boolean;
-  notifPromos: boolean;
-  notifFavorites: boolean;
-  notifWhatsapp: boolean;
-  theme: ThemePref;
-}
-
-const DEFAULT_PREFS: UserPrefs = {
-  deliveryMethod: "delivery",
-  paymentMethod: "cod",
-  paymentProvider: "",
-  notifOrders: true,
-  notifPromos: true,
-  notifFavorites: true,
-  notifWhatsapp: true,
-  theme: "system",
-};
 
 const TABS: {
   key: SettingTab;
@@ -194,7 +172,7 @@ export default function PengaturanPage() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
 
-  // Preferensi (disimpan per akun di localStorage)
+  // Preferensi & Alamat (disinkronkan via userPrefs.ts)
   const [prefs, setPrefs] = useState<UserPrefs>(DEFAULT_PREFS);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [showAddAddr, setShowAddAddr] = useState(false);
@@ -213,10 +191,6 @@ export default function PengaturanPage() {
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [showDeleteBox, setShowDeleteBox] = useState(false);
 
-  const prefsKey = `wmz_prefs_${user?.id ?? "guest"}`;
-  const addrKey = `wmz_addresses_${user?.id ?? "guest"}`;
-
-  // Redirect lembut jika user belum login
   useEffect(() => {
     if (profile) {
       setFullName(profile.full_name ?? "");
@@ -228,55 +202,25 @@ export default function PengaturanPage() {
 
   useEffect(() => {
     if (!user) return;
-    try {
-      const savedPrefs = localStorage.getItem(prefsKey);
-      if (savedPrefs) {
-        setPrefs({ ...DEFAULT_PREFS, ...JSON.parse(savedPrefs) });
-      }
-      const savedAddr = localStorage.getItem(addrKey);
-      if (savedAddr) {
-        const parsed = JSON.parse(savedAddr);
-        setAddresses(Array.isArray(parsed) ? parsed : []);
-      }
-    } catch {
-      // Abaikan error parse localStorage
-    }
-  }, [user, prefsKey, addrKey]);
+    setPrefs(readUserPrefs(user.id));
+    setAddresses(readSavedAddresses(user.id));
+  }, [user]);
 
   const avatarUrl =
     (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null;
   const displayName = fullName || user?.email || "Pelanggan";
   const initial = (displayName[0] || "U").toUpperCase();
-
-  // Cek apakah user login pakai Google OAuth
   const isOAuthUser = user?.app_metadata?.provider === "google";
 
   function updatePref<K extends keyof UserPrefs>(key: K, value: UserPrefs[K]) {
     setPrefs((prev) => {
       const next = { ...prev, [key]: value };
-      try {
-        localStorage.setItem(prefsKey, JSON.stringify(next));
-      } catch {
-        // Abaikan
-      }
+      writeUserPrefs(user?.id, next);
       return next;
     });
 
     if (key === "theme") {
-      const root = document.documentElement;
-      if (value === "dark") {
-        root.classList.add("dark");
-        localStorage.setItem("theme", "dark");
-      } else if (value === "light") {
-        root.classList.remove("dark");
-        localStorage.setItem("theme", "light");
-      } else {
-        localStorage.removeItem("theme");
-        const prefersDark = window.matchMedia(
-          "(prefers-color-scheme: dark)"
-        ).matches;
-        root.classList.toggle("dark", prefersDark);
-      }
+      applyThemePref(value as ThemePref);
     }
   }
 
@@ -312,11 +256,7 @@ export default function PengaturanPage() {
 
   function handleSaveAddresses(next: SavedAddress[]) {
     setAddresses(next);
-    try {
-      localStorage.setItem(addrKey, JSON.stringify(next));
-    } catch {
-      // Abaikan
-    }
+    writeSavedAddresses(user?.id, next);
   }
 
   function handleAddAddress(e: React.FormEvent) {
@@ -396,6 +336,7 @@ export default function PengaturanPage() {
     if (!user) return;
     try {
       localStorage.removeItem(`wmz_read_notifs_${user.id}`);
+      window.dispatchEvent(new CustomEvent(NOTIF_RESET_EVENT));
       toast.success("Status baca notifikasi direset");
     } catch {
       toast.error("Gagal mereset cache notifikasi");
@@ -414,7 +355,6 @@ export default function PengaturanPage() {
     }
   }
 
-  // Proteksi jika belum login
   if (!user) {
     return (
       <section className="container-page flex min-h-[70vh] items-center justify-center py-14">
@@ -460,7 +400,6 @@ export default function PengaturanPage() {
       <div className="mt-8 grid gap-6 lg:grid-cols-[280px_1fr]">
         {/* Sidebar Navigasi */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
-          {/* Kartu Profil Mini */}
           <div className="mb-4 flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft">
             <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full border border-warung-green/30 bg-warung-green/15 font-display text-base font-bold text-brand">
               {avatarUrl ? (
@@ -485,7 +424,6 @@ export default function PengaturanPage() {
             </div>
           </div>
 
-          {/* Daftar Tab (Horizontal scroll di mobile, vertikal di desktop) */}
           <nav
             aria-label="Kategori pengaturan"
             className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0"
@@ -557,7 +495,6 @@ export default function PengaturanPage() {
                     </div>
                   </div>
 
-                  {/* Foto Profil */}
                   <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-warung-paper/40 p-4">
                     <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-warung-green/30 bg-warung-green/15 font-display text-xl font-bold text-brand">
                       {avatarUrl ? (
@@ -671,7 +608,6 @@ export default function PengaturanPage() {
                     </button>
                   </div>
 
-                  {/* Preferensi Pengantaran Default */}
                   <div className="space-y-2.5">
                     <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-warung-gray">
                       <Truck className="size-3.5" /> Preferensi Pengambilan
@@ -734,7 +670,6 @@ export default function PengaturanPage() {
                     </div>
                   </div>
 
-                  {/* Form Tambah Alamat */}
                   {showAddAddr && (
                     <form
                       onSubmit={handleAddAddress}
@@ -829,7 +764,6 @@ export default function PengaturanPage() {
                     </form>
                   )}
 
-                  {/* Daftar Alamat Tersimpan */}
                   <div className="space-y-3">
                     {addresses.length === 0 ? (
                       <div className="rounded-2xl border border-line bg-warung-paper/40 p-6 text-center text-xs text-warung-gray">
@@ -904,7 +838,7 @@ export default function PengaturanPage() {
                 </div>
               )}
 
-              {/* TAB 3: METODE PEMBAYARAN (TERPISAH) */}
+              {/* TAB 3: METODE PEMBAYARAN */}
               {activeTab === "pembayaran" && (
                 <div className="space-y-6">
                   <div className="flex items-center gap-3 border-b border-line pb-4">
@@ -922,7 +856,6 @@ export default function PengaturanPage() {
                     </div>
                   </div>
 
-                  {/* Pilihan Metode Utama */}
                   <div className="grid gap-3">
                     {[
                       {
@@ -1006,7 +939,6 @@ export default function PengaturanPage() {
                     })}
                   </div>
 
-                  {/* Pilihan Provider QRIS */}
                   {prefs.paymentMethod === "qris" && (
                     <div className="space-y-2.5 rounded-2xl border border-line bg-warung-paper/40 p-4">
                       <p className="flex items-center gap-1.5 text-xs font-bold text-warung-ink">
@@ -1041,7 +973,6 @@ export default function PengaturanPage() {
                     </div>
                   )}
 
-                  {/* Pilihan Bank Transfer */}
                   {prefs.paymentMethod === "bank_transfer" && (
                     <div className="space-y-2.5 rounded-2xl border border-line bg-warung-paper/40 p-4">
                       <p className="flex items-center gap-1.5 text-xs font-bold text-warung-ink">
@@ -1096,7 +1027,7 @@ export default function PengaturanPage() {
                         Preferensi Notifikasi
                       </h2>
                       <p className="text-xs text-warung-gray">
-                        Atur jenis pemberitahuan yang ingin kamu terima.
+                        Atur jenis pemberitahuan yang tampil di lonceng navigasi.
                       </p>
                     </div>
                   </div>
@@ -1262,7 +1193,6 @@ export default function PengaturanPage() {
                     </div>
                   </div>
 
-                  {/* Ganti Password */}
                   {isOAuthUser ? (
                     <div className="flex items-start gap-3 rounded-2xl border border-line bg-warung-paper/40 p-4 text-sm">
                       <ShieldCheck className="mt-0.5 size-5 shrink-0 text-brand" />
@@ -1338,7 +1268,6 @@ export default function PengaturanPage() {
                     </form>
                   )}
 
-                  {/* Sesi Login */}
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-warung-paper/40 p-4">
                     <div className="flex items-center gap-3">
                       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-warung-green/12 text-brand">
@@ -1364,7 +1293,6 @@ export default function PengaturanPage() {
                     </button>
                   </div>
 
-                  {/* Danger Zone */}
                   <div className="rounded-2xl border border-rose-500/35 bg-rose-500/5 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
