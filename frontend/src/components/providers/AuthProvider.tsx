@@ -5,9 +5,13 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import type { Profile } from '@/lib/types';
 
-interface BasicUser {
+export interface BasicUser {
   id: string;
   email: string | null;
+  app_metadata?: {
+    provider?: string;
+    [key: string]: unknown;
+  };
 }
 
 interface AuthState {
@@ -51,8 +55,18 @@ export function AuthProvider({
   useEffect(() => {
     const supabase = createClient();
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      const next = session?.user ? { id: session.user.id, email: session.user.email ?? null } : null;
-      setUser((prev) => (prev?.id === next?.id ? prev : next));
+      const next: BasicUser | null = session?.user
+        ? {
+            id: session.user.id,
+            email: session.user.email ?? null,
+            app_metadata: session.user.app_metadata,
+          }
+        : null;
+      setUser((prev) =>
+        prev?.id === next?.id && prev?.app_metadata?.provider === next?.app_metadata?.provider
+          ? prev
+          : next
+      );
       if (!next) setProfile(null);
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
         setTimeout(() => router.refresh(), 0);
@@ -80,6 +94,9 @@ export function AuthProvider({
     if (user) await loadProfile(user.id);
   }, [user, loadProfile]);
 
-  const value = useMemo(() => ({ user, profile, signOut, refreshProfile }), [user, profile, signOut, refreshProfile]);
+  const value = useMemo(
+    () => ({ user, profile, signOut, refreshProfile }),
+    [user, profile, signOut, refreshProfile]
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -19,6 +19,7 @@ import {
   Package,
   Phone,
   Repeat,
+  Settings,
   ShoppingBag,
   ShoppingCart,
   Sparkles,
@@ -75,7 +76,7 @@ const NOTIF_TABS: { key: NotifTab; label: string }[] = [
   { key: "info", label: "Info" },
 ];
 
-// Notifikasi info umum statis (akan tetap dianggap sudah dibaca setelah diklik)
+// Notifikasi info umum statis (tetap dianggap sudah dibaca setelah diklik)
 const STATIC_INFO_NOTIFS: NotifItem[] = [
   {
     id: "info-welcome-wmz",
@@ -705,6 +706,12 @@ export function Navbar() {
                       >
                         <Heart className="size-4 text-warung-gray" /> Favorit Saya
                       </Link>
+                      <Link
+                        href="/pengaturan"
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                      >
+                        <Settings className="size-4 text-warung-gray" /> Pengaturan
+                      </Link>
                     </div>
 
                     <div className="border-t border-line py-1">
@@ -916,6 +923,16 @@ export function Navbar() {
                       className="flex items-center gap-2.5 rounded-xl px-4 py-3 text-base font-medium hover:bg-warung-green/10"
                     >
                       <Package className="size-4" /> Pesanan Saya
+                    </Link>
+                    <Link
+                      href="/pengaturan"
+                      className={`flex items-center gap-2.5 rounded-xl px-4 py-3 text-base font-medium ${
+                        isActive("/pengaturan")
+                          ? "bg-warung-green text-warung-paper"
+                          : "text-warung-ink/80 hover:bg-warung-green/10"
+                      }`}
+                    >
+                      <Settings className="size-4" /> Pengaturan
                     </Link>
                     <button
                       onClick={signOut}
