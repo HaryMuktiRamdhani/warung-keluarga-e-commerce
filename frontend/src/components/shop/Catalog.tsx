@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   CheckCircle2,
@@ -32,15 +33,28 @@ export function Catalog({ products }: { products: Product[] }) {
   const { user } = useAuth();
   const { items, count, total } = useCart();
   const toast = useToast();
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('semua');
+  const urlKategori = searchParams.get('kategori');
+  const urlCari = searchParams.get('cari');
+
+  const [query, setQuery] = useState(urlCari ?? '');
+  const [category, setCategory] = useState(urlKategori ?? 'semua');
   const [sort, setSort] = useState<SortKey>('terlaris');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+
+  // Sinkronkan filter dengan query URL dari Navbar (/produk?kategori=... atau ?cari=...)
+  useEffect(() => {
+    setCategory(urlKategori && urlKategori.trim() ? urlKategori : 'semua');
+    if (urlCari !== null) {
+      setQuery(urlCari);
+    }
+  }, [urlKategori, urlCari]);
 
   // Muat daftar produk favorit milik user yang sedang login
   useEffect(() => {
@@ -96,7 +110,8 @@ export function Catalog({ products }: { products: Product[] }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = products.filter((p) => {
-      const matchCat = category === 'semua' || p.category === category;
+      const matchCat =
+        category === 'semua' || p.category.toLowerCase() === category.toLowerCase();
       const matchStock = !onlyAvailable || p.stock > 0;
       const matchFav = !onlyFavorites || favoriteIds.has(p.id);
       const matchQuery =
@@ -117,6 +132,9 @@ export function Catalog({ products }: { products: Product[] }) {
     setCategory('semua');
     setOnlyAvailable(false);
     setOnlyFavorites(false);
+    if (urlKategori || urlCari) {
+      router.replace('/produk', { scroll: false });
+    }
   }
 
   return (
@@ -170,7 +188,10 @@ export function Catalog({ products }: { products: Product[] }) {
           {/* Pill Filter Kategori Horizontal */}
           <div className="-mx-4 mt-8 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
             {categories.map((cat) => {
-              const active = category === cat.value;
+              const active =
+                cat.value === 'semua'
+                  ? category === 'semua'
+                  : category.toLowerCase() === cat.value.toLowerCase();
               return (
                 <button
                   key={cat.value}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -11,61 +11,63 @@ import {
   ShoppingCart,
   Trash2,
 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
-
-interface FavoriteProduct {
-  id: string;
-  name: string;
-  category: string;
-  price: number;
-  unit?: string;
-  stock: number;
-  image_url?: string | null;
-}
-
-const formatRupiah = (n: number) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(n);
+import { useCart } from "@/components/providers/CartProvider";
+import { useToast } from "@/components/providers/ToastProvider";
+import { apiFetch, errorMessage } from "@/lib/api";
+import { formatRupiah } from "@/lib/format";
+import type { Product } from "@/lib/types";
 
 export default function FavoritPage() {
   const { user } = useAuth();
-  const [items, setItems] = useState<FavoriteProduct[]>([]);
+  const { addItem } = useCart();
+  const toast = useToast();
+
+  const [items, setItems] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadFavorites = useCallback(async () => {
     if (!user) {
+      setItems([]);
       setLoading(false);
       return;
     }
 
-    let cancelled = false;
-    async function loadFavorites() {
-      setLoading(true);
-      try {
-        // Sesuaikan endpoint ini dengan helper API backend kamu
-        const res = await fetch("/api/favorites");
-        if (!res.ok) throw new Error("Gagal memuat favorit");
-        const data = await res.json();
-        if (!cancelled) {
-          setItems(Array.isArray(data) ? data : data.items ?? []);
-        }
-      } catch {
-        if (!cancelled) setItems([]);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
+    setLoading(true);
+    try {
+      const favRows = await apiFetch<Array<{ product_id: string }>>(
+        "/api/favorites"
+      );
+      const ids = (favRows ?? []).map((r) => r.product_id);
 
+      if (ids.length === 0) {
+        setItems([]);
+        return;
+      }
+
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("products")
+        .select("*")
+        .in("id", ids);
+
+      if (error) throw error;
+      setItems((data ?? []) as Product[]);
+    } catch (e) {
+      toast.error(errorMessage(e));
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [user, toast]);
+
+  useEffect(() => {
     loadFavorites();
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+  }, [loadFavorites]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -77,13 +79,30 @@ export default function FavoritPage() {
     );
   }, [items, query]);
 
-  async function handleRemove(id: string) {
-    setRemovingId(id);
+  async function handleRemove(productId: string) {
+    setRemovingId(productId);
     try {
-      await fetch(`/api/favorites/${id}`, { method: "DELETE" });
-      setItems((prev) => prev.filter((item) => item.id !== id));
+      const res = await apiFetch<{ product_id: string; is_favorite: boolean }>(
+        `/api/favorites/${productId}`,
+        { method: "POST" }
+      );
+      if (!res.is_favorite) {
+        setItems((prev) => prev.filter((item) => item.id !== productId));
+        toast.success("Dihapus dari Favorit");
+      }
+    } catch (e) {
+      toast.error(errorMessage(e));
     } finally {
       setRemovingId(null);
+    }
+  }
+
+  async function handleAddToCart(product: Product) {
+    setAddingId(product.id);
+    try {
+      await addItem(product, 1);
+    } finally {
+      setAddingId(null);
     }
   }
 
@@ -99,7 +118,7 @@ export default function FavoritPage() {
             Produk Favorit Saya
           </h1>
           <p className="mt-1.5 text-sm text-warung-gray">
-            Simpan barang belanjaan langgananmu agar lebih cepat dibeli lagi.
+            Terhubung langsung dengan tombol hati di katalog produk.
           </p>
         </div>
 
@@ -135,7 +154,6 @@ export default function FavoritPage() {
           </Link>
         </div>
       ) : loading ? (
-        /* Skeleton Loading */
         <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div
@@ -145,7 +163,6 @@ export default function FavoritPage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        /* Empty State */
         <div className="mx-auto mt-14 flex max-w-md flex-col items-center rounded-2xl border border-line bg-surface p-8 text-center shadow-soft">
           <div className="grid size-14 place-items-center rounded-2xl bg-warung-green/10 text-brand">
             <ShoppingBag className="size-7" />
@@ -163,7 +180,6 @@ export default function FavoritPage() {
           </Link>
         </div>
       ) : (
-        /* Grid Produk Favorit */
         <motion.div
           layout
           className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"
@@ -180,7 +196,6 @@ export default function FavoritPage() {
                   exit={{ opacity: 0, scale: 0.95 }}
                   className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-soft transition hover:-translate-y-0.5 hover:border-warung-green/40"
                 >
-                  {/* Foto Produk */}
                   <div className="relative aspect-square w-full overflow-hidden bg-black/5 dark:bg-white/5">
                     {item.image_url ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -212,7 +227,6 @@ export default function FavoritPage() {
                     )}
                   </div>
 
-                  {/* Detail Produk */}
                   <div className="flex flex-1 flex-col p-3.5 sm:p-4">
                     <span className="text-[11px] font-medium uppercase tracking-wide text-warung-gray">
                       {item.category}
@@ -223,7 +237,7 @@ export default function FavoritPage() {
 
                     <div className="mt-auto pt-3">
                       <p className="font-display text-base font-extrabold text-brand sm:text-lg">
-                        {formatRupiah(item.price)}
+                        {formatRupiah(Number(item.price))}
                         {item.unit && (
                           <span className="ml-1 text-xs font-normal text-warung-gray">
                             / {item.unit}
@@ -231,17 +245,19 @@ export default function FavoritPage() {
                         )}
                       </p>
 
-                      <Link
-                        href={`/produk?cari=${encodeURIComponent(item.name)}`}
-                        className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition sm:text-sm ${
+                      <button
+                        type="button"
+                        onClick={() => handleAddToCart(item)}
+                        disabled={outOfStock || addingId === item.id}
+                        className={`mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition sm:text-sm ${
                           outOfStock
-                            ? "border border-line text-warung-gray"
-                            : "bg-warung-green text-white hover:bg-warung-green-dark"
+                            ? "cursor-not-allowed border border-line text-warung-gray"
+                            : "bg-warung-green text-white hover:bg-warung-green-dark disabled:opacity-60"
                         }`}
                       >
                         <ShoppingCart className="size-4" />
-                        {outOfStock ? "Cek Katalog" : "Beli Sekarang"}
-                      </Link>
+                        {outOfStock ? "Stok Habis" : "Tambah Keranjang"}
+                      </button>
                     </div>
                   </div>
                 </motion.article>

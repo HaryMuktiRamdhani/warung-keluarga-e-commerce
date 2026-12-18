@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Bell,
@@ -32,7 +32,12 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useCart } from "@/components/providers/CartProvider";
 import { useScrollPosition } from "@/hooks/useScrollPosition";
+import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api";
+import { ORDER_STATUS } from "@/lib/constants";
+import { formatDate, formatRupiah, orderCode } from "@/lib/format";
 import { site, waLink } from "@/lib/site";
+import type { OrderStatus, PromoCoupon } from "@/lib/types";
 
 type NotifTab = "semua" | "pesanan" | "promo" | "info";
 
@@ -43,7 +48,7 @@ interface NotifItem {
   desc: string;
   time: string;
   href: string;
-  read: boolean;
+  sortTime: number;
 }
 
 const PRODUCT_CATEGORIES = [
@@ -63,41 +68,24 @@ const INFO_LINKS = [
   { to: "/bantuan", label: "Bantuan & FAQ", icon: HelpCircle },
 ];
 
-const INITIAL_NOTIFS: NotifItem[] = [
-  {
-    id: "1",
-    type: "pesanan",
-    title: "Pesanan Sedang Disiapkan",
-    desc: "Orderan sembako kamu sedang dipacking di warung.",
-    time: "5 menit lalu",
-    href: "/orders",
-    read: false,
-  },
-  {
-    id: "2",
-    type: "promo",
-    title: "Voucher Belanja Harian",
-    desc: "Klaim potongan harga untuk minimal belanja Rp50.000.",
-    time: "1 jam lalu",
-    href: "/promo",
-    read: false,
-  },
-  {
-    id: "3",
-    type: "info",
-    title: "Stok Kembali Tersedia",
-    desc: "Produk di daftar favoritmu sudah tersedia lagi.",
-    time: "Kemarin",
-    href: "/favorit",
-    read: true,
-  },
-];
-
 const NOTIF_TABS: { key: NotifTab; label: string }[] = [
   { key: "semua", label: "Semua" },
   { key: "pesanan", label: "Pesanan" },
   { key: "promo", label: "Promo" },
   { key: "info", label: "Info" },
+];
+
+// Notifikasi info umum statis (akan tetap dianggap sudah dibaca setelah diklik)
+const STATIC_INFO_NOTIFS: NotifItem[] = [
+  {
+    id: "info-welcome-wmz",
+    type: "info",
+    title: `Selamat Datang di ${site.namaWarung}`,
+    desc: "Cek menu Produk Favorit & Beli Lagi untuk belanja lebih cepat.",
+    time: "Info",
+    href: "/favorit",
+    sortTime: 0,
+  },
 ];
 
 export function Navbar() {
@@ -110,21 +98,174 @@ export function Navbar() {
   const [menu, setMenu] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifTab, setNotifTab] = useState<NotifTab>("semua");
-  const [notifs, setNotifs] = useState<NotifItem[]>(INITIAL_NOTIFS);
   const [hoverMenu, setHoverMenu] = useState<"produk" | "promo" | null>(null);
+
+  const [orderNotifs, setOrderNotifs] = useState<NotifItem[]>([]);
+  const [promoNotifs, setPromoNotifs] = useState<NotifItem[]>([]);
+  const [readIds, setReadIds] = useState<string[]>([]);
+  const [notifReady, setNotifReady] = useState(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+
+  const storageKey = `wmz_read_notifs_${user?.id ?? "guest"}`;
+
+  // 1. Muat daftar ID notifikasi yang sudah dibaca dari localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setReadIds(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setReadIds([]);
+      }
+    } catch {
+      setReadIds([]);
+    } finally {
+      setNotifReady(true);
+    }
+  }, [storageKey]);
+
+  const persistReadIds = (nextIds: string[]) => {
+    setReadIds(nextIds);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(nextIds));
+    } catch {
+      // Abaikan jika localStorage diblokir
+    }
+  };
+
+  // 2. Ambil notifikasi pesanan asli dari Supabase
+  const loadOrderNotifs = useCallback(async () => {
+    if (!user) {
+      setOrderNotifs([]);
+      return;
+    }
+
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("orders")
+        .select("id, status, created_at, updated_at, total_amount")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(5);
+
+      if (error || !data) return;
+
+      const mapped: NotifItem[] = data.map((o) => {
+        const statusKey = o.status as OrderStatus;
+        const statusLabel = ORDER_STATUS[statusKey]?.label ?? o.status;
+        const timestamp = o.updated_at || o.created_at;
+        const total = Number(o.total_amount ?? 0);
+
+        return {
+          // ID menyertakan status: jika admin mengubah status, otomatis jadi notif baru
+          id: `order-${o.id}-${o.status}`,
+          type: "pesanan",
+          title: `Pesanan ${orderCode(o.id)}: ${statusLabel}`,
+          desc:
+            total > 0
+              ? `Total belanja ${formatRupiah(total)}. Klik untuk lihat detail.`
+              : "Klik untuk melihat status terbaru pesananmu.",
+          time: formatDate(timestamp),
+          href: "/orders",
+          sortTime: new Date(timestamp).getTime() || 0,
+        };
+      });
+
+      setOrderNotifs(mapped);
+    } catch {
+      // Jangan ganggu render navbar jika gagal mengambil orders
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadOrderNotifs();
+  }, [loadOrderNotifs]);
+
+  // 3. Langganan Realtime untuk update status pesanan otomatis
+  useEffect(() => {
+    if (!user) return;
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`navbar-orders-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "orders",
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          loadOrderNotifs();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user, loadOrderNotifs]);
+
+  // 4. Ambil notifikasi promo aktif dari Express API (/api/promos)
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<PromoCoupon[]>("/api/promos")
+      .then((promos) => {
+        if (cancelled) return;
+        const mapped: NotifItem[] = (promos ?? []).slice(0, 4).map((p) => {
+          const hasDiscount = Number(p.discount_value) > 0;
+          const discountText =
+            p.discount_type === "fixed"
+              ? `Hemat ${formatRupiah(p.discount_value)}`
+              : `Diskon ${p.discount_value}%`;
+
+          return {
+            id: `promo-${p.id}`,
+            type: "promo",
+            title: p.title,
+            desc: hasDiscount
+              ? `${discountText}${p.code ? ` · Kode: ${p.code}` : ""}`
+              : p.description || "Cek penawaran terbaru di halaman Promo.",
+            time: p.expires_at ? `s/d ${formatDate(p.expires_at)}` : "Promo aktif",
+            href: hasDiscount && p.code ? "/voucher" : "/promo",
+            sortTime: p.created_at ? new Date(p.created_at).getTime() : 1,
+          };
+        });
+        setPromoNotifs(mapped);
+      })
+      .catch(() => {
+        if (!cancelled) setPromoNotifs([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Gabungkan semua notifikasi dan tandai status read dari localStorage
+  const notifs = useMemo(() => {
+    const merged = [...orderNotifs, ...promoNotifs, ...STATIC_INFO_NOTIFS].sort(
+      (a, b) => b.sortTime - a.sortTime
+    );
+    return merged.map((n) => ({
+      ...n,
+      read: readIds.includes(n.id),
+    }));
+  }, [orderNotifs, promoNotifs, readIds]);
+
+  const unreadCount = notifReady ? notifs.filter((n) => !n.read).length : 0;
+  const filteredNotifs =
+    notifTab === "semua" ? notifs : notifs.filter((n) => n.type === notifTab);
 
   const displayName = profile?.full_name || user?.email || "";
   const firstName = displayName.split(" ")[0];
   const initial = (firstName[0] || "U").toUpperCase();
   const avatarUrl =
     (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null;
-
-  const unreadCount = notifs.filter((n) => !n.read).length;
-  const filteredNotifs =
-    notifTab === "semua" ? notifs : notifs.filter((n) => n.type === notifTab);
 
   useEffect(() => {
     setOpen(false);
@@ -147,13 +288,16 @@ export function Navbar() {
     to === "/" ? pathname === "/" : pathname.startsWith(to);
 
   const markAllRead = () => {
-    setNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
+    const allIds = Array.from(
+      new Set([...readIds, ...notifs.map((n) => n.id)])
+    );
+    persistReadIds(allIds);
   };
 
   const markOneRead = (id: string) => {
-    setNotifs((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
+    if (!readIds.includes(id)) {
+      persistReadIds([...readIds, id]);
+    }
     setNotifOpen(false);
   };
 
@@ -255,7 +399,7 @@ export function Navbar() {
                       </div>
                     </Link>
 
-                    <div className="my-1.5 border-t border-line pt-2 px-2">
+                    <div className="my-1.5 border-t border-line px-2 pt-2">
                       <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-warung-gray">
                         Kategori Cepat
                       </p>
@@ -463,7 +607,13 @@ export function Navbar() {
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
-                              <p className="truncate text-xs font-semibold">
+                              <p
+                                className={`truncate text-xs ${
+                                  n.read
+                                    ? "font-medium text-warung-ink/75"
+                                    : "font-bold text-warung-ink"
+                                }`}
+                              >
                                 {n.title}
                               </p>
                               {!n.read && (
@@ -481,7 +631,9 @@ export function Navbar() {
                       ))
                     ) : (
                       <div className="px-4 py-8 text-center text-xs text-warung-gray">
-                        Belum ada notifikasi di kategori ini.
+                        {notifTab === "pesanan" && !user
+                          ? "Masuk dulu untuk melihat notifikasi pesanan."
+                          : "Belum ada notifikasi di kategori ini."}
                       </div>
                     )}
                   </div>

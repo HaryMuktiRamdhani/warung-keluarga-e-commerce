@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Catalog } from '@/components/shop/Catalog';
 import { getActiveProducts } from '@/lib/products';
 import { pageMeta } from '@/lib/seo';
@@ -11,5 +12,9 @@ export const metadata = pageMeta(
 
 export default async function ProdukPage() {
   const products = await getActiveProducts();
-  return <Catalog products={products} />;
+  return (
+    <Suspense>
+      <Catalog products={products} />
+    </Suspense>
+  );
 }
