@@ -14,6 +14,7 @@ import {
   PackageOpen,
   Receipt,
   RotateCcw,
+  Star,
   Store,
   Truck,
   Wallet,
@@ -24,6 +25,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useCart } from '@/components/providers/CartProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { OrderReviewModal } from './OrderReviewModal';
 import { apiFetch, errorMessage } from '@/lib/api';
 import { formatDate, formatRupiah, orderCode } from '@/lib/format';
 import { ORDER_STATUS, STATUS_FLOW, STORE, paymentLabel } from '@/lib/constants';
@@ -80,25 +82,32 @@ export function OrdersView() {
   const params = useSearchParams();
   const successId = params.get('success');
   const [orders, setOrders] = useState<Order[] | null>(null);
+  const [reviewsMap, setReviewsMap] = useState<Record<string, number>>({});
+  const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [reorderingId, setReorderingId] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [live, setLive] = useState(false);
-  const known = useRef<Map<string, string>>(new Map());
+  const known = useRef(new Map());
 
   const load = useCallback(async () => {
     if (!user) return;
     const supabase = createClient();
-    const { data, error } = await supabase
-      .from('orders')
-      .select('*, order_items(id, product_id, product_name, quantity, price_at_purchase)')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
+    const [{ data, error }, { data: revData }] = await Promise.all([
+      supabase
+        .from('orders')
+        .select('*, order_items(id, product_id, product_name, quantity, price_at_purchase)')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false }),
+      supabase.from('order_reviews').select('order_id, rating').eq('user_id', user.id),
+    ]);
+
     if (error) {
       toast.error('Gagal memuat pesanan');
       setOrders([]);
       return;
     }
+
     const list = (data ?? []) as Order[];
     list.forEach((o) => {
       const prev = known.current.get(o.id);
@@ -106,6 +115,12 @@ export function OrdersView() {
       known.current.set(o.id, o.status);
     });
     setOrders(list);
+
+    const nextMap: Record<string, number> = {};
+    (revData ?? []).forEach((r: { order_id: string; rating: number }) => {
+      nextMap[r.order_id] = r.rating;
+    });
+    setReviewsMap(nextMap);
   }, [user, toast]);
 
   useEffect(() => {
@@ -220,7 +235,7 @@ export function OrdersView() {
   return (
     <div className="space-y-4">
       {successId && (
-        <div className="flex items-start gap-3 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-4 text-sm text-emerald-900 dark:text-emerald-300">
+        <div className="flex items-start gap-3 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-300">
           <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
           <div>
             <p className="font-semibold">Pesanan {orderCode(successId)} berhasil dibuat!</p>
@@ -248,6 +263,7 @@ export function OrdersView() {
           const isNonCash = o.payment_method === 'bank_transfer' || o.payment_method === 'qris';
           const isPickup = o.delivery_method === 'pickup';
           const displayTotal = Number((o as any).total_price ?? o.total_amount ?? 0);
+          const reviewedRating = reviewsMap[o.id];
           const waText = encodeURIComponent(
             `Halo Warung Mamah Zihan, saya ingin konfirmasi pesanan ${orderCode(o.id)} (${formatRupiah(displayTotal)}) dengan metode ${paymentLabel(
               o.payment_method,
@@ -366,13 +382,30 @@ export function OrdersView() {
 
               <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-line-strong pt-4">
                 <p className="font-display text-lg font-bold text-brand">{formatRupiah(displayTotal)}</p>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Badge / Tombol Ulasan untuk Pesanan Selesai */}
+                  {o.status === 'completed' &&
+                    (reviewedRating ? (
+                      <span className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-700 dark:text-amber-300">
+                        <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                        {reviewedRating} · Terulas
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setReviewOrder(o)}
+                        className="btn-outline cursor-pointer border-amber-500/50 py-2! text-xs text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+                      >
+                        <Star className="size-3.5" /> Beri Ulasan
+                      </button>
+                    ))}
+
                   {/* Tombol Beli Lagi (Reorder) */}
                   <button
                     type="button"
                     onClick={() => handleReorder(o.id)}
                     disabled={reorderingId === o.id}
-                    className="btn-primary py-2! text-xs"
+                    className="btn-primary cursor-pointer py-2! text-xs"
                   >
                     {reorderingId === o.id ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}
                     Beli Lagi
@@ -388,7 +421,7 @@ export function OrdersView() {
                       >
                         <MessageCircle className="size-3.5" /> Konfirmasi WA
                       </a>
-                      <button onClick={() => cancelOrder(o.id)} disabled={cancelling === o.id} className="btn-ghost py-2! text-xs text-rose-600 dark:text-rose-400">
+                      <button onClick={() => cancelOrder(o.id)} disabled={cancelling === o.id} className="btn-ghost cursor-pointer py-2! text-xs text-rose-600 dark:text-rose-400">
                         {cancelling === o.id && <Loader2 className="size-3.5 animate-spin" />} Batalkan
                       </button>
                     </>
@@ -399,6 +432,18 @@ export function OrdersView() {
           );
         })
       )}
+
+      {/* Modal Ulasan Pesanan Selesai */}
+      <OrderReviewModal
+        open={!!reviewOrder}
+        orderId={reviewOrder?.id ?? ''}
+        orderLabel={reviewOrder ? orderCode(reviewOrder.id) : undefined}
+        onClose={() => setReviewOrder(null)}
+        onSubmitted={(rating) => {
+          if (!reviewOrder) return;
+          setReviewsMap((prev) => ({ ...prev, [reviewOrder.id]: rating }));
+        }}
+      />
     </div>
   );
 }

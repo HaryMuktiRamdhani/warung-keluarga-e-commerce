@@ -15,6 +15,7 @@ import {
   Fuel,
   Loader2,
   Package,
+  PackagePlus,
   Plus,
   ShoppingBag,
   Sparkles,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from './PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { createClient } from '@/lib/supabase/client';
 import { apiFetch, errorMessage } from '@/lib/api';
 import { formatDate, formatRupiah, orderCode } from '@/lib/format';
 import { site } from '@/lib/site';
@@ -87,6 +89,7 @@ export function DashboardView() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [customers, setCustomers] = useState<AdminCustomer[]>([]);
+  const [pendingRequests, setPendingRequests] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,6 +106,14 @@ export function DashboardView() {
         setCustomers(c);
       })
       .catch((e) => setError(errorMessage(e)));
+  }, []);
+
+  useEffect(() => {
+    createClient()
+      .from('product_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending')
+      .then(({ count }) => setPendingRequests(count ?? 0));
   }, []);
 
   const analytics = useMemo(() => {
@@ -205,19 +216,27 @@ export function DashboardView() {
               Halo Admin {site.namaWarung}!
             </h2>
             <p className="text-sm leading-relaxed text-white/85">
-              Saat ini terdapat <strong className="text-warung-yellow">{stats.pending_orders} pesanan menunggu konfirmasi</strong> dan{' '}
+              Saat ini terdapat <strong className="text-warung-yellow">{stats.pending_orders} pesanan menunggu konfirmasi</strong>,{' '}
+              <strong className="text-warung-yellow">{pendingRequests} request barang baru</strong>, dan{' '}
               <strong className="text-warung-yellow">{stats.low_stock.length} produk</strong> perlu restock segera.
             </p>
           </div>
 
           {/* Akses Cepat */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:w-auto">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:w-auto lg:grid-cols-5">
             <Link
               href={`/${adminSlug}/orders`}
               className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/12 px-4 py-3 text-center text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/20"
             >
               <ShoppingBag className="size-5 text-warung-yellow" />
               <span>Pesanan ({stats.pending_orders})</span>
+            </Link>
+            <Link
+              href={`/${adminSlug}/request-barang`}
+              className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/12 px-4 py-3 text-center text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/20"
+            >
+              <PackagePlus className="size-5 text-warung-yellow" />
+              <span>Request ({pendingRequests})</span>
             </Link>
             <Link
               href={`/${adminSlug}/bbm`}

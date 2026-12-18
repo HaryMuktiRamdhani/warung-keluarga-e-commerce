@@ -9,6 +9,7 @@ import {
   Heart,
   LayoutGrid,
   List,
+  PackagePlus,
   PackageSearch,
   RotateCcw,
   Search,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { ProductCard } from './ProductCard';
 import { ProductModal } from './ProductModal';
+import { ProductRequestModal } from './ProductRequestModal';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useCart } from '@/components/providers/CartProvider';
 import { useToast } from '@/components/providers/ToastProvider';
@@ -47,6 +49,7 @@ export function Catalog({ products }: { products: Product[] }) {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [openRequestModal, setOpenRequestModal] = useState(false);
 
   // Sinkronkan filter dengan query URL dari Navbar (/produk?kategori=... atau ?cari=...)
   useEffect(() => {
@@ -91,6 +94,14 @@ export function Catalog({ products }: { products: Product[] }) {
     },
     [user, toast],
   );
+
+  function handleOpenRequest() {
+    if (!user) {
+      toast.error('Silakan login terlebih dahulu untuk me-request barang');
+      return;
+    }
+    setOpenRequestModal(true);
+  }
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -186,7 +197,7 @@ export function Catalog({ products }: { products: Product[] }) {
           </div>
 
           {/* Pill Filter Kategori Horizontal */}
-          <div className="-mx-4 mt-8 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          <div className="-mx-4 mt-8 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:flex-wrap sm:px-0">
             {categories.map((cat) => {
               const active =
                 cat.value === 'semua'
@@ -317,17 +328,27 @@ export function Catalog({ products }: { products: Product[] }) {
 
         {/* Hasil Produk */}
         {filtered.length === 0 ? (
-          <div className="card mx-auto mt-10 max-w-md px-6 py-16 text-center">
+          <div className="card mx-auto mt-10 max-w-md px-6 py-14 text-center">
             <PackageSearch className="mx-auto size-11 text-warung-gray/50" />
             <h2 className="mt-3 font-display text-lg font-bold text-warung-ink">Produk Tidak Ditemukan</h2>
             <p className="mt-1 text-sm text-warung-gray">
               Tidak ada produk yang cocok dengan filter atau kata kunci pencarian Anda.
             </p>
-            {hasActiveFilters && (
-              <button type="button" onClick={resetFilters} className="btn-primary mt-5 cursor-pointer">
-                Tampilkan Semua Produk
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
+              <button
+                type="button"
+                onClick={handleOpenRequest}
+                className="btn-primary cursor-pointer justify-center"
+              >
+                <PackagePlus className="size-4" />
+                Request {query.trim() ? `"${query.trim().slice(0, 20)}"` : 'Barang'}
               </button>
-            )}
+              {hasActiveFilters && (
+                <button type="button" onClick={resetFilters} className="btn-outline cursor-pointer justify-center">
+                  Tampilkan Semua
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div
@@ -349,12 +370,43 @@ export function Catalog({ products }: { products: Product[] }) {
             ))}
           </div>
         )}
+
+        {/* Banner Ajakan Request Barang di Bawah Katalog */}
+        <div className="card mt-10 flex flex-col items-start justify-between gap-4 border-dashed border-warung-green/40 bg-warung-green/5 p-5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-warung-green/15 text-brand">
+              <PackagePlus className="size-5" />
+            </span>
+            <div>
+              <h3 className="font-display text-sm font-bold text-warung-ink sm:text-base">
+                Barang yang dicari belum ada di warung?
+              </h3>
+              <p className="mt-0.5 text-xs text-warung-gray sm:text-sm">
+                Titip request produk di sini supaya bisa kami pertimbangkan untuk kulakan berikutnya.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenRequest}
+            className="btn-primary w-full shrink-0 cursor-pointer justify-center py-2.5! text-xs sm:w-auto sm:text-sm"
+          >
+            <PackagePlus className="size-4" /> Request Barang
+          </button>
+        </div>
       </section>
 
       {/* Modal Detail Produk */}
       <ProductModal product={selectedProduct} onClose={() => setSelectedProduct(null)} />
 
-      {/* Floating Mini-Cart Bar (Muncul otomatis jika ada barang di keranjang) */}
+      {/* Modal Request Barang Baru */}
+      <ProductRequestModal
+        open={openRequestModal}
+        initialName={query.trim()}
+        onClose={() => setOpenRequestModal(false)}
+      />
+
+      {/* Floating Mini-Cart Bar */}
       {items.length > 0 && count > 0 && (
         <div className="fixed inset-x-0 bottom-4 z-40 px-4">
           <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 rounded-2xl border border-warung-green/30 bg-warung-green-dark px-5 py-3.5 text-white shadow-2xl backdrop-blur-md">

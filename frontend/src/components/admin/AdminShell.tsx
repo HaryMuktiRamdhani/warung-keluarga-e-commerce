@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  PackagePlus,
   ShoppingBag,
   Ticket,
   Truck,
@@ -24,6 +25,7 @@ const NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/orders', label: 'Pesanan', icon: ShoppingBag },
   { href: '/products', label: 'Produk Warung', icon: Package },
+  { href: '/request-barang', label: 'Request Barang', icon: PackagePlus },
   { href: '/bbm', label: 'BBM Eceran', icon: Fuel },
   { href: '/suppliers', label: 'Data Supplier', icon: Truck },
   { href: '/stock-in', label: 'Barang Masuk', icon: ArrowDownToLine },
@@ -137,7 +139,7 @@ export function AdminShell({ slug, adminName, children }: { slug: string; adminN
               <span>Keluar</span>
             </button>
           </div>
-          <nav className="flex gap-1.5 overflow-x-auto px-3 pb-2.5">
+          <nav className="flex gap-1.5 overflow-x-auto px-3 pb-2.5 scrollbar-none">
             {NAV.map(({ href, label, icon: Icon }) => {
               const active = pathname === `/${slug}${href}` || pathname.startsWith(`/${slug}${href}/`);
               return (
