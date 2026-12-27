@@ -98,7 +98,7 @@ export function AboutView() {
   return (
     <div className="min-h-screen pb-20">
       {/* Hero Identitas Warung */}
-      <section className="relative overflow-hidden border-b border-line bg-linear-to-b from-warung-green-dark via-warung-green-dark to-warung-paper py-14 text-white dark:to-transparent sm:py-20">
+      <section className="relative overflow-hidden border-b border-line bg-linear-to-b from-warung-green-dark via-warung-green-dark to-warung-paper pb-14 pt-24 text-white dark:to-transparent sm:pb-20 lg:pt-28">
         <div className="pointer-events-none absolute -right-24 -top-24 size-96 rounded-full bg-warung-yellow/10 blur-3xl" />
         <div className="pointer-events-none absolute -left-24 bottom-0 size-80 rounded-full bg-emerald-400/15 blur-3xl" />
 

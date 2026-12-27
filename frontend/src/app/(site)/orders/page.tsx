@@ -9,7 +9,7 @@ export const metadata = {
 
 export default function OrdersPage() {
   return (
-    <div className="container-page max-w-3xl py-8">
+    <div className="container-page max-w-3xl pb-8 pt-20 lg:pt-24">
       <div className="mb-6">
         <h1 className="font-display text-2xl font-bold text-brand sm:text-3xl">
           Aktivitas Belanja

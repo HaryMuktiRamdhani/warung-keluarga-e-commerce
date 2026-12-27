@@ -324,7 +324,7 @@ export function BbmStation({ products }: { products: Product[] }) {
   return (
     <div className="min-h-screen pb-16">
       {/* Hero Banner Stasiun BBM */}
-      <section className="relative overflow-hidden border-b border-line bg-linear-to-b from-warung-green-dark via-warung-green-dark to-warung-paper py-14 text-white dark:to-transparent sm:py-18">
+      <section className="relative overflow-hidden border-b border-line bg-linear-to-b from-warung-green-dark via-warung-green-dark to-warung-paper pb-14 pt-24 text-white dark:to-transparent sm:pb-18 lg:pt-28">
         {/* Dekorasi Aksen Warna BBM */}
         <div className="pointer-events-none absolute -right-20 -top-20 size-80 rounded-full bg-red-500/15 blur-3xl" />
         <div className="pointer-events-none absolute -left-20 bottom-0 size-72 rounded-full bg-emerald-400/15 blur-3xl" />

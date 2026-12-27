@@ -15,7 +15,7 @@ export function FloatingWhatsApp() {
       animate={{ scale: 1, opacity: 1 }}
       transition={{ delay: 0.6, type: 'spring', stiffness: 200, damping: 15 }}
       whileHover={{ scale: 1.08 }}
-      className="fixed bottom-8 right-5 z-40 flex size-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-soft-lg"
+      className="fixed bottom-24 right-4 z-40 flex size-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-soft-lg lg:bottom-6 lg:right-6"
     >
       <FaWhatsapp size={26} />
     </motion.a>

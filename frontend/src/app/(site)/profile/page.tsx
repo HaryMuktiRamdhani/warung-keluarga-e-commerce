@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function ProfilePage() {
   return (
-    <div className="container-page max-w-2xl py-8">
+    <div className="container-page max-w-2xl pb-8 pt-20 lg:pt-24">
       <h1 className="mb-6 text-2xl font-bold text-brand sm:text-3xl">Profil & Alamat Saya</h1>
       <ProfileView />
     </div>

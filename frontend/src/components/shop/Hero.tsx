@@ -91,7 +91,7 @@ export function Hero() {
       {/* Cahaya Dekoratif Simetris */}
       <div className="pointer-events-none absolute left-1/2 top-16 size-112 -translate-x-1/2 rounded-full bg-warung-yellow/10 blur-3xl" />
 
-      <div className="container-page relative flex flex-col items-center pb-16 pt-16 text-center sm:pb-20 sm:pt-24">
+      <div className="container-page relative flex flex-col items-center pb-16 pt-24 text-center sm:pb-20 lg:pt-28">
         {/* Badge Identitas */}
         <motion.div
           initial={{ opacity: 0, y: -12 }}

@@ -361,7 +361,7 @@ export default function PengaturanPage() {
 
   if (!user) {
     return (
-      <section className="container-page flex min-h-[70vh] items-center justify-center py-14">
+      <section className="container-page flex min-h-[70vh] items-center justify-center pb-14 pt-20 lg:pt-24">
         <div className="flex w-full max-w-md flex-col items-center rounded-2xl border border-line bg-surface p-6 text-center shadow-soft sm:p-8">
           <div className="grid size-14 place-items-center rounded-2xl bg-warung-green/12 text-brand">
             <Lock className="size-7" />
@@ -385,7 +385,7 @@ export default function PengaturanPage() {
   }
 
   return (
-    <section className="container-page min-h-[75vh] overflow-x-clip py-6 sm:py-12">
+    <section className="container-page min-h-[75vh] overflow-x-clip pb-6 pt-20 sm:pb-12 lg:pt-24">
       {/* Header */}
       <div className="border-b border-line pb-5 sm:pb-6">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-warung-green/10 px-3 py-1 text-xs font-semibold text-brand">

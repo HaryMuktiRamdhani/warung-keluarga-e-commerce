@@ -17,7 +17,7 @@ export function BackToTop() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 20 }}
           transition={{ duration: 0.25 }}
-          className="fixed bottom-24 right-5 z-40 flex size-11 items-center justify-center rounded-full bg-warung-green text-warung-paper shadow-soft-lg hover:bg-warung-green-dark"
+          className="fixed bottom-42 right-[22px] z-40 flex size-11 items-center justify-center rounded-full bg-warung-green text-warung-paper shadow-soft-lg hover:bg-warung-green-dark lg:bottom-24 lg:right-[30px]"
         >
           <ArrowUp size={18} />
         </motion.button>

@@ -139,7 +139,7 @@ export default function PaketHematPage() {
   }, [bundles, activeTab]);
 
   return (
-    <section className="container-page min-h-[70vh] py-10 sm:py-14">
+    <section className="container-page min-h-[70vh] pb-10 pt-20 sm:pb-14 lg:pt-24">
       {/* Header */}
       <div className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>

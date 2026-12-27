@@ -157,7 +157,7 @@ export default function BeliLagiPage() {
   }
 
   return (
-    <section className="container-page min-h-[70vh] py-10 sm:py-14">
+    <section className="container-page min-h-[70vh] pb-10 pt-20 sm:pb-14 lg:pt-24">
       <div className="flex flex-col gap-4 border-b border-line pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-warung-green/10 px-3 py-1 text-xs font-semibold text-brand">
