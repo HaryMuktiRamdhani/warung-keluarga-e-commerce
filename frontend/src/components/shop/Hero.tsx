@@ -1,172 +1,118 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, Clock, Package, ShieldCheck } from 'lucide-react';
+import { waLink } from '@/lib/site';
 
 const BRAND_NAME = 'Reefite';
 
-const HERO_CATEGORIES = [
-  { label: 'Semua', value: 'semua' },
-  { label: 'Sembako', value: 'Sembako' },
-  { label: 'Lauk', value: 'Lauk Pauk' },
-  { label: 'Minuman', value: 'Minuman' },
-] as const;
-
-const PILL_BASE =
-  'shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150';
-const PILL_ACTIVE =
-  'bg-emerald-600/14 text-emerald-800 ring-1 ring-inset ring-emerald-600/25 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-400/30';
-const PILL_INACTIVE =
-  'text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-white';
-
 const FADE_EASE = [0.22, 1, 0.36, 1] as const;
 
+const TRUST_ITEMS = [
+  { label: 'Stok Terupdate', icon: Package },
+  { label: 'Antar & Pickup', icon: Clock },
+  { label: 'Bayar COD / QRIS', icon: ShieldCheck },
+] as const;
+
 export function Hero() {
-  const router = useRouter();
-  const [searchText, setSearchText] = useState('');
-  const [activeCategory, setActiveCategory] = useState<string>('semua');
-
-  function scrollToCatalog() {
-    const el = document.getElementById('produk');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      router.push('/produk');
-    }
-  }
-
-  function handleSearchSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const q = searchText.trim();
-    if (!q) {
-      scrollToCatalog();
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('home-product-search', { detail: q }));
-    }
-    scrollToCatalog();
-  }
-
-  function handleCategoryClick(value: string) {
-    setActiveCategory(value);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('home-product-category', { detail: value }));
-    }
-    scrollToCatalog();
-  }
-
   return (
-    <section className="relative flex min-h-[82svh] max-h-[860px] flex-col justify-between overflow-hidden border-b border-black/10 bg-neutral-950 dark:border-white/10 lg:min-h-[88svh]">
-      {/* Latar Belakang Foto Lokal & Scrim Netral (Zero Green) */}
-      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+    <section className="relative flex w-full flex-col overflow-x-clip overflow-y-hidden border-b border-black/[0.06] bg-[#FFFFFF] transition-[background-color,border-color] duration-200 dark:border-white/[0.08] dark:bg-[#0F1419] lg:min-h-[680px] xl:min-h-[720px]">
+      {/* Kolom Kiri: Konten Teks */}
+      <div className="container-page relative z-10 flex flex-1 flex-col">
+        <div className="flex flex-1 flex-col justify-between pt-24 pb-4 text-left sm:pt-28 lg:w-[48%] lg:pt-32 lg:pb-12 xl:pt-36 xl:pb-14">
+          <div className="lg:my-auto">
+            {/* Kicker */}
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, delay: 0, ease: FADE_EASE }}
+              className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400 sm:text-[13px]"
+            >
+              DEKAT, LENGKAP &amp; RAMAH
+            </motion.p>
+
+            {/* Headline 2 Baris Tajam */}
+            <motion.h1
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, delay: 0.06, ease: FADE_EASE }}
+              className="mt-4 font-display text-[32px] font-extrabold uppercase leading-[1.08] tracking-[-0.02em] text-[#141A21] dark:text-white sm:text-[42px] lg:text-[48px] xl:text-[54px]"
+            >
+              BELANJA HARIAN,
+              <br />
+              DEKAT &amp; PRAKTIS
+            </motion.h1>
+
+            {/* Deskripsi Singkat */}
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, delay: 0.12, ease: FADE_EASE }}
+              className="mt-5 max-w-[420px] text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-[16px]"
+            >
+              Sembako, makanan, minuman, dan BBM eceran siap diambil atau diantar ke rumah.
+            </motion.p>
+
+            {/* Baris Tombol Aksi */}
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, delay: 0.18, ease: FADE_EASE }}
+              className="mt-8 flex flex-wrap items-center gap-5"
+            >
+              <Link
+                href="/#produk"
+                className="inline-flex items-center justify-center rounded-full bg-[#F5C242] px-7 py-3.5 text-sm font-bold text-[#141A21] shadow-[0_10px_24px_-6px_rgba(245,194,66,0.45)] transition-transform duration-200 hover:-translate-y-0.5 hover:bg-[#E8B32E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5C242]"
+              >
+                Belanja Sekarang
+              </Link>
+
+              <a
+                href={waLink(`Halo ${BRAND_NAME}, saya ingin bertanya mengenai produk.`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group inline-flex items-center gap-1.5 text-sm font-semibold text-[#141A21] transition-colors hover:text-[#B8890D] dark:text-white/90 dark:hover:text-[#F5C242]"
+              >
+                Chat WhatsApp
+                <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </a>
+            </motion.div>
+          </div>
+
+          {/* Strip 3 Poin Kepercayaan */}
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.48, delay: 0.24, ease: FADE_EASE }}
+            className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-slate-700 dark:text-slate-300 sm:text-[13px] lg:mt-auto lg:pt-12"
+          >
+            {TRUST_ITEMS.map(({ label, icon: Icon }) => (
+              <span key={label} className="inline-flex items-center gap-2">
+                <Icon className="size-4 shrink-0 stroke-[1.75]" aria-hidden="true" />
+                {label}
+              </span>
+            ))}
+          </motion.div>
+        </div>
+      </div>
+
+      {/* Kolom Kanan: Ilustrasi Kurir Reefite (Flush Kanan & Bawah) */}
+      <motion.div
+        initial={{ opacity: 0, x: 18 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.55, delay: 0.1, ease: FADE_EASE }}
+        className="pointer-events-none relative mt-6 flex w-full select-none justify-end lg:absolute lg:bottom-0 lg:right-0 lg:mt-0 lg:h-[76%] lg:max-h-[600px] lg:w-[50%] lg:items-end xl:h-[84%] xl:w-[56%]"
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/warung.jpg"
-          alt=""
-          className="size-full scale-[1.04] object-cover object-center blur-[3px] brightness-[0.82] contrast-[0.95] saturate-[0.55]"
+          src="/hero-reefite.png"
+          alt={`Kurir belanja harian ${BRAND_NAME}`}
+          loading="eager"
+          decoding="async"
+          className="block h-auto w-[96%] max-w-[520px] object-contain object-right-bottom opacity-100 filter-none sm:w-[82%] lg:h-full lg:w-auto lg:max-w-full"
         />
-        <div className="absolute inset-0 bg-linear-to-b from-neutral-950/60 via-neutral-950/48 to-neutral-950/78" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_30%,rgba(10,10,12,0.45)_100%)]" />
-      </div>
-
-      {/* Kontainer Utama */}
-      <div className="container-page relative z-10 flex flex-1 flex-col items-center justify-between pt-28 pb-24 text-center sm:pt-32 lg:pt-36 lg:pb-12">
-        {/* Blok Teks Tengah Minimalis */}
-        <div className="my-auto flex flex-col items-center py-8 sm:py-10">
-          <motion.p
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0, ease: FADE_EASE }}
-            className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.26em] text-emerald-300/90 sm:text-[13px]"
-          >
-            <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-            {BRAND_NAME} · Sejak 2019
-          </motion.p>
-
-          <motion.h1
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.06, ease: FADE_EASE }}
-            className="mt-4 max-w-3xl font-display text-3xl font-semibold leading-[1.16] tracking-[-0.025em] text-white sm:text-5xl lg:text-[56px]"
-          >
-            Belanja harian dekat rumah,
-            <br className="hidden sm:block" /> lebih praktis bersama {BRAND_NAME}
-          </motion.h1>
-
-          <motion.p
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.12, ease: FADE_EASE }}
-            className="mt-4 max-w-xl text-sm font-normal leading-relaxed text-white/75 sm:text-[17px]"
-          >
-            Cek stok sembako, makanan, minuman, dan BBM eceran secara langsung — siap diambil atau diantar ke rumah.
-          </motion.p>
-        </div>
-
-        {/* Floating Glass Search & Filter Bar (Identik dengan Navbar.tsx) */}
-        <motion.form
-          onSubmit={handleSearchSubmit}
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.18, ease: FADE_EASE }}
-          aria-label="Pencarian dan filter kategori produk"
-          className="w-full max-w-4xl rounded-3xl border border-slate-900/10 bg-white/80 p-2 shadow-[0_12px_40px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-xl transition-[background-color,border-color,box-shadow] duration-200 dark:border-white/15 dark:bg-slate-900/60 dark:shadow-[0_16px_48px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] sm:p-2.5 lg:rounded-full"
-        >
-          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
-            {/* Kiri: Input Pencarian */}
-            <div className="order-1 flex min-w-0 flex-1 items-center gap-2.5 rounded-full bg-slate-900/5 px-3.5 py-2.5 dark:bg-white/8">
-              <Search className="size-4 shrink-0 text-slate-500 dark:text-white/55" />
-              <input
-                type="text"
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Cari beras, minyak, mie, atau minuman…"
-                style={{ outline: 'none', boxShadow: 'none' }}
-                className="w-full min-w-0 border-0! bg-transparent text-sm text-slate-900 outline-none! ring-0! placeholder:text-slate-500 focus:border-0! focus:outline-none! focus:ring-0! focus-visible:outline-none! dark:text-white dark:placeholder:text-white/50"
-              />
-            </div>
-
-            {/* Pemisah Desktop */}
-            <div
-              aria-hidden="true"
-              className="mx-1 hidden h-6 w-px shrink-0 bg-slate-900/10 dark:bg-white/15 lg:order-2 lg:block"
-            />
-
-            {/* Tengah: Quick Category Pills (1 baris, tidak wrap) */}
-            <div className="no-scrollbar order-3 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 lg:w-auto lg:overflow-visible lg:pb-0">
-              {HERO_CATEGORIES.map((cat) => {
-                const isActive = activeCategory === cat.value;
-                return (
-                  <button
-                    key={cat.value}
-                    type="button"
-                    onClick={() => handleCategoryClick(cat.value)}
-                    aria-pressed={isActive}
-                    className={`${PILL_BASE} ${isActive ? PILL_ACTIVE : PILL_INACTIVE}`}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-              <Link href="/bbm-eceran" className={`${PILL_BASE} ${PILL_INACTIVE}`}>
-                BBM
-              </Link>
-            </div>
-
-            {/* Kanan: Tombol Submit Utama */}
-            <button
-              type="submit"
-              className="order-2 inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400 sm:text-sm lg:order-4"
-            >
-              Cari <ArrowRight className="size-4" />
-            </button>
-          </div>
-        </motion.form>
-      </div>
+      </motion.div>
     </section>
   );
 }
