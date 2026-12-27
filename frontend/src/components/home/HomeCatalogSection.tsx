@@ -34,6 +34,16 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
     return () => window.removeEventListener('home-product-search', onHeroSearch);
   }, []);
 
+  // Dengarkan filter kategori cepat dari Hero
+  useEffect(() => {
+    const onHeroCategory = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (typeof detail === 'string') setCategory(detail);
+    };
+    window.addEventListener('home-product-category', onHeroCategory);
+    return () => window.removeEventListener('home-product-category', onHeroCategory);
+  }, []);
+
   useEffect(() => {
     if (!user) {
       setFavoriteIds(new Set());
