@@ -3,11 +3,11 @@
 import { motion } from 'framer-motion';
 
 const variants = {
-  up: { hidden: { opacity: 0, y: 28 }, visible: { opacity: 1, y: 0 } },
+  up: { hidden: { opacity: 0, y: 18 }, visible: { opacity: 1, y: 0 } },
   fade: { hidden: { opacity: 0 }, visible: { opacity: 1 } },
-  left: { hidden: { opacity: 0, x: -28 }, visible: { opacity: 1, x: 0 } },
-  right: { hidden: { opacity: 0, x: 28 }, visible: { opacity: 1, x: 0 } },
-  zoom: { hidden: { opacity: 0, scale: 0.92 }, visible: { opacity: 1, scale: 1 } },
+  left: { hidden: { opacity: 0, x: -18 }, visible: { opacity: 1, x: 0 } },
+  right: { hidden: { opacity: 0, x: 18 }, visible: { opacity: 1, x: 0 } },
+  zoom: { hidden: { opacity: 0, scale: 0.96 }, visible: { opacity: 1, scale: 1 } },
 };
 
 interface Props {
@@ -19,7 +19,7 @@ interface Props {
   amount?: number;
 }
 
-export function Reveal({ children, type = 'up', delay = 0, className = '', once = true, amount = 0.15 }: Props) {
+export function Reveal({ children, type = 'up', delay = 0, className = '', once = true, amount = 0.12 }: Props) {
   return (
     <motion.div
       className={className}

@@ -10,6 +10,8 @@ import { BADGES, stockInfo } from '@/lib/product';
 import { waLink } from '@/lib/site';
 import type { Product } from '@/lib/types';
 
+const BRAND_NAME = 'Reefite';
+
 export function ProductModal({ product, onClose }: { product: Product | null; onClose: () => void }) {
   const { addItem } = useCart();
   const [busy, setBusy] = useState(false);
@@ -39,13 +41,14 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
   }
 
   const badge = product?.badge ? BADGES[product.badge] : null;
+  const stock = product ? stockInfo(product.stock) : null;
   const maxStock = product ? Math.max(1, product.stock) : 1;
 
   return (
     <AnimatePresence>
       {product && (
         <motion.div
-          className="fixed inset-0 z-90 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-90 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -55,10 +58,10 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
             role="dialog"
             aria-modal="true"
             aria-label={product.name}
-            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+            initial={{ opacity: 0, scale: 0.95, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 16 }}
-            transition={{ duration: 0.22 }}
+            exit={{ opacity: 0, scale: 0.95, y: 14 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
             className="relative grid max-h-[90dvh] w-full max-w-2xl grid-cols-1 overflow-y-auto rounded-3xl border border-line bg-surface shadow-2xl sm:grid-cols-2"
           >
@@ -66,12 +69,12 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
               type="button"
               onClick={onClose}
               aria-label="Tutup detail produk"
-              className="absolute right-3.5 top-3.5 z-10 flex size-9 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-xs transition hover:bg-black/80"
+              className="absolute right-3.5 top-3.5 z-10 flex size-9 cursor-pointer items-center justify-center rounded-full bg-slate-950/60 text-white backdrop-blur-xs transition-colors hover:bg-slate-950/80"
             >
               <X size={18} />
             </button>
 
-            <div className="relative aspect-square w-full bg-warung-paper-dim sm:aspect-auto">
+            <div className="relative aspect-square w-full bg-[#F7F8FA] dark:bg-[#111820] sm:aspect-auto">
               {product.image_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -81,13 +84,13 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
                   className="size-full object-cover"
                 />
               ) : (
-                <div className="grid size-full min-h-56 place-items-center text-warung-gray/50">
+                <div className="grid size-full min-h-56 place-items-center text-slate-400">
                   <ImageOff className="size-12" />
                 </div>
               )}
 
               {badge && (
-                <span className={`price-tag-notch absolute left-0 top-4 px-3 py-1 text-xs font-semibold ${badge.className}`}>
+                <span className={`absolute left-3.5 top-3.5 rounded-full px-3 py-1 text-xs font-bold ${badge.className}`}>
                   {badge.label}
                 </span>
               )}
@@ -95,58 +98,67 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
 
             <div className="flex flex-col justify-between gap-4 p-6">
               <div className="space-y-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-warung-green/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-brand">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F7F8FA] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-600 ring-1 ring-inset ring-black/[0.06] dark:bg-white/5 dark:text-slate-300 dark:ring-white/10">
                   <Tag className="size-3" /> {product.category}
                 </span>
 
-                <h3 className="font-display text-xl font-bold leading-snug text-warung-ink">{product.name}</h3>
+                <h3 className="font-display text-xl font-bold leading-snug text-[#141A21] dark:text-white">
+                  {product.name}
+                </h3>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium ${stockInfo(product.stock).className}`}>
-                    {stockInfo(product.stock).label}
-                  </span>
-                  {product.stock > 0 && (
-                    <span className="text-xs text-warung-gray">
-                      Tersedia: <strong className="text-warung-ink">{product.stock}</strong> {product.unit}
+                {stock && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${stock.className}`}>
+                      <span className={`size-1.5 rounded-full ${stock.dotClass}`} aria-hidden="true" />
+                      {stock.label}
                     </span>
-                  )}
-                </div>
+                    {product.stock > 0 && (
+                      <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                        Tersedia: <strong className="text-[#141A21] dark:text-white">{product.stock}</strong> {product.unit}
+                      </span>
+                    )}
+                  </div>
+                )}
 
-                <div>
-                  <span className="font-mono text-2xl font-extrabold text-brand">
+                <div className="flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums text-[#141A21] dark:text-white">
                     {formatRupiah(product.price)}
                   </span>
-                  <span className="ml-1 text-sm font-normal text-warung-gray">/{product.unit}</span>
+                  <span className="text-sm font-normal text-slate-500 dark:text-slate-400">/{product.unit}</span>
                 </div>
 
                 {product.description ? (
-                  <p className="border-t border-line pt-3 text-sm leading-relaxed text-warung-gray">
+                  <p className="border-t border-line pt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                     {product.description}
                   </p>
                 ) : (
-                  <p className="border-t border-line pt-3 text-xs italic text-warung-gray">
-                    Produk kebutuhan harian berkualitas dari Warung Mamah Zihan.
+                  <p className="border-t border-line pt-3 text-xs italic text-slate-500 dark:text-slate-400">
+                    Produk kebutuhan harian berkualitas dari {BRAND_NAME}.
                   </p>
                 )}
               </div>
 
               <div className="space-y-3 border-t border-line pt-4">
                 {product.stock > 0 && (
-                  <div className="flex items-center justify-between rounded-2xl border border-line bg-warung-paper-dim/50 px-3.5 py-2">
-                    <span className="text-xs font-semibold text-warung-gray">Jumlah Beli</span>
+                  <div className="flex items-center justify-between rounded-2xl border border-line bg-[#F7F8FA] px-3.5 py-2 dark:bg-[#141B22]">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Jumlah Beli</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setQty((q) => Math.max(1, q - 1))}
-                        className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-surface text-warung-ink shadow-2xs hover:bg-warung-green hover:text-white"
+                        aria-label="Kurangi jumlah"
+                        className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-white text-[#141A21] shadow-2xs transition-colors hover:bg-[#F5C242] dark:bg-[#0F1419] dark:text-white dark:hover:bg-[#F5C242] dark:hover:text-[#141A21]"
                       >
                         <Minus className="size-3.5" />
                       </button>
-                      <span className="min-w-8 text-center font-mono text-sm font-bold text-warung-ink">{qty}</span>
+                      <span className="min-w-8 text-center font-mono text-sm font-bold tabular-nums text-[#141A21] dark:text-white">
+                        {qty}
+                      </span>
                       <button
                         type="button"
                         onClick={() => setQty((q) => Math.min(maxStock, q + 1))}
-                        className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-surface text-warung-ink shadow-2xs hover:bg-warung-green hover:text-white"
+                        aria-label="Tambah jumlah"
+                        className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-white text-[#141A21] shadow-2xs transition-colors hover:bg-[#F5C242] dark:bg-[#0F1419] dark:text-white dark:hover:bg-[#F5C242] dark:hover:text-[#141A21]"
                       >
                         <Plus className="size-3.5" />
                       </button>
@@ -158,19 +170,17 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
                   type="button"
                   onClick={handleAdd}
                   disabled={product.stock <= 0 || busy}
-                  className="btn-primary w-full cursor-pointer py-3!"
+                  className="btn-primary w-full cursor-pointer rounded-full! py-3! font-bold"
                 >
                   {busy ? <Loader2 className="size-4 animate-spin" /> : <ShoppingCart className="size-4" />}
-                  {product.stock <= 0
-                    ? 'Stok Habis'
-                    : `Tambah (${formatRupiah(product.price * qty)})`}
+                  {product.stock <= 0 ? 'Stok Habis' : `Tambah (${formatRupiah(product.price * qty)})`}
                 </button>
 
                 <a
-                  href={waLink(`Halo, saya ingin menanyakan ketersediaan ${product.name}.`)}
+                  href={waLink(`Halo ${BRAND_NAME}, saya ingin menanyakan ketersediaan ${product.name}.`)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-outline w-full py-2.5! text-xs"
+                  className="btn-outline w-full rounded-full! py-2.5! text-xs"
                 >
                   <FaWhatsapp /> Tanya via WhatsApp
                 </a>

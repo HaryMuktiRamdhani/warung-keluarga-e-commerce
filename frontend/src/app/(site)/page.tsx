@@ -1,12 +1,8 @@
 import { Hero } from '@/components/shop/Hero';
 import { HomeCatalogSection } from '@/components/home/HomeCatalogSection';
 import {
-  CaraBelanjaSection,
   CtaSection,
-  KeunggulanSection,
-  ProdukTerlarisSection,
   PromoHighlightSection,
-  StatistikSection,
   TestimoniSection,
 } from '@/components/home/HomeSections';
 import { getActiveProducts } from '@/lib/products';
@@ -21,10 +17,6 @@ export default async function HomePage() {
     <>
       <Hero />
       <HomeCatalogSection products={products} />
-      <CaraBelanjaSection />
-      <KeunggulanSection />
-      <ProdukTerlarisSection products={products} />
-      <StatistikSection />
       <PromoHighlightSection />
       <TestimoniSection />
       <CtaSection />

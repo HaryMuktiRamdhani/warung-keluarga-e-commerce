@@ -3,40 +3,41 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-warung-green: #1f5c3f;
-  --color-warung-green-dark: #163f2b;
-  --color-warung-green-light: #2e7d52;
-  --color-warung-yellow: #f2b705;
-  --color-warung-paper: #fbf9f3;
-  --color-warung-paper-dim: #f1ede3;
-  --color-warung-ink: #23281f;
-  --color-warung-gray: #6b7268;
+  /* Palet netral Reefite (Light Mode) */
+  --color-warung-green: #059669;
+  --color-warung-green-dark: #047857;
+  --color-warung-green-light: #10B981;
+  --color-warung-yellow: #F5C242;
+  --color-warung-paper: #FFFFFF;
+  --color-warung-paper-dim: #F7F8FA;
+  --color-warung-ink: #141A21;
+  --color-warung-gray: #5E6B78;
 
-  /* token semantik (berubah otomatis di mode gelap) */
-  --color-brand: #1f5c3f;
-  --color-surface: #ffffff;
-  --color-line: rgba(0, 0, 0, 0.07);
-  --color-line-strong: rgba(0, 0, 0, 0.14);
+  /* Token semantik (berubah otomatis di mode gelap) */
+  --color-brand: #059669;
+  --color-surface: #FFFFFF;
+  --color-line: rgba(20, 26, 33, 0.08);
+  --color-line-strong: rgba(20, 26, 33, 0.14);
 
   --font-display: 'Poppins', system-ui, sans-serif;
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --shadow-soft: 0 4px 20px -4px rgba(31, 92, 63, 0.12), 0 2px 6px -2px rgba(31, 92, 63, 0.08);
-  --shadow-soft-lg: 0 12px 40px -8px rgba(31, 92, 63, 0.18), 0 4px 12px -4px rgba(31, 92, 63, 0.1);
+  --shadow-soft: 0 4px 20px -4px rgba(15, 23, 42, 0.06), 0 1px 4px rgba(15, 23, 42, 0.04);
+  --shadow-soft-lg: 0 16px 40px -12px rgba(15, 23, 42, 0.12);
 }
 
 .dark {
-  --color-warung-paper: #10140f;
-  --color-warung-paper-dim: #171c13;
-  --color-warung-ink: #edefe9;
-  --color-warung-gray: #9ca69b;
-  --color-brand: #5cc08c;
-  --color-surface: #1a2016;
-  --color-line: rgba(255, 255, 255, 0.1);
-  --color-line-strong: rgba(255, 255, 255, 0.18);
-  --shadow-soft: 0 4px 20px -4px rgba(0, 0, 0, 0.4), 0 2px 6px -2px rgba(0, 0, 0, 0.3);
-  --shadow-soft-lg: 0 12px 40px -8px rgba(0, 0, 0, 0.5), 0 4px 12px -4px rgba(0, 0, 0, 0.35);
+  --color-warung-paper: #0F1419;
+  --color-warung-paper-dim: #141B22;
+  --color-warung-ink: #F1F5F9;
+  --color-warung-gray: #94A3B8;
+  --color-brand: #34D399;
+  --color-surface: #171F28;
+  --color-line: rgba(255, 255, 255, 0.09);
+  --color-line-strong: rgba(255, 255, 255, 0.16);
+  --shadow-soft: 0 6px 24px -6px rgba(0, 0, 0, 0.45);
+  --shadow-soft-lg: 0 18px 44px -10px rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
 
@@ -51,7 +52,7 @@ body {
   font-family: var(--font-sans);
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 h1,
@@ -64,11 +65,11 @@ h6 {
 }
 
 ::selection {
-  background: var(--color-warung-yellow);
-  color: var(--color-warung-green-dark);
+  background: #F5C242;
+  color: #141A21;
 }
 
-/* Efek struk belanja & label harga (dari website lama) */
+/* Class legacy dipertahankan agar halaman lain tidak rusak */
 .receipt-edge-bottom {
   position: relative;
 }
@@ -106,7 +107,7 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--color-warung-yellow);
+  outline: 2px solid #F5C242;
   outline-offset: 2px;
 }
 
@@ -124,11 +125,14 @@ select option {
   background: var(--color-warung-paper-dim);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-warung-green-light);
+  background: #CBD5E1;
   border-radius: 8px;
 }
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
 
-/* Carousel testimoni */
+/* Carousel testimoni & strip horizontal */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -137,17 +141,18 @@ select option {
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold
+    transition-[background-color,border-color,color,transform,opacity] duration-200
     disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98];
 }
 @utility btn-primary {
-  @apply btn bg-warung-green text-white shadow-sm hover:bg-warung-green-dark;
+  @apply btn bg-[#F5C242] text-[#141A21] shadow-xs hover:bg-[#E8B32E];
 }
 @utility btn-yellow {
-  @apply btn bg-warung-yellow text-warung-ink hover:brightness-95;
+  @apply btn bg-[#F5C242] text-[#141A21] shadow-xs hover:bg-[#E8B32E];
 }
 @utility btn-outline {
-  @apply btn border border-warung-green/30 bg-surface text-brand hover:bg-warung-green/10;
+  @apply btn border border-line-strong bg-surface text-warung-ink hover:border-[#F5C242] hover:bg-[#F5C242]/10;
 }
 @utility btn-danger {
   @apply btn bg-rose-600 text-white hover:bg-rose-700;
@@ -157,7 +162,7 @@ select option {
 }
 @utility input {
   @apply w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm text-warung-ink placeholder:text-warung-gray/70
-    focus:border-warung-green focus:outline-none focus:ring-2 focus:ring-warung-green/20 disabled:opacity-60;
+    focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:opacity-60;
 }
 @utility label {
   @apply mb-1.5 block text-sm font-medium text-warung-ink;
@@ -169,5 +174,5 @@ select option {
   @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
 }
 @utility eyebrow {
-  @apply w-fit rounded-full bg-warung-green/10 px-3 py-1 font-mono text-xs font-medium uppercase tracking-wider text-brand;
+  @apply inline-flex w-fit items-center gap-2 rounded-full bg-warung-paper-dim px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-warung-gray ring-1 ring-inset ring-line;
 }

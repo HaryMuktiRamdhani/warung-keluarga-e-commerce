@@ -99,11 +99,12 @@ export function ProductGrid({
           Belum ada produk favorit di kategori ini.
         </div>
       ) : (
-        <div className={`grid gap-3 sm:gap-6 ${cols}`}>
-          {visibleProducts.map((p) => (
+        <div className={`grid gap-3.5 sm:gap-5 ${cols}`}>
+          {visibleProducts.map((p, idx) => (
             <ProductCard
               key={p.id}
               product={p}
+              index={idx}
               onView={setActive}
               isFavorite={favoriteIds.has(p.id)}
               onToggleFavorite={() => toggleFavorite(p.id)}

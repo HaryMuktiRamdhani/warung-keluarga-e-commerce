@@ -59,11 +59,14 @@ export function TestimonialCarousel({ items }: { items: Testimonial[] }) {
         {Array.from({ length: pages }).map((_, i) => (
           <button
             key={i}
+            type="button"
             role="tab"
             aria-selected={active === i}
             aria-label={`Testimoni ${i + 1}`}
             onClick={() => goTo(i)}
-            className={`h-2 rounded-full transition-all ${active === i ? 'w-6 bg-warung-green' : 'w-2 bg-line-strong'}`}
+            className={`h-2 cursor-pointer rounded-full transition-[width,background-color] duration-200 ${
+              active === i ? 'w-6 bg-[#F5C242]' : 'w-2 bg-slate-300 dark:bg-white/20'
+            }`}
           />
         ))}
       </div>
