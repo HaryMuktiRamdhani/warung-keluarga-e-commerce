@@ -252,10 +252,11 @@ export function Catalog({ products }: { products: Product[] }) {
                   key={cat.value}
                   type="button"
                   onClick={() => setCategory(cat.value)}
-                  className={`shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition sm:text-sm ${active
+                  className={`shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+                    active
                       ? 'bg-warung-yellow text-warung-green-dark shadow-md'
                       : 'bg-white/10 text-white/85 hover:bg-white/20 hover:text-white'
-                    }`}
+                  }`}
                 >
                   {cat.label} <span className="opacity-75">({cat.count})</span>
                 </button>
@@ -280,10 +281,11 @@ export function Catalog({ products }: { products: Product[] }) {
             <button
               type="button"
               onClick={() => setOnlyAvailable((v) => !v)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${onlyAvailable
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                onlyAvailable
                   ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : 'border-line bg-warung-paper-dim/50 text-warung-ink hover:border-warung-green/40'
-                }`}
+              }`}
             >
               <CheckCircle2 className="size-3.5" /> Stok Tersedia
             </button>
@@ -297,10 +299,11 @@ export function Catalog({ products }: { products: Product[] }) {
                 }
                 setOnlyFavorites((v) => !v);
               }}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${onlyFavorites
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                onlyFavorites
                   ? 'border-rose-500 bg-rose-500/15 text-rose-600 dark:text-rose-300'
                   : 'border-line bg-warung-paper-dim/50 text-warung-ink hover:border-warung-green/40'
-                }`}
+              }`}
             >
               <Heart className={`size-3.5 ${onlyFavorites ? 'fill-current' : ''}`} />
               Favorit {favoriteIds.size > 0 ? `(${favoriteIds.size})` : ''}
@@ -348,10 +351,11 @@ export function Catalog({ products }: { products: Product[] }) {
                   onClick={() => setViewMode('grid')}
                   aria-label="Tampilan grid"
                   title="Tampilan Grid"
-                  className={`cursor-pointer rounded-lg p-1.5 transition ${viewMode === 'grid'
+                  className={`cursor-pointer rounded-lg p-1.5 transition ${
+                    viewMode === 'grid'
                       ? 'bg-warung-green text-white shadow-2xs'
                       : 'text-warung-gray hover:text-warung-ink'
-                    }`}
+                  }`}
                 >
                   <LayoutGrid className="size-4" />
                 </button>
@@ -360,10 +364,11 @@ export function Catalog({ products }: { products: Product[] }) {
                   onClick={() => setViewMode('list')}
                   aria-label="Tampilan daftar"
                   title="Tampilan Daftar Ringkas"
-                  className={`cursor-pointer rounded-lg p-1.5 transition ${viewMode === 'list'
+                  className={`cursor-pointer rounded-lg p-1.5 transition ${
+                    viewMode === 'list'
                       ? 'bg-warung-green text-white shadow-2xs'
                       : 'text-warung-gray hover:text-warung-ink'
-                    }`}
+                  }`}
                 >
                   <List className="size-4" />
                 </button>
