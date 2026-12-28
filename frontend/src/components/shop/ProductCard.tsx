@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Eye, Heart, Minus, Package, Plus } from 'lucide-react';
 import { useCart } from '@/components/providers/CartProvider';
 import { useToast } from '@/components/providers/ToastProvider';
-import { flyToCart } from '@/lib/flyToCart';
+import { flyFromCart, flyToCart } from '@/lib/flyToCart';
 import { formatRupiah } from '@/lib/format';
 import type { Product } from '@/lib/types';
 
@@ -27,25 +27,6 @@ type ExtendedProduct = Product & {
   sold_count?: number | null;
 };
 
-type CartItemShape = {
-  id?: string;
-  product_id?: string;
-  quantity?: number;
-  product?: { id?: string };
-};
-
-type CartAdapter = {
-  items?: CartItemShape[];
-  addItem?: (product: Product, qty?: number) => unknown;
-  add?: (product: Product, qty?: number) => unknown;
-  addToCart?: (product: Product, qty?: number) => unknown;
-  updateQuantity?: (productId: string, qty: number) => unknown;
-  updateQty?: (productId: string, qty: number) => unknown;
-  setQty?: (productId: string, qty: number) => unknown;
-  removeItem?: (productId: string) => unknown;
-  remove?: (productId: string) => unknown;
-};
-
 export function ProductCard({
   product,
   layout = 'grid',
@@ -53,11 +34,12 @@ export function ProductCard({
   isFavorite = false,
   onToggleFavorite,
 }: ProductCardProps) {
-  const cart = useCart() as unknown as CartAdapter;
+  const { items, addItem, setQuantity, removeItem } = useCart();
   const toast = useToast();
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const mediaBoxRef = useRef<HTMLButtonElement | null>(null);
+  const addingRef = useRef<boolean>(false);
   const [imgError, setImgError] = useState(false);
 
   const ext = product as ExtendedProduct;
@@ -71,91 +53,89 @@ export function ProductCard({
     ext.is_best_seller || ext.is_bestseller || ext.is_featured || (ext.sold_count ?? 0) >= 5,
   );
 
+  const cartItem = items.find((it) => it.product_id === product.id);
+  const qty = cartItem?.quantity ?? 0;
+
+  const qtyRef = useRef<number>(qty);
+
   useEffect(() => {
     setImgError(false);
   }, [imageUrl]);
 
-  const cartItem = (cart.items ?? []).find(
-    (it) => it.product_id === product.id || it.product?.id === product.id || it.id === product.id,
-  );
-  const qty = Number(cartItem?.quantity ?? 0);
+  useEffect(() => {
+    qtyRef.current = qty;
+  }, [qty]);
 
-  function callAdd() {
-    if (typeof cart.addItem === 'function') {
-      cart.addItem(product, 1);
-      return true;
-    }
-    if (typeof cart.add === 'function') {
-      cart.add(product, 1);
-      return true;
-    }
-    if (typeof cart.addToCart === 'function') {
-      cart.addToCart(product, 1);
-      return true;
-    }
-    return false;
-  }
-
-  function callUpdate(nextQty: number) {
-    if (nextQty <= 0) {
-      if (typeof cart.removeItem === 'function') {
-        cart.removeItem(product.id);
-        return;
-      }
-      if (typeof cart.remove === 'function') {
-        cart.remove(product.id);
-        return;
-      }
-    }
-    if (typeof cart.updateQuantity === 'function') {
-      cart.updateQuantity(product.id, nextQty);
-    } else if (typeof cart.updateQty === 'function') {
-      cart.updateQty(product.id, nextQty);
-    } else if (typeof cart.setQty === 'function') {
-      cart.setQty(product.id, nextQty);
-    } else if (nextQty > qty) {
-      callAdd();
-    }
-  }
-
-  function triggerFlyAnimation(triggerBtn?: HTMLElement | null) {
-    flyToCart({
-      sourceEl: imgRef.current ?? mediaBoxRef.current,
-      fallbackEl: triggerBtn ?? null,
-      imageSrc: !imgError ? imageUrl : null,
-      duration: 640,
-    });
-  }
-
-  function handleAdd(e: React.MouseEvent<HTMLButtonElement>) {
+  async function handleAdd(e: React.MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
-    if (isOutOfStock) return;
-    if (qty >= stock) {
-      toast.info(`Stok ${product.name} sudah maksimal (${stock})`);
-      return;
-    }
+    if (isOutOfStock || addingRef.current) return;
 
-    const ok = callAdd();
-    if (!ok) {
-      toast.error('Tidak dapat menambahkan ke keranjang');
-      return;
+    const triggerBtn = e.currentTarget;
+    addingRef.current = true;
+    try {
+      const ok = await addItem(product, 1);
+      if (ok) {
+        flyToCart({
+          sourceEl: imgRef.current ?? mediaBoxRef.current,
+          fallbackEl: triggerBtn,
+          imageSrc: !imgError ? imageUrl : null,
+          duration: 640,
+        });
+      }
+    } finally {
+      addingRef.current = false;
     }
-    triggerFlyAnimation(e.currentTarget);
   }
 
   function handleIncrement(e: React.MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
-    if (qty >= stock) {
-      toast.info(`Stok ${product.name} sudah maksimal (${stock})`);
+    if (!cartItem) return;
+
+    const triggerBtn = e.currentTarget;
+    const currentQty = qtyRef.current;
+
+    if (currentQty >= stock) {
+      toast.info(`Stok ${product.name} sudah maksimal (${stock} ${unitLabel})`);
       return;
     }
-    callUpdate(qty + 1);
-    triggerFlyAnimation(e.currentTarget);
+
+    const nextQty = currentQty + 1;
+    qtyRef.current = nextQty;
+
+    flyToCart({
+      sourceEl: imgRef.current ?? mediaBoxRef.current,
+      fallbackEl: triggerBtn,
+      imageSrc: !imgError ? imageUrl : null,
+      duration: 620,
+    });
+
+    void setQuantity(cartItem.id, nextQty);
   }
 
   function handleDecrement(e: React.MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
-    callUpdate(qty - 1);
+    if (!cartItem) return;
+
+    const triggerBtn = e.currentTarget;
+    const currentQty = qtyRef.current;
+    if (currentQty <= 0) return;
+
+    const nextQty = currentQty - 1;
+    qtyRef.current = nextQty;
+
+    flyFromCart({
+      destEl: imgRef.current ?? mediaBoxRef.current,
+      pulseEl: mediaBoxRef.current,
+      fallbackEl: triggerBtn,
+      imageSrc: !imgError ? imageUrl : null,
+      duration: 620,
+    });
+
+    if (nextQty <= 0) {
+      void removeItem(cartItem.id);
+    } else {
+      void setQuantity(cartItem.id, nextQty);
+    }
   }
 
   function handleView() {
@@ -243,7 +223,15 @@ export function ProductCard({
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-warung-gray">
             <span>{unitLabel}</span>
             <span>·</span>
-            <span className={isOutOfStock ? 'text-rose-500' : isLowStock ? 'text-amber-500' : 'text-emerald-600 dark:text-emerald-400'}>
+            <span
+              className={
+                isOutOfStock
+                  ? 'text-rose-500'
+                  : isLowStock
+                    ? 'text-amber-500'
+                    : 'text-emerald-600 dark:text-emerald-400'
+              }
+            >
               {isOutOfStock ? 'Habis' : `Stok ${stock}`}
             </span>
             {badge && !isOutOfStock && (
@@ -267,7 +255,7 @@ export function ProductCard({
                 <button
                   type="button"
                   onClick={handleDecrement}
-                  aria-label="Kurangi jumlah"
+                  aria-label={`Kurangi jumlah ${product.name}`}
                   className="grid size-7 cursor-pointer place-items-center rounded-full transition hover:bg-white/15 active:scale-90"
                 >
                   <Minus className="size-3.5 stroke-[2.5]" />
@@ -276,7 +264,7 @@ export function ProductCard({
                 <button
                   type="button"
                   onClick={handleIncrement}
-                  aria-label="Tambah jumlah"
+                  aria-label={`Tambah jumlah ${product.name}`}
                   className="grid size-7 cursor-pointer place-items-center rounded-full transition hover:bg-white/15 active:scale-90"
                 >
                   <Plus className="size-3.5 stroke-[2.5]" />
@@ -419,7 +407,7 @@ export function ProductCard({
               <button
                 type="button"
                 onClick={handleDecrement}
-                aria-label={`Kurangi ${product.name}`}
+                aria-label={`Kurangi jumlah ${product.name}`}
                 className="grid size-7 cursor-pointer place-items-center rounded-full transition hover:bg-white/15 active:scale-90"
               >
                 <Minus className="size-3.5 stroke-[2.5]" />
@@ -428,7 +416,7 @@ export function ProductCard({
               <button
                 type="button"
                 onClick={handleIncrement}
-                aria-label={`Tambah ${product.name}`}
+                aria-label={`Tambah jumlah ${product.name}`}
                 className="grid size-7 cursor-pointer place-items-center rounded-full transition hover:bg-white/15 active:scale-90"
               >
                 <Plus className="size-3.5 stroke-[2.5]" />

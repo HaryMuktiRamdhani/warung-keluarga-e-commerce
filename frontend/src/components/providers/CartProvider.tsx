@@ -37,12 +37,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(false);
   const itemsRef = useRef<CartItem[]>([]);
-  itemsRef.current = items;
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   const userId = user?.id ?? null;
 
   const refresh = useCallback(async () => {
     if (!userId) {
+      itemsRef.current = [];
       setItems([]);
       return;
     }
@@ -60,11 +64,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     // Produk yang dinonaktifkan/dihapus admin tidak terlihat (RLS) -> bersihkan dari keranjang.
     const orphan = rows.filter((r) => !r.product).map((r) => r.id);
     if (orphan.length) await supabase.from('cart_items').delete().in('id', orphan);
-    setItems(rows.filter((r): r is CartItem => !!r.product));
+
+    const valid = rows.filter((r): r is CartItem => !!r.product);
+    itemsRef.current = valid;
+    setItems(valid);
   }, [userId]);
 
   useEffect(() => {
-    setTimeout(refresh, 0);
+    const timer = window.setTimeout(() => {
+      void refresh();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [refresh]);
 
   const goLogin = useCallback(() => {
@@ -97,7 +107,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           toast.error(error.message);
           return false;
         }
-        setItems((prev) => prev.map((i) => (i.id === existing.id ? { ...i, quantity: nextQty } : i)));
+        const next = itemsRef.current.map((i) => (i.id === existing.id ? { ...i, quantity: nextQty } : i));
+        itemsRef.current = next;
+        setItems(next);
       } else {
         const { data, error } = await supabase
           .from('cart_items')
@@ -108,7 +120,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           toast.error(error?.message ?? 'Gagal menambah ke keranjang');
           return false;
         }
-        setItems((prev) => [...prev, { id: data.id, product_id: data.product_id, quantity: data.quantity, product }]);
+        const newItem: CartItem = {
+          id: data.id,
+          product_id: data.product_id,
+          quantity: data.quantity,
+          product,
+        };
+        const next = itemsRef.current.some((i) => i.id === data.id)
+          ? itemsRef.current
+          : [...itemsRef.current, newItem];
+        itemsRef.current = next;
+        setItems(next);
       }
       toast.success(`${product.name} ditambahkan ke keranjang`);
       return true;
@@ -120,11 +142,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     async (itemId: string, quantity: number) => {
       const item = itemsRef.current.find((i) => i.id === itemId);
       if (!item) return;
+
       const clamped = Math.max(1, Math.min(quantity, item.product.stock));
-      if (quantity > item.product.stock) toast.error(`Stok hanya tersisa ${item.product.stock} ${item.product.unit}`);
+      if (quantity > item.product.stock) {
+        toast.error(`Stok hanya tersisa ${item.product.stock} ${item.product.unit}`);
+      }
       if (clamped === item.quantity) return;
 
-      setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, quantity: clamped } : i)));
+      const next = itemsRef.current.map((i) => (i.id === itemId ? { ...i, quantity: clamped } : i));
+      itemsRef.current = next;
+      setItems(next);
+
       const supabase = createClient();
       const { error } = await supabase.from('cart_items').update({ quantity: clamped }).eq('id', itemId);
       if (error) {
@@ -137,19 +165,29 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const removeItem = useCallback(
     async (itemId: string) => {
-      const previous = itemsRef.current;
-      setItems((prev) => prev.filter((i) => i.id !== itemId));
+      const removed = itemsRef.current.find((i) => i.id === itemId);
+      const next = itemsRef.current.filter((i) => i.id !== itemId);
+      itemsRef.current = next;
+      setItems(next);
+
       const supabase = createClient();
       const { error } = await supabase.from('cart_items').delete().eq('id', itemId);
       if (error) {
         toast.error('Gagal menghapus item');
-        setItems(previous);
+        if (removed && !itemsRef.current.some((i) => i.id === itemId)) {
+          const restored = [...itemsRef.current, removed];
+          itemsRef.current = restored;
+          setItems(restored);
+        }
       }
     },
     [toast],
   );
 
-  const clearLocal = useCallback(() => setItems([]), []);
+  const clearLocal = useCallback(() => {
+    itemsRef.current = [];
+    setItems([]);
+  }, []);
 
   const value = useMemo<CartState>(
     () => ({
