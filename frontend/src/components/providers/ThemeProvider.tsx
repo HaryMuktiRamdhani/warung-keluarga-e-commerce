@@ -6,7 +6,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -16,14 +15,6 @@ import { flushSync } from "react-dom";
 export type Theme = "light" | "dark";
 
 export const THEME_STORAGE_KEY = "reefite-theme";
-const THEME_LEGACY_KEYS = [
-  "theme",
-  "wmz-theme",
-  "wmz_theme",
-  "kostflow-theme",
-] as const;
-const THEME_CHANGE_EVENT = "reefite-theme-changed";
-
 const THEME_META_COLORS: Record<Theme, string> = {
   light: "#FFFFFF",
   dark: "#0F1419",
@@ -47,62 +38,18 @@ interface ThemeContextValue {
   toggleTheme: (event?: ThemeToggleEvent) => void;
 }
 
-interface ThemeProviderProps {
-  children: ReactNode;
-  defaultTheme?: Theme;
-  storageKey?: string;
-}
-
-interface ViewTransitionLike {
+type ViewTransitionLike = {
   ready: Promise<void>;
   finished: Promise<void>;
-  updateCallbackDone: Promise<void>;
-  skipTransition?: () => void;
-}
-
-type DocumentWithVT = Document & {
-  startViewTransition?: (
-    updateCallback: () => void | Promise<void>
-  ) => ViewTransitionLike;
 };
 
-const TRANSITION_DURATION_MS = 520;
-const TRANSITION_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+type DocumentWithVT = Document & {
+  startViewTransition?: (cb: () => void) => ViewTransitionLike;
+};
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function isThemeValue(value: string | null): value is Theme {
-  return value === "dark" || value === "light";
-}
-
-function readStoredTheme(storageKey: string): Theme | null {
-  try {
-    const primary = window.localStorage.getItem(storageKey);
-    if (isThemeValue(primary)) return primary;
-
-    for (const legacyKey of THEME_LEGACY_KEYS) {
-      if (legacyKey === storageKey) continue;
-      const legacyVal = window.localStorage.getItem(legacyKey);
-      if (isThemeValue(legacyVal)) return legacyVal;
-    }
-  } catch {
-    // Abaikan jika localStorage diblokir
-  }
-  return null;
-}
-
-function getSystemTheme(): Theme {
-  if (typeof window === "undefined" || !window.matchMedia) return "light";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
-
-function applyThemeToDom(
-  nextTheme: Theme,
-  storageKey: string,
-  persist: boolean
-) {
+function applyDomTheme(nextTheme: Theme) {
   const root = document.documentElement;
   const isDark = nextTheme === "dark";
 
@@ -110,267 +57,152 @@ function applyThemeToDom(
   root.dataset.theme = nextTheme;
   root.style.colorScheme = nextTheme;
 
-  const themeMeta = document.querySelector<HTMLMetaElement>(
-    'meta[name="theme-color"]'
-  );
-  if (themeMeta) {
-    themeMeta.setAttribute("content", THEME_META_COLORS[nextTheme]);
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute("content", THEME_META_COLORS[nextTheme]);
   }
 
-  if (persist) {
-    try {
-      window.localStorage.setItem(storageKey, nextTheme);
-    } catch {
-      // Abaikan jika quota penuh atau storage diblokir
-    }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+  } catch {
+    // ignore storage error
   }
-
-  window.dispatchEvent(
-    new CustomEvent(THEME_CHANGE_EVENT, {
-      detail: { theme: nextTheme, isDark },
-    })
-  );
 }
 
-function getOriginCoordinates(event?: ThemeToggleEvent): {
-  x: number;
-  y: number;
-} {
-  const x = window.innerWidth / 2;
-  const y = 32;
-
-  if (event) {
-    if (
-      typeof event.clientX === "number" &&
-      typeof event.clientY === "number" &&
-      (event.clientX !== 0 || event.clientY !== 0)
-    ) {
-      return { x: event.clientX, y: event.clientY };
-    }
-
-    if (event.currentTarget instanceof Element) {
-      const rect = event.currentTarget.getBoundingClientRect();
-      if (rect.width > 0 || rect.height > 0) {
-        return {
-          x: rect.left + rect.width / 2,
-          y: rect.top + rect.height / 2,
-        };
-      }
-    }
-  }
-
-  const active = document.activeElement;
-  if (
-    active instanceof Element &&
-    active !== document.body &&
-    active !== document.documentElement
-  ) {
-    const rect = active.getBoundingClientRect();
-    if (rect.width > 0 || rect.height > 0) {
-      return {
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-      };
-    }
-  }
-
-  return { x, y };
-}
-
-export function ThemeProvider({
-  children,
-  defaultTheme = "light",
-  storageKey = THEME_STORAGE_KEY,
-}: ThemeProviderProps) {
-  const [theme, setThemeState] = useState<Theme>(defaultTheme);
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [theme, setThemeState] = useState<Theme>("light");
   const [mounted, setMounted] = useState(false);
-
-  const transitionTokenRef = useRef(0);
-  const activeTransitionRef = useRef<ViewTransitionLike | null>(null);
-  const activeAnimationRef = useRef<Animation | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
-    const stored = readStoredTheme(storageKey);
-    const initial: Theme =
-      stored ??
-      (root.classList.contains("dark")
-        ? "dark"
-        : root.dataset.theme === "light"
-        ? "light"
-        : getSystemTheme());
-
-    applyThemeToDom(initial, storageKey, false);
-    setThemeState(initial);
-    setMounted(true);
-
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== storageKey || !isThemeValue(e.newValue)) return;
-      applyThemeToDom(e.newValue, storageKey, false);
-      setThemeState(e.newValue);
-    };
-
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onMediaChange = (e: MediaQueryListEvent) => {
-      if (readStoredTheme(storageKey) !== null) return;
-      const sysTheme: Theme = e.matches ? "dark" : "light";
-      applyThemeToDom(sysTheme, storageKey, false);
-      setThemeState(sysTheme);
-    };
-
-    window.addEventListener("storage", onStorage);
-    if (typeof media.addEventListener === "function") {
-      media.addEventListener("change", onMediaChange);
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(THEME_STORAGE_KEY);
+    } catch {
+      saved = null;
     }
 
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      if (typeof media.removeEventListener === "function") {
-        media.removeEventListener("change", onMediaChange);
-      }
-    };
-  }, [storageKey]);
+    const isDark =
+      saved === "dark" ||
+      (!saved &&
+        (root.classList.contains("dark") ||
+          window.matchMedia("(prefers-color-scheme: dark)").matches));
 
-  const runThemeTransition = useCallback(
+    const initial: Theme = isDark ? "dark" : "light";
+    applyDomTheme(initial);
+    setThemeState(initial);
+    setMounted(true);
+  }, []);
+
+  const runTransition = useCallback(
     (nextTheme: Theme, event?: ThemeToggleEvent) => {
-      if (typeof window === "undefined") return;
-
       const root = document.documentElement;
       const isCurrentlyDark = root.classList.contains("dark");
       const nextDark = nextTheme === "dark";
 
       if (nextDark === isCurrentlyDark) {
-        applyThemeToDom(nextTheme, storageKey, true);
+        applyDomTheme(nextTheme);
         setThemeState(nextTheme);
         return;
       }
 
+      const doc = document as DocumentWithVT;
       const prefersReducedMotion =
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      const doc = document as DocumentWithVT;
 
       if (typeof doc.startViewTransition !== "function" || prefersReducedMotion) {
-        applyThemeToDom(nextTheme, storageKey, true);
+        applyDomTheme(nextTheme);
         setThemeState(nextTheme);
         return;
       }
 
-      const { x, y } = getOriginCoordinates(event);
-      const endRadius =
-        Math.hypot(
-          Math.max(x, window.innerWidth - x),
-          Math.max(y, window.innerHeight - y)
-        ) + 1;
+      // Ambil titik pusat lingkaran dari posisi klik / tombol
+      let x = window.innerWidth / 2;
+      let y = 32;
 
-      const token = ++transitionTokenRef.current;
-
-      if (activeAnimationRef.current) {
-        try {
-          activeAnimationRef.current.cancel();
-        } catch {
-          // Abaikan
+      if (event) {
+        if (
+          typeof event.clientX === "number" &&
+          typeof event.clientY === "number" &&
+          (event.clientX !== 0 || event.clientY !== 0)
+        ) {
+          x = event.clientX;
+          y = event.clientY;
+        } else if (event.currentTarget instanceof Element) {
+          const rect = event.currentTarget.getBoundingClientRect();
+          x = rect.left + rect.width / 2;
+          y = rect.top + rect.height / 2;
         }
-        activeAnimationRef.current = null;
       }
 
-      if (activeTransitionRef.current?.skipTransition) {
-        try {
-          activeTransitionRef.current.skipTransition();
-        } catch {
-          // Abaikan
-        }
-        activeTransitionRef.current = null;
-      }
+      const endRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
 
-      const cleanup = () => {
-        if (transitionTokenRef.current !== token) return;
-        activeAnimationRef.current = null;
-        activeTransitionRef.current = null;
+      const transitionClass = nextDark ? "kf-theme-to-dark" : "kf-theme-to-light";
+      root.classList.remove("kf-theme-to-dark", "kf-theme-to-light");
+      root.classList.add("kf-theme-animating", transitionClass);
+
+      const transition = doc.startViewTransition(() => {
+        applyDomTheme(nextTheme);
+        flushSync(() => {
+          setThemeState(nextTheme);
+        });
+      });
+
+      transition.ready
+        .then(() => {
+          const clipPath = nextDark
+            ? [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${endRadius}px at ${x}px ${y}px)`,
+              ]
+            : [
+                `circle(${endRadius}px at ${x}px ${y}px)`,
+                `circle(0px at ${x}px ${y}px)`,
+              ];
+
+          root.animate(
+            { clipPath },
+            {
+              duration: 520,
+              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+              fill: "forwards",
+              pseudoElement: nextDark
+                ? "::view-transition-new(root)"
+                : "::view-transition-old(root)",
+            }
+          );
+        })
+        .catch(() => {
+          // fallback silent
+        });
+
+      transition.finished.finally(() => {
         root.classList.remove(
           "kf-theme-animating",
           "kf-theme-to-dark",
           "kf-theme-to-light"
         );
-        root.style.removeProperty("--kf-theme-x");
-        root.style.removeProperty("--kf-theme-y");
-        root.style.removeProperty("--kf-theme-r");
-      };
-
-      const transitionClass = nextDark ? "kf-theme-to-dark" : "kf-theme-to-light";
-      root.style.setProperty("--kf-theme-x", `${x}px`);
-      root.style.setProperty("--kf-theme-y", `${y}px`);
-      root.style.setProperty("--kf-theme-r", `${endRadius}px`);
-      root.classList.remove("kf-theme-to-dark", "kf-theme-to-light");
-      root.classList.add("kf-theme-animating", transitionClass);
-
-      const commitChange = () => {
-        applyThemeToDom(nextTheme, storageKey, true);
-        flushSync(() => {
-          setThemeState(nextTheme);
-        });
-        void root.offsetHeight;
-      };
-
-      let transition: ViewTransitionLike;
-      try {
-        transition = doc.startViewTransition(commitChange);
-      } catch {
-        commitChange();
-        cleanup();
-        return;
-      }
-
-      activeTransitionRef.current = transition;
-      transition.updateCallbackDone.catch(() => undefined);
-
-      transition.ready
-        .then(() => {
-          if (transitionTokenRef.current !== token) return;
-
-          const keyframes: Keyframe[] = nextDark
-            ? [
-                { clipPath: `circle(0px at ${x}px ${y}px)` },
-                { clipPath: `circle(${endRadius}px at ${x}px ${y}px)` },
-              ]
-            : [
-                { clipPath: `circle(${endRadius}px at ${x}px ${y}px)` },
-                { clipPath: `circle(0px at ${x}px ${y}px)` },
-              ];
-
-          try {
-            const animation = root.animate(keyframes, {
-              duration: TRANSITION_DURATION_MS,
-              easing: TRANSITION_EASING,
-              fill: "forwards",
-              pseudoElement: nextDark
-                ? "::view-transition-new(root)"
-                : "::view-transition-old(root)",
-            });
-            activeAnimationRef.current = animation;
-          } catch {
-            transition.skipTransition?.();
-          }
-        })
-        .catch(() => undefined);
-
-      transition.finished.catch(() => undefined).finally(cleanup);
+      });
     },
-    [storageKey]
+    []
   );
 
   const setTheme = useCallback(
     (nextTheme: Theme, event?: ThemeToggleEvent) => {
-      runThemeTransition(nextTheme, event);
+      runTransition(nextTheme, event);
     },
-    [runThemeTransition]
+    [runTransition]
   );
 
   const toggleTheme = useCallback(
     (event?: ThemeToggleEvent) => {
-      const isCurrentlyDark = document.documentElement.classList.contains("dark");
-      runThemeTransition(isCurrentlyDark ? "light" : "dark", event);
+      const nextDark = !document.documentElement.classList.contains("dark");
+      runTransition(nextDark ? "dark" : "light", event);
     },
-    [runThemeTransition]
+    [runTransition]
   );
 
   const value = useMemo<ThemeContextValue>(
@@ -390,10 +222,10 @@ export function ThemeProvider({
   );
 }
 
-export function useTheme(): ThemeContextValue {
+export function useTheme() {
   const ctx = useContext(ThemeContext);
   if (!ctx) {
-    throw new Error("useTheme harus dipanggil di dalam <ThemeProvider>.");
+    throw new Error("useTheme harus dipakai di dalam <ThemeProvider>.");
   }
   return ctx;
 }
