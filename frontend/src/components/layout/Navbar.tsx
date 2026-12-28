@@ -78,6 +78,7 @@ interface NotifItem {
 }
 
 const BRAND_NAME = "Reefite";
+const LOGO_SRC = "/reefite-icon.png";
 
 const PRODUCT_CATEGORIES = [
   "Sembako",
@@ -90,7 +91,7 @@ const PRODUCT_CATEGORIES = [
 ];
 
 const INFO_LINKS = [
-  { to: "/tentang", label: "Tentang Warung", icon: Info },
+  { to: "/tentang", label: "Tentang Reefite", icon: Info },
   { to: "/galeri", label: "Galeri", icon: Images },
   { to: "/kontak", label: "Kontak", icon: Phone },
   { to: "/bantuan", label: "Bantuan & FAQ", icon: HelpCircle },
@@ -105,7 +106,7 @@ const NOTIF_TABS: { key: NotifTab; label: string }[] = [
 
 const STATIC_INFO_NOTIFS: NotifItem[] = [
   {
-    id: "info-welcome-wmz",
+    id: "info-welcome-reefite",
     type: "info",
     title: `Selamat Datang di ${BRAND_NAME}`,
     desc: "Cek menu Produk Favorit & Beli Lagi untuk belanja lebih cepat.",
@@ -892,7 +893,15 @@ export function Navbar() {
 
           <Link href="/" className="kf-brand" aria-label={`Beranda ${BRAND_NAME}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/e-commerce-warung.png" alt={`Logo ${BRAND_NAME}`} />
+            <img
+              src={LOGO_SRC}
+              alt={`Logo ${BRAND_NAME}`}
+              width={42}
+              height={42}
+              loading="eager"
+              decoding="async"
+              className="kf-brand-logo kf-brand-logo-desktop"
+            />
             <span>{BRAND_NAME}</span>
           </Link>
 
@@ -968,7 +977,7 @@ export function Navbar() {
                       <ShoppingBag strokeWidth={1.8} />
                       <span>
                         Semua Produk
-                        <span className="kf-dd-sub">Lihat seluruh katalog warung</span>
+                        <span className="kf-dd-sub">Lihat seluruh katalog Reefite</span>
                       </span>
                     </Link>
                     <Link
@@ -1116,7 +1125,6 @@ export function Navbar() {
 
           <span className="kf-divider" aria-hidden="true" />
 
-          {/* Toggle Tema Desktop — meneruskan event klik untuk titik pusat circular */}
           <button
             type="button"
             className="kf-item kf-theme"
@@ -1420,12 +1428,19 @@ export function Navbar() {
 
             <Link href="/" className="kf-brand" aria-label={`Beranda ${BRAND_NAME}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/e-commerce-warung.png" alt={`Logo ${BRAND_NAME}`} />
+              <img
+                src={LOGO_SRC}
+                alt={`Logo ${BRAND_NAME}`}
+                width={36}
+                height={36}
+                loading="eager"
+                decoding="async"
+                className="kf-brand-logo kf-brand-logo-mobile"
+              />
               <span>{BRAND_NAME}</span>
             </Link>
 
             <div className="kf-mobile-actions">
-              {/* Toggle Tema Mobile — meneruskan event tap/klik */}
               <button
                 type="button"
                 className="kf-icon-btn"
