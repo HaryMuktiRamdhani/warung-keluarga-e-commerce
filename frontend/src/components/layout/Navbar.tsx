@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Bell,
@@ -33,6 +41,7 @@ import {
   Tag,
   Ticket,
   User,
+  UserPlus,
   X,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
@@ -53,6 +62,7 @@ import {
   type UserPrefs,
 } from "@/lib/userPrefs";
 import type { OrderStatus, PromoCoupon } from "@/lib/types";
+import "./kostflow-nav.css";
 
 type NotifTab = "semua" | "pesanan" | "promo" | "info";
 type ActiveDropdown = "produk" | "promo" | "notif" | "profile" | null;
@@ -105,20 +115,98 @@ const STATIC_INFO_NOTIFS: NotifItem[] = [
   },
 ];
 
-const NAV_ITEM_BASE =
-  "flex flex-col items-center justify-center gap-1 min-w-[58px] xl:min-w-[64px] px-2.5 xl:px-3 py-1.5 rounded-2xl text-[11px] font-medium leading-none whitespace-nowrap transition-colors duration-200 cursor-pointer shrink-0";
+// Transisi identik 1:1 dengan kf-dd-enter/leave/start/end KostFlow
+const DD_MOTION = {
+  initial: { opacity: 0, y: -6, scale: 0.97 },
+  animate: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] as const },
+  },
+  exit: {
+    opacity: 0,
+    y: -6,
+    scale: 0.97,
+    transition: { duration: 0.14, ease: [0.4, 0, 1, 1] as const },
+  },
+};
 
-const NAV_ITEM_ACTIVE =
-  "bg-emerald-600/12 text-emerald-700 ring-1 ring-inset ring-emerald-600/25 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-400/30";
+function buildLensMap(
+  bar: HTMLElement | null,
+  filterEl: SVGFilterElement | null,
+  imageEl: SVGFEImageElement | null,
+  cache: { w: number; h: number }
+) {
+  if (!bar || !filterEl || !imageEl) return;
+  const isChromium =
+    typeof navigator !== "undefined" &&
+    /Chrome\//.test(navigator.userAgent) &&
+    !/Firefox\//.test(navigator.userAgent);
+  if (!isChromium) return;
 
-const NAV_ITEM_INACTIVE =
-  "text-slate-600 hover:text-slate-900 hover:bg-slate-900/5 dark:text-white/80 dark:hover:text-white dark:hover:bg-white/10";
+  const w = Math.round(bar.offsetWidth);
+  const h = Math.round(bar.offsetHeight);
+  if (!w || !h) return;
+  if (cache.w === w && cache.h === h) return;
 
-const DROPDOWN_SURFACE =
-  "absolute top-[calc(100%+14px)] z-[60] rounded-2xl backdrop-blur-xl shadow-2xl border p-2 bg-white/95 border-slate-200 text-slate-800 dark:bg-slate-900/92 dark:border-white/15 dark:text-slate-100";
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
 
-const DROPDOWN_ITEM =
-  "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-150 text-slate-700 hover:bg-slate-900/5 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-white/10 dark:hover:text-white";
+    const map = ctx.createImageData(w, h);
+    const r = Math.min(h / 2, w / 2);
+    const band = 24;
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const px = x + 0.5 - w / 2;
+        const py = y + 0.5 - h / 2;
+        const qx = Math.abs(px) - (w / 2 - r);
+        const qy = Math.abs(py) - (h / 2 - r);
+        let d = 0;
+        let nx = 0;
+        let ny = 0;
+
+        if (qx > 0 && qy > 0) {
+          const len = Math.hypot(qx, qy) || 1;
+          d = r - len;
+          nx = (qx / len) * Math.sign(px);
+          ny = (qy / len) * Math.sign(py);
+        } else if (qx > qy) {
+          d = r - qx;
+          nx = Math.sign(px);
+        } else {
+          d = r - qy;
+          ny = Math.sign(py);
+        }
+
+        const m = d < band ? (1 - Math.max(d, 0) / band) ** 2 : 0;
+        const i = (y * w + x) * 4;
+        map.data[i] = 128 - nx * m * 127;
+        map.data[i + 1] = 128 - ny * m * 127;
+        map.data[i + 2] = 128;
+        map.data[i + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(map, 0, 0);
+    const filterId = filterEl.id;
+    for (const node of [filterEl, imageEl]) {
+      node.setAttribute("width", String(w));
+      node.setAttribute("height", String(h));
+    }
+    imageEl.setAttribute("href", canvas.toDataURL("image/png"));
+    bar.style.backdropFilter = `url(#${filterId}) blur(var(--kf-blur)) saturate(180%)`;
+    cache.w = w;
+    cache.h = h;
+  } catch {
+    // Fallback otomatis ke blur + saturate dari CSS
+  }
+}
 
 export function Navbar() {
   const pathname = usePathname();
@@ -134,14 +222,27 @@ export function Navbar() {
   const [mobileProdukOpen, setMobileProdukOpen] = useState(false);
   const [mobilePromoOpen, setMobilePromoOpen] = useState(false);
   const [notifTab, setNotifTab] = useState<NotifTab>("semua");
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const [orderNotifs, setOrderNotifs] = useState<NotifItem[]>([]);
   const [promoNotifs, setPromoNotifs] = useState<NotifItem[]>([]);
   const [readIds, setReadIds] = useState<string[]>([]);
   const [notifReady, setNotifReady] = useState(false);
   const [prefs, setPrefs] = useState<UserPrefs>(DEFAULT_PREFS);
+  const [pillStyle, setPillStyle] = useState<CSSProperties>({ opacity: 0 });
 
-  const desktopNavRef = useRef<HTMLElement>(null);
+  const desktopBarRef = useRef<HTMLDivElement>(null);
+  const mobileBarRef = useRef<HTMLDivElement>(null);
+  const mobileShellRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLElement>(null);
+  const desktopFilterRef = useRef<SVGFilterElement>(null);
+  const desktopFeImgRef = useRef<SVGFEImageElement>(null);
+  const mobileFilterRef = useRef<SVGFilterElement>(null);
+  const mobileFeImgRef = useRef<SVGFEImageElement>(null);
+
+  const desktopLensCacheRef = useRef({ w: 0, h: 0 });
+  const mobileLensCacheRef = useRef({ w: 0, h: 0 });
+  const currentPillIndexRef = useRef<number>(-1);
 
   const storageKey = `wmz_read_notifs_${user?.id ?? "guest"}`;
   const isDark = mounted && theme === "dark";
@@ -151,6 +252,127 @@ export function Navbar() {
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  const isActive = useCallback(
+    (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to)),
+    [pathname]
+  );
+
+  const isProdukActive = isActive("/produk") || isActive("/beli-lagi");
+  const isPromoActive =
+    isActive("/promo") || isActive("/voucher") || isActive("/paket-hemat");
+
+  // Index menu aktif: 0=Home, 1=Produk, 2=BBM, 3=Promo, 4=Lokasi, 5=Favorit
+  const activeIndex = useMemo(() => {
+    if (isActive("/")) return 0;
+    if (isProdukActive) return 1;
+    if (isActive("/bbm-eceran")) return 2;
+    if (isPromoActive) return 3;
+    if (isActive("/lokasi")) return 4;
+    if (isActive("/favorit")) return 5;
+    return -1;
+  }, [isActive, isProdukActive, isPromoActive]);
+
+  const restingIndex = useMemo(() => {
+    if (activeDropdown === "produk") return 1;
+    if (activeDropdown === "promo") return 3;
+    return activeIndex;
+  }, [activeDropdown, activeIndex]);
+
+  const placePill = useCallback((idx: number) => {
+    currentPillIndexRef.current = idx;
+    const menu = menuRef.current;
+    if (!menu || idx < 0) {
+      setPillStyle((prev) => (prev.opacity === 0 ? prev : { ...prev, opacity: 0 }));
+      return;
+    }
+    const el = menu.querySelector<HTMLElement>(`[data-i="${idx}"]`);
+    if (!el || el.offsetWidth === 0) {
+      setPillStyle((prev) => (prev.opacity === 0 ? prev : { ...prev, opacity: 0 }));
+      return;
+    }
+    setPillStyle({
+      opacity: 1,
+      width: `${el.offsetWidth}px`,
+      transform: `translateX(${el.offsetLeft}px)`,
+    });
+  }, []);
+
+  // Sinkronkan posisi pill saat route / dropdown berubah
+  useEffect(() => {
+    placePill(restingIndex);
+  }, [restingIndex, placePill]);
+
+  // Pasang ResizeObserver untuk indikator pill & peta pembiasan SVG Chromium
+  useEffect(() => {
+    if (!mounted) return;
+    const raf = window.requestAnimationFrame(() => {
+      placePill(restingIndex);
+      buildLensMap(
+        desktopBarRef.current,
+        desktopFilterRef.current,
+        desktopFeImgRef.current,
+        desktopLensCacheRef.current
+      );
+      buildLensMap(
+        mobileBarRef.current,
+        mobileFilterRef.current,
+        mobileFeImgRef.current,
+        mobileLensCacheRef.current
+      );
+    });
+
+    const observers: ResizeObserver[] = [];
+
+    if (typeof ResizeObserver !== "undefined") {
+      if (desktopBarRef.current) {
+        const ro = new ResizeObserver(() => {
+          placePill(currentPillIndexRef.current);
+          buildLensMap(
+            desktopBarRef.current,
+            desktopFilterRef.current,
+            desktopFeImgRef.current,
+            desktopLensCacheRef.current
+          );
+        });
+        ro.observe(desktopBarRef.current, { box: "border-box" });
+        observers.push(ro);
+      }
+      if (mobileBarRef.current) {
+        const ro = new ResizeObserver(() => {
+          buildLensMap(
+            mobileBarRef.current,
+            mobileFilterRef.current,
+            mobileFeImgRef.current,
+            mobileLensCacheRef.current
+          );
+        });
+        ro.observe(mobileBarRef.current, { box: "border-box" });
+        observers.push(ro);
+      }
+    }
+
+    if (typeof document !== "undefined" && "fonts" in document) {
+      document.fonts.ready
+        .then(() => {
+          placePill(currentPillIndexRef.current);
+          desktopLensCacheRef.current = { w: 0, h: 0 };
+          buildLensMap(
+            desktopBarRef.current,
+            desktopFilterRef.current,
+            desktopFeImgRef.current,
+            desktopLensCacheRef.current
+          );
+        })
+        .catch(() => undefined);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      observers.forEach((ro) => ro.disconnect());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted]);
 
   // 1. Sinkronkan preferensi notifikasi & reset status baca secara real-time
   useEffect(() => {
@@ -235,7 +457,7 @@ export function Navbar() {
 
       setOrderNotifs(mapped);
     } catch {
-      // Jangan ganggu render navbar jika gagal mengambil orders
+      // Abaikan jika gagal mengambil orders
     }
   }, [user]);
 
@@ -304,7 +526,6 @@ export function Navbar() {
     };
   }, []);
 
-  // Gabungkan semua notifikasi sesuai toggle di /pengaturan
   const notifs = useMemo(() => {
     const activeOrders = prefs.notifOrders ? orderNotifs : [];
     const activePromos = prefs.notifPromos ? promoNotifs : [];
@@ -326,10 +547,22 @@ export function Navbar() {
     notifTab === "semua" ? notifs : notifs.filter((n) => n.type === notifTab);
 
   const displayName = profile?.full_name || user?.email || "";
-  const firstName = displayName.split(" ")[0] || "Akun";
-  const initial = (firstName[0] || "U").toUpperCase();
+  const firstName = displayName.trim().split(" ")[0] || "Akun";
+  const initials = (
+    displayName
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "U"
+  );
   const avatarUrl =
     (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null;
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUrl]);
 
   // Tutup dropdown & drawer saat route berubah
   useEffect(() => {
@@ -338,14 +571,15 @@ export function Navbar() {
     setMobileNotifOpen(false);
   }, [pathname]);
 
-  // Tutup dropdown saat klik di luar area & tombol Escape
+  // Tutup dropdown/drawer saat klik di luar area atau tekan Escape
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
-      if (
-        activeDropdown &&
-        !desktopNavRef.current?.contains(e.target as Node)
-      ) {
+      const target = e.target as Node;
+      if (activeDropdown && !desktopBarRef.current?.contains(target)) {
         setActiveDropdown(null);
+      }
+      if (mobileOpen && !mobileShellRef.current?.contains(target)) {
+        setMobileOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -361,27 +595,15 @@ export function Navbar() {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [activeDropdown]);
-
-  // Kunci scroll body saat drawer mobile terbuka
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [mobileOpen]);
-
-  const isActive = (to: string) =>
-    to === "/" ? pathname === "/" : pathname.startsWith(to);
-
-  const isProdukActive = isActive("/produk") || isActive("/beli-lagi");
-  const isPromoActive =
-    isActive("/promo") || isActive("/voucher") || isActive("/paket-hemat");
+  }, [activeDropdown, mobileOpen]);
 
   const toggleDropdown = (key: Exclude<ActiveDropdown, null>) => {
     setActiveDropdown((prev) => (prev === key ? null : key));
+  };
+
+  const handleBarPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--kf-x", `${e.clientX - rect.left}px`);
   };
 
   const markAllRead = () => {
@@ -399,695 +621,748 @@ export function Navbar() {
     setMobileOpen(false);
   };
 
-  const glassSurfaceClass = scrolled
-    ? "backdrop-blur-xl bg-white/92 border border-slate-300/70 shadow-[0_10px_32px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.75)] dark:bg-slate-900/80 dark:border-white/20 dark:shadow-[0_12px_40px_rgba(0,0,0,0.40),inset_0_1px_0_rgba(255,255,255,0.12)]"
-    : "backdrop-blur-xl bg-white/75 border border-slate-900/10 shadow-[0_10px_32px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.75)] dark:bg-slate-900/55 dark:border-white/15 dark:shadow-[0_12px_40px_rgba(0,0,0,0.40),inset_0_1px_0_rgba(255,255,255,0.12)]";
-
   const renderNotifContent = () => (
     <>
-      <div className="flex items-center justify-between border-b border-slate-900/10 px-3 py-2.5 dark:border-white/10">
-        <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
-          Notifikasi
-        </span>
+      <div className="kf-notif-head">
+        <p className="kf-notif-title">Notifikasi</p>
         {unreadCount > 0 && (
-          <button
-            type="button"
-            onClick={markAllRead}
-            className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-emerald-700 hover:underline dark:text-emerald-300"
-          >
-            <CheckCheck className="size-3.5" /> Tandai dibaca
+          <button type="button" onClick={markAllRead} className="kf-notif-mark">
+            <CheckCheck style={{ width: 13, height: 13 }} />
+            <span>Tandai dibaca</span>
           </button>
         )}
       </div>
 
-      <div className="flex gap-1 border-b border-slate-900/10 px-2 py-2 dark:border-white/10">
+      <div className="kf-dd-sep" />
+
+      <div className="kf-notif-tabs">
         {NOTIF_TABS.map((tab) => (
           <button
             key={tab.key}
             type="button"
             onClick={() => setNotifTab(tab.key)}
-            className={`cursor-pointer rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-              notifTab === tab.key
-                ? "bg-emerald-600 text-white dark:bg-emerald-500"
-                : "text-slate-600 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:bg-white/10"
-            }`}
+            className={`kf-notif-tab ${notifTab === tab.key ? "is-active" : ""}`}
           >
             {tab.label}
           </button>
         ))}
       </div>
 
-      <div className="max-h-72 divide-y divide-slate-900/10 overflow-y-auto dark:divide-white/10">
+      <div className="kf-notif-list">
         {filteredNotifs.length > 0 ? (
           filteredNotifs.map((n) => (
             <Link
               key={n.id}
               href={n.href}
               onClick={() => markOneRead(n.id)}
-              className={`flex gap-3 rounded-lg px-3 py-3 text-left transition-colors hover:bg-slate-900/5 dark:hover:bg-white/10 ${
-                !n.read ? "bg-emerald-500/5 dark:bg-emerald-500/10" : ""
-              }`}
+              className={`kf-notif-item ${!n.read ? "is-unread" : ""}`}
             >
-              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-emerald-600/12 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+              <span className="kf-notif-icon">
                 {n.type === "pesanan" ? (
-                  <Package className="size-4" />
+                  <Package style={{ width: 15, height: 15 }} />
                 ) : n.type === "promo" ? (
-                  <Sparkles className="size-4" />
+                  <Sparkles style={{ width: 15, height: 15 }} />
                 ) : (
-                  <Info className="size-4" />
+                  <Info style={{ width: 15, height: 15 }} />
                 )}
               </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-2">
+              <div className="kf-dd-meta">
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "0.4rem",
+                  }}
+                >
                   <p
-                    className={`truncate text-xs ${
-                      n.read
-                        ? "font-medium text-slate-600 dark:text-slate-300"
-                        : "font-bold text-slate-900 dark:text-white"
-                    }`}
+                    className="kf-dd-name"
+                    style={{
+                      fontSize: "0.78rem",
+                      fontWeight: n.read ? 500 : 700,
+                      opacity: n.read ? 0.78 : 1,
+                    }}
                   >
                     {n.title}
                   </p>
                   {!n.read && (
-                    <span className="mt-1 size-2 shrink-0 rounded-full bg-rose-500" />
+                    <span
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: "9999px",
+                        background: "#f43f5e",
+                        flexShrink: 0,
+                      }}
+                    />
                   )}
                 </div>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <p className="kf-dd-email" style={{ whiteSpace: "normal" }}>
                   {n.desc}
                 </p>
-                <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+                <p className="kf-dd-email" style={{ fontSize: "0.65rem", opacity: 0.5 }}>
                   {n.time}
                 </p>
               </div>
             </Link>
           ))
         ) : (
-          <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+          <p className="kf-notif-empty">
             {notifTab === "pesanan" && !user
               ? "Masuk dulu untuk melihat notifikasi pesanan."
               : "Belum ada notifikasi di kategori ini."}
-          </div>
+          </p>
         )}
       </div>
     </>
   );
 
   return (
-    <>
-      {/* ================================================================= */}
-      {/* A. DESKTOP FLOATING GLASS PILL NAVBAR (lg+ / >= 1024px)           */}
-      {/* ================================================================= */}
-      <header className="pointer-events-none fixed inset-x-0 top-4 z-50 hidden justify-center px-4 lg:flex">
-        <nav
-          ref={desktopNavRef}
-          aria-label="Navigasi utama"
-          className={`pointer-events-auto relative flex w-fit max-w-[calc(100vw-2rem)] flex-nowrap items-center gap-1 rounded-full px-4 py-2 transition-[background-color,border-color,box-shadow] duration-200 xl:gap-1.5 xl:px-5 ${glassSurfaceClass}`}
+    <header className="kf-nav">
+      {/* Filter pembiasan kaca SVG (Chromium — identik 1:1 dengan KostFlow) */}
+      <svg
+        width="0"
+        height="0"
+        style={{ position: "absolute", pointerEvents: "none" }}
+        aria-hidden="true"
+      >
+        <filter
+          ref={desktopFilterRef}
+          id="kf-lens-desktop"
+          x="0"
+          y="0"
+          filterUnits="userSpaceOnUse"
+          colorInterpolationFilters="sRGB"
         >
-          {/* Sisi Kiri: Brand Reefite */}
+          <feImage
+            ref={desktopFeImgRef}
+            x="0"
+            y="0"
+            result="map"
+            preserveAspectRatio="none"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="map"
+            scale={56}
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
+        <filter
+          ref={mobileFilterRef}
+          id="kf-lens-mobile"
+          x="0"
+          y="0"
+          filterUnits="userSpaceOnUse"
+          colorInterpolationFilters="sRGB"
+        >
+          <feImage
+            ref={mobileFeImgRef}
+            x="0"
+            y="0"
+            result="map"
+            preserveAspectRatio="none"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="map"
+            scale={56}
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
+      </svg>
+
+      {/* ================================================================= */}
+      {/* A. DESKTOP LIQUID GLASS PILL NAVBAR (>= 1024px)                   */}
+      {/* ================================================================= */}
+      <div
+        ref={desktopBarRef}
+        className={`kf-bar kf-bar-desktop ${scrolled ? "is-scrolled" : ""}`}
+        onPointerMove={handleBarPointerMove}
+      >
+        <span className="kf-sheen" aria-hidden="true" />
+
+        <Link href="/" className="kf-brand" aria-label={`Beranda ${BRAND_NAME}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/e-commerce-warung.png" alt={`Logo ${BRAND_NAME}`} />
+          <span>{BRAND_NAME}</span>
+        </Link>
+
+        <nav
+          ref={menuRef}
+          className="kf-menu"
+          aria-label="Menu utama"
+          onMouseLeave={() => placePill(restingIndex)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              placePill(restingIndex);
+            }
+          }}
+        >
+          <span className="kf-indicator" aria-hidden="true" style={pillStyle} />
+
+          {/* 0. Home */}
           <Link
             href="/"
-            aria-label={`${BRAND_NAME} — Beranda`}
-            className="flex shrink-0 items-center gap-2.5 whitespace-nowrap pr-2"
+            data-i="0"
+            className={`kf-item ${isActive("/") ? "is-active" : ""}`}
+            onMouseEnter={() => placePill(0)}
+            onFocus={() => placePill(0)}
+            aria-current={isActive("/") ? "page" : undefined}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/e-commerce-warung.png"
-              alt={`Logo ${BRAND_NAME}`}
-              className="h-8 w-8 shrink-0 object-contain"
-            />
-            <span className="text-[15px] font-bold leading-none tracking-tight text-slate-900 dark:text-white">
-              {BRAND_NAME}
-            </span>
+            <Home strokeWidth={1.8} />
+            <span>Home</span>
           </Link>
 
-          {/* Tengah: Menu Navigasi Utama (Vertikal Ikon + Label) */}
-          <div className="flex shrink-0 items-center gap-0.5 xl:gap-1">
-            {/* Home */}
-            <Link
-              href="/"
-              className={`${NAV_ITEM_BASE} ${
-                isActive("/") ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE
-              }`}
-              aria-current={isActive("/") ? "page" : undefined}
-            >
-              <Home className="h-[18px] w-[18px] stroke-[1.75]" />
-              <span>Home</span>
-            </Link>
-
-            {/* Produk (Dropdown) */}
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => toggleDropdown("produk")}
-                aria-expanded={activeDropdown === "produk"}
-                aria-haspopup="menu"
-                aria-label="Menu Produk"
-                className={`${NAV_ITEM_BASE} ${
-                  isProdukActive || activeDropdown === "produk"
-                    ? NAV_ITEM_ACTIVE
-                    : NAV_ITEM_INACTIVE
-                }`}
-              >
-                <Package className="h-[18px] w-[18px] stroke-[1.75]" />
-                <span className="inline-flex items-center gap-0.5 leading-none">
-                  Produk
-                  <ChevronDown
-                    className={`h-2.5 w-2.5 shrink-0 transition-transform duration-200 ${
-                      activeDropdown === "produk" ? "rotate-180" : ""
-                    }`}
-                  />
-                </span>
-              </button>
-
-              <AnimatePresence>
-                {activeDropdown === "produk" && (
-                  <motion.div
-                    role="menu"
-                    initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                    transition={{ duration: 0.16, ease: "easeOut" }}
-                    className={`${DROPDOWN_SURFACE} left-0 w-72`}
-                  >
-                    <Link
-                      href="/produk"
-                      role="menuitem"
-                      onClick={() => setActiveDropdown(null)}
-                      className={DROPDOWN_ITEM}
-                    >
-                      <ShoppingBag className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <div>
-                        <p>Semua Produk</p>
-                        <p className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                          Lihat seluruh katalog warung
-                        </p>
-                      </div>
-                    </Link>
-                    <Link
-                      href="/beli-lagi"
-                      role="menuitem"
-                      onClick={() => setActiveDropdown(null)}
-                      className={DROPDOWN_ITEM}
-                    >
-                      <Repeat className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <div>
-                        <p>Beli Lagi</p>
-                        <p className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                          Repeat order barang langganan
-                        </p>
-                      </div>
-                    </Link>
-
-                    <div className="my-1.5 border-t border-slate-900/10 px-2 pt-2 dark:border-white/10">
-                      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Kategori Cepat
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 pb-1">
-                        {PRODUCT_CATEGORIES.map((cat) => (
-                          <Link
-                            key={cat}
-                            role="menuitem"
-                            href={`/produk?kategori=${encodeURIComponent(cat)}`}
-                            onClick={() => setActiveDropdown(null)}
-                            className="rounded-full border border-slate-900/10 px-2.5 py-1 text-xs text-slate-700 transition-colors hover:border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-700 dark:border-white/15 dark:text-slate-200 dark:hover:border-emerald-400/50 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-300"
-                          >
-                            {cat}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* BBM */}
-            <Link
-              href="/bbm-eceran"
-              className={`${NAV_ITEM_BASE} ${
-                isActive("/bbm-eceran") ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE
-              }`}
-              aria-current={isActive("/bbm-eceran") ? "page" : undefined}
-            >
-              <Fuel className="h-[18px] w-[18px] stroke-[1.75]" />
-              <span>BBM</span>
-            </Link>
-
-            {/* Promo (Dropdown) */}
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => toggleDropdown("promo")}
-                aria-expanded={activeDropdown === "promo"}
-                aria-haspopup="menu"
-                aria-label="Menu Promo"
-                className={`${NAV_ITEM_BASE} ${
-                  isPromoActive || activeDropdown === "promo"
-                    ? NAV_ITEM_ACTIVE
-                    : NAV_ITEM_INACTIVE
-                }`}
-              >
-                <Tag className="h-[18px] w-[18px] stroke-[1.75]" />
-                <span className="inline-flex items-center gap-0.5 leading-none">
-                  Promo
-                  <ChevronDown
-                    className={`h-2.5 w-2.5 shrink-0 transition-transform duration-200 ${
-                      activeDropdown === "promo" ? "rotate-180" : ""
-                    }`}
-                  />
-                </span>
-              </button>
-
-              <AnimatePresence>
-                {activeDropdown === "promo" && (
-                  <motion.div
-                    role="menu"
-                    initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                    transition={{ duration: 0.16, ease: "easeOut" }}
-                    className={`${DROPDOWN_SURFACE} left-0 w-60`}
-                  >
-                    <Link
-                      href="/promo"
-                      role="menuitem"
-                      onClick={() => setActiveDropdown(null)}
-                      className={DROPDOWN_ITEM}
-                    >
-                      <Tag className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      Semua Promo
-                    </Link>
-                    <Link
-                      href="/voucher"
-                      role="menuitem"
-                      onClick={() => setActiveDropdown(null)}
-                      className={DROPDOWN_ITEM}
-                    >
-                      <Ticket className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      Voucher & Kupon
-                    </Link>
-                    <Link
-                      href="/paket-hemat"
-                      role="menuitem"
-                      onClick={() => setActiveDropdown(null)}
-                      className={DROPDOWN_ITEM}
-                    >
-                      <Gift className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      Paket Hemat
-                    </Link>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Lokasi */}
-            <Link
-              href="/lokasi"
-              className={`${NAV_ITEM_BASE} ${
-                isActive("/lokasi") ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE
-              }`}
-              aria-current={isActive("/lokasi") ? "page" : undefined}
-            >
-              <MapPin className="h-[18px] w-[18px] stroke-[1.75]" />
-              <span>Lokasi</span>
-            </Link>
-
-            {/* Favorit (bar utama pada xl+, tersedia di dropdown Profil pada lg) */}
-            <Link
-              href="/favorit"
-              className={`hidden xl:flex ${NAV_ITEM_BASE} ${
-                isActive("/favorit") ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE
-              }`}
-              aria-current={isActive("/favorit") ? "page" : undefined}
-            >
-              <Heart className="h-[18px] w-[18px] stroke-[1.75]" />
-              <span>Favorit</span>
-            </Link>
-          </div>
-
-          {/* Garis Pemisah Vertikal */}
+          {/* 1. Produk (Dropdown) */}
           <div
-            aria-hidden="true"
-            className="mx-1 h-8 w-px shrink-0 bg-slate-900/12 dark:bg-white/15"
-          />
-
-          {/* Sisi Kanan: Utilitas (Vertikal Ikon/Avatar + Label) */}
-          <div className="flex shrink-0 items-center gap-0.5 xl:gap-1">
-            {/* Theme Toggle (mounted guard anti-hydration mismatch) */}
+            data-i="1"
+            className="kf-menu-slot"
+            onMouseEnter={() => placePill(1)}
+          >
             <button
               type="button"
-              onClick={toggleTheme}
-              aria-label={
-                mounted
-                  ? isDark
-                    ? "Aktifkan mode terang"
-                    : "Aktifkan mode gelap"
-                  : "Ubah tema tampilan"
-              }
-              aria-pressed={mounted ? isDark : undefined}
-              className={`${NAV_ITEM_BASE} ${NAV_ITEM_INACTIVE}`}
+              onClick={() => toggleDropdown("produk")}
+              onFocus={() => placePill(1)}
+              aria-expanded={activeDropdown === "produk"}
+              aria-haspopup="menu"
+              aria-label="Menu Produk"
+              className={`kf-item ${
+                isProdukActive ? "is-active" : ""
+              } ${activeDropdown === "produk" ? "is-open" : ""}`}
             >
-              {mounted ? (
+              <Package strokeWidth={1.8} />
+              <span className="kf-profile-label">
+                <span>Produk</span>
+                <span
+                  className={`kf-chevron ${
+                    activeDropdown === "produk" ? "is-rot" : ""
+                  }`}
+                >
+                  <ChevronDown strokeWidth={2.2} />
+                </span>
+              </span>
+            </button>
+
+            <AnimatePresence>
+              {activeDropdown === "produk" && (
+                <motion.div
+                  role="menu"
+                  {...DD_MOTION}
+                  className="kf-dropdown kf-dropdown-left"
+                  style={{ width: "17.5rem" }}
+                >
+                  <p className="kf-dd-label">Katalog</p>
+                  <Link
+                    href="/produk"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown(null)}
+                    className={`kf-dd-link ${isActive("/produk") ? "is-active" : ""}`}
+                  >
+                    <ShoppingBag strokeWidth={1.8} />
+                    <span>
+                      Semua Produk
+                      <span className="kf-dd-sub">Lihat seluruh katalog warung</span>
+                    </span>
+                  </Link>
+                  <Link
+                    href="/beli-lagi"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown(null)}
+                    className={`kf-dd-link ${isActive("/beli-lagi") ? "is-active" : ""}`}
+                  >
+                    <Repeat strokeWidth={1.8} />
+                    <span>
+                      Beli Lagi
+                      <span className="kf-dd-sub">Repeat order barang langganan</span>
+                    </span>
+                  </Link>
+
+                  <div className="kf-dd-sep" />
+
+                  <p className="kf-dd-label">Kategori Cepat</p>
+                  <div className="kf-chip-list">
+                    {PRODUCT_CATEGORIES.map((cat) => (
+                      <Link
+                        key={cat}
+                        role="menuitem"
+                        href={`/produk?kategori=${encodeURIComponent(cat)}`}
+                        onClick={() => setActiveDropdown(null)}
+                        className="kf-chip"
+                      >
+                        {cat}
+                      </Link>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* 2. BBM */}
+          <Link
+            href="/bbm-eceran"
+            data-i="2"
+            className={`kf-item ${isActive("/bbm-eceran") ? "is-active" : ""}`}
+            onMouseEnter={() => placePill(2)}
+            onFocus={() => placePill(2)}
+            aria-current={isActive("/bbm-eceran") ? "page" : undefined}
+          >
+            <Fuel strokeWidth={1.8} />
+            <span>BBM</span>
+          </Link>
+
+          {/* 3. Promo (Dropdown) */}
+          <div
+            data-i="3"
+            className="kf-menu-slot"
+            onMouseEnter={() => placePill(3)}
+          >
+            <button
+              type="button"
+              onClick={() => toggleDropdown("promo")}
+              onFocus={() => placePill(3)}
+              aria-expanded={activeDropdown === "promo"}
+              aria-haspopup="menu"
+              aria-label="Menu Promo"
+              className={`kf-item ${
+                isPromoActive ? "is-active" : ""
+              } ${activeDropdown === "promo" ? "is-open" : ""}`}
+            >
+              <Tag strokeWidth={1.8} />
+              <span className="kf-profile-label">
+                <span>Promo</span>
+                <span
+                  className={`kf-chevron ${
+                    activeDropdown === "promo" ? "is-rot" : ""
+                  }`}
+                >
+                  <ChevronDown strokeWidth={2.2} />
+                </span>
+              </span>
+            </button>
+
+            <AnimatePresence>
+              {activeDropdown === "promo" && (
+                <motion.div
+                  role="menu"
+                  {...DD_MOTION}
+                  className="kf-dropdown kf-dropdown-left"
+                  style={{ width: "14.5rem" }}
+                >
+                  <p className="kf-dd-label">Penawaran</p>
+                  <Link
+                    href="/promo"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown(null)}
+                    className={`kf-dd-link ${isActive("/promo") ? "is-active" : ""}`}
+                  >
+                    <Tag strokeWidth={1.8} />
+                    <span>Semua Promo</span>
+                  </Link>
+                  <Link
+                    href="/voucher"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown(null)}
+                    className={`kf-dd-link ${isActive("/voucher") ? "is-active" : ""}`}
+                  >
+                    <Ticket strokeWidth={1.8} />
+                    <span>Voucher & Kupon</span>
+                  </Link>
+                  <Link
+                    href="/paket-hemat"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown(null)}
+                    className={`kf-dd-link ${isActive("/paket-hemat") ? "is-active" : ""}`}
+                  >
+                    <Gift strokeWidth={1.8} />
+                    <span>Paket Hemat</span>
+                  </Link>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* 4. Lokasi */}
+          <Link
+            href="/lokasi"
+            data-i="4"
+            className={`kf-item ${isActive("/lokasi") ? "is-active" : ""}`}
+            onMouseEnter={() => placePill(4)}
+            onFocus={() => placePill(4)}
+            aria-current={isActive("/lokasi") ? "page" : undefined}
+          >
+            <MapPin strokeWidth={1.8} />
+            <span>Lokasi</span>
+          </Link>
+
+          {/* 5. Favorit (bar utama pada xl+, tetap ada di dropdown Profil pada lg) */}
+          <Link
+            href="/favorit"
+            data-i="5"
+            className={`kf-item kf-xl-only ${
+              isActive("/favorit") ? "is-active" : ""
+            }`}
+            onMouseEnter={() => placePill(5)}
+            onFocus={() => placePill(5)}
+            aria-current={isActive("/favorit") ? "page" : undefined}
+          >
+            <Heart strokeWidth={1.8} />
+            <span>Favorit</span>
+          </Link>
+        </nav>
+
+        <span className="kf-divider" aria-hidden="true" />
+
+        {/* Toggle Tema */}
+        <button
+          type="button"
+          className="kf-item kf-theme"
+          onClick={toggleTheme}
+          aria-label={
+            mounted
+              ? isDark
+                ? "Aktifkan mode terang"
+                : "Aktifkan mode gelap"
+              : "Ganti tema"
+          }
+          aria-pressed={mounted ? isDark : undefined}
+        >
+          {mounted ? (
+            <span className="kf-swap">
+              {isDark ? (
                 <>
-                  {isDark ? (
-                    <Sun className="h-[18px] w-[18px] stroke-[1.75]" />
-                  ) : (
-                    <Moon className="h-[18px] w-[18px] stroke-[1.75]" />
-                  )}
-                  <span>{isDark ? "Terang" : "Gelap"}</span>
+                  <Sun strokeWidth={1.8} />
+                  <span>Terang</span>
                 </>
               ) : (
                 <>
-                  <span className="h-[18px] w-[18px]" aria-hidden="true" />
-                  <span className="opacity-0" aria-hidden="true">
-                    Terang
-                  </span>
+                  <Moon strokeWidth={1.8} />
+                  <span>Gelap</span>
                 </>
               )}
-            </button>
+            </span>
+          ) : (
+            <span className="kf-swap" style={{ opacity: 0 }} aria-hidden="true">
+              <Moon strokeWidth={1.8} />
+              <span>Gelap</span>
+            </span>
+          )}
+        </button>
 
-            {/* Notifikasi (bar utama pada xl+, selalu tersedia di dropdown Profil) */}
-            <div className="hidden shrink-0 xl:flex">
-              <button
-                type="button"
-                onClick={() => toggleDropdown("notif")}
-                aria-label="Notifikasi"
-                aria-expanded={activeDropdown === "notif"}
-                aria-haspopup="menu"
-                className={`${NAV_ITEM_BASE} ${
-                  activeDropdown === "notif"
-                    ? NAV_ITEM_ACTIVE
-                    : NAV_ITEM_INACTIVE
-                }`}
-              >
-                <span className="relative flex items-center justify-center">
-                  <Bell className="h-[18px] w-[18px] stroke-[1.75]" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">
-                      {unreadCount > 9 ? "9+" : unreadCount}
-                    </span>
-                  )}
+        {/* Notifikasi (bar utama pada xl+, tetap ada di dropdown Profil pada lg) */}
+        <div className="kf-util-slot kf-xl-only" style={{ position: "relative" }}>
+          <button
+            type="button"
+            onClick={() => toggleDropdown("notif")}
+            aria-label="Notifikasi"
+            aria-expanded={activeDropdown === "notif"}
+            aria-haspopup="menu"
+            className={`kf-item ${activeDropdown === "notif" ? "is-open" : ""}`}
+          >
+            <span className="kf-icon-wrap">
+              <Bell strokeWidth={1.8} />
+              {unreadCount > 0 && (
+                <span className="kf-badge kf-badge-notif">
+                  {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
-                <span>Notif</span>
-              </button>
-            </div>
+              )}
+            </span>
+            <span>Notif</span>
+          </button>
 
-            {/* Keranjang (Target Animasi Fly-to-Cart Desktop) */}
-            <Link
-              href="/cart"
-              aria-label="Keranjang belanja"
-              className={`${NAV_ITEM_BASE} ${
-                isActive("/cart") ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE
-              }`}
-              aria-current={isActive("/cart") ? "page" : undefined}
-            >
-              <span
-                data-cart-target="true"
-                className="relative flex items-center justify-center"
-              >
-                <ShoppingCart className="h-[18px] w-[18px] stroke-[1.75]" />
-                {count > 0 && (
-                  <span
-                    data-cart-badge="true"
-                    className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold leading-none text-white"
-                  >
-                    {count > 99 ? "99+" : count}
-                  </span>
-                )}
-              </span>
-              <span>Keranjang</span>
-            </Link>
-
-            {/* Profil / Auth */}
-            {user ? (
-              <div className="relative shrink-0">
-                <button
-                  type="button"
-                  onClick={() => toggleDropdown("profile")}
-                  aria-expanded={activeDropdown === "profile"}
-                  aria-haspopup="menu"
-                  aria-label="Menu Profil"
-                  className={`${NAV_ITEM_BASE} ${
-                    activeDropdown === "profile"
-                      ? NAV_ITEM_ACTIVE
-                      : NAV_ITEM_INACTIVE
-                  }`}
-                >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-500 text-[11px] font-bold leading-none text-white">
-                    {avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={avatarUrl}
-                        alt={displayName || "Foto Profil"}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      initial
-                    )}
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 leading-none">
-                    <span className="max-w-[78px] truncate text-[11px] font-medium leading-none">
-                      {firstName}
-                    </span>
-                    <ChevronDown
-                      className={`h-3 w-3 shrink-0 transition-transform duration-200 ${
-                        activeDropdown === "profile" ? "rotate-180" : ""
-                      }`}
-                    />
-                  </span>
-                </button>
-
-                <AnimatePresence>
-                  {activeDropdown === "profile" && (
-                    <motion.div
-                      role="menu"
-                      initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                      transition={{ duration: 0.16, ease: "easeOut" }}
-                      className={`${DROPDOWN_SURFACE} right-0 w-60`}
-                    >
-                      {/* Ringkasan Akun */}
-                      <div className="mb-1 flex items-center gap-2.5 border-b border-slate-900/10 px-3 pb-2.5 pt-1.5 dark:border-white/10">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-500 text-xs font-bold leading-none text-white">
-                          {avatarUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={avatarUrl}
-                              alt={displayName || "Foto Profil"}
-                              referrerPolicy="no-referrer"
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            initial
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                            {displayName}
-                          </p>
-                          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                            {user.email}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="space-y-0.5 py-0.5">
-                        {isAdmin && (
-                          <Link
-                            href={`/${adminSlug}/dashboard`}
-                            role="menuitem"
-                            onClick={() => setActiveDropdown(null)}
-                            className={`${DROPDOWN_ITEM} text-emerald-700 dark:text-emerald-300`}
-                          >
-                            <LayoutDashboard className="size-4 shrink-0" />
-                            Dashboard Admin
-                          </Link>
-                        )}
-                        <Link
-                          href="/profile"
-                          role="menuitem"
-                          onClick={() => setActiveDropdown(null)}
-                          className={DROPDOWN_ITEM}
-                        >
-                          <User className="size-4 shrink-0 text-slate-500 dark:text-slate-400" />
-                          Profil Saya
-                        </Link>
-                        <Link
-                          href="/orders"
-                          role="menuitem"
-                          onClick={() => setActiveDropdown(null)}
-                          className={DROPDOWN_ITEM}
-                        >
-                          <Package className="size-4 shrink-0 text-slate-500 dark:text-slate-400" />
-                          Pesanan Saya
-                        </Link>
-                        <Link
-                          href="/favorit"
-                          role="menuitem"
-                          onClick={() => setActiveDropdown(null)}
-                          className={DROPDOWN_ITEM}
-                        >
-                          <Heart className="size-4 shrink-0 text-slate-500 dark:text-slate-400" />
-                          Favorit Saya
-                        </Link>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => setActiveDropdown("notif")}
-                          className={`${DROPDOWN_ITEM} w-full cursor-pointer justify-between`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <Bell className="size-4 shrink-0 text-slate-500 dark:text-slate-400" />
-                            Notifikasi
-                          </span>
-                          {unreadCount > 0 && (
-                            <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">
-                              {unreadCount > 9 ? "9+" : unreadCount}
-                            </span>
-                          )}
-                        </button>
-                        <Link
-                          href="/pengaturan"
-                          role="menuitem"
-                          onClick={() => setActiveDropdown(null)}
-                          className={DROPDOWN_ITEM}
-                        >
-                          <Settings className="size-4 shrink-0 text-slate-500 dark:text-slate-400" />
-                          Pengaturan
-                        </Link>
-                      </div>
-
-                      <div className="my-1 border-t border-slate-900/10 pt-1 dark:border-white/10">
-                        {INFO_LINKS.map((item) => {
-                          const Icon = item.icon;
-                          return (
-                            <Link
-                              key={item.to}
-                              href={item.to}
-                              role="menuitem"
-                              onClick={() => setActiveDropdown(null)}
-                              className={DROPDOWN_ITEM}
-                            >
-                              <Icon className="size-4 shrink-0 text-slate-500 dark:text-slate-400" />
-                              {item.label}
-                            </Link>
-                          );
-                        })}
-                      </div>
-
-                      <div className="mt-1 border-t border-slate-900/10 pt-1 dark:border-white/10">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setActiveDropdown(null);
-                            signOut();
-                          }}
-                          className={`${DROPDOWN_ITEM} w-full cursor-pointer text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300`}
-                        >
-                          <LogOut className="size-4 shrink-0" />
-                          Keluar
-                        </button>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            ) : (
-              <Link
-                href="/login"
-                aria-label="Masuk"
-                className={`${NAV_ITEM_BASE} ${NAV_ITEM_INACTIVE}`}
-              >
-                <LogIn className="h-[18px] w-[18px] stroke-[1.75]" />
-                <span>Masuk</span>
-              </Link>
-            )}
-          </div>
-
-          {/* Dropdown Notifikasi */}
           <AnimatePresence>
             {activeDropdown === "notif" && (
               <motion.div
                 role="menu"
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                transition={{ duration: 0.16, ease: "easeOut" }}
-                className={`${DROPDOWN_SURFACE} right-0 w-80`}
+                {...DD_MOTION}
+                className="kf-dropdown kf-dropdown-right"
+                style={{ width: "20rem" }}
               >
                 {renderNotifContent()}
               </motion.div>
             )}
           </AnimatePresence>
-        </nav>
-      </header>
+        </div>
 
-      {/* ================================================================= */}
-      {/* B. MOBILE & TABLET TOP FLOATING PILL (< lg / < 1024px)            */}
-      {/* ================================================================= */}
-      <header className="fixed inset-x-3 top-3 z-50 lg:hidden">
-        <div
-          className={`flex items-center justify-between gap-2 rounded-full px-3.5 py-2 transition-[background-color,border-color,box-shadow] duration-200 ${glassSurfaceClass}`}
-        >
-          {/* Kiri: Logo + Reefite */}
+        {/* Keranjang (Target Animasi Fly-to-Cart & Fly-from-Cart Desktop) */}
+        <div className="kf-util-slot">
           <Link
-            href="/"
-            aria-label={`${BRAND_NAME} — Beranda`}
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap"
+            href="/cart"
+            aria-label="Keranjang belanja"
+            className={`kf-item ${isActive("/cart") ? "is-active" : ""}`}
+            aria-current={isActive("/cart") ? "page" : undefined}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/e-commerce-warung.png"
-              alt={`Logo ${BRAND_NAME}`}
-              className="h-8 w-8 shrink-0 object-contain"
-            />
-            <span className="text-[15px] font-bold leading-none tracking-tight text-slate-900 dark:text-white">
-              {BRAND_NAME}
+            <span data-cart-target="true" className="kf-icon-wrap">
+              <ShoppingCart strokeWidth={1.8} />
+              {count > 0 && (
+                <span data-cart-badge="true" className="kf-badge kf-badge-cart">
+                  {count > 99 ? "99+" : count}
+                </span>
+              )}
             </span>
+            <span>Keranjang</span>
           </Link>
+        </div>
 
-          {/* Kanan: Theme Toggle, Keranjang, Avatar / Menu Hamburger */}
-          <div className="flex items-center gap-1">
+        {/* Profil / Auth (Persis KostFlow) */}
+        {user ? (
+          <div className="kf-profile-wrap">
             <button
               type="button"
+              className={`kf-item kf-profile-btn ${
+                activeDropdown === "profile" ? "is-open" : ""
+              }`}
+              onClick={() => toggleDropdown("profile")}
+              aria-expanded={activeDropdown === "profile"}
+              aria-haspopup="menu"
+              aria-label="Menu profil"
+            >
+              <span className="kf-profile-top">
+                {avatarUrl && !avatarFailed ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarUrl}
+                    alt={displayName || "Foto Profil"}
+                    referrerPolicy="no-referrer"
+                    className="kf-avatar-img"
+                    onError={() => setAvatarFailed(true)}
+                  />
+                ) : (
+                  <span className="kf-avatar-fallback" aria-hidden="true">
+                    {initials}
+                  </span>
+                )}
+              </span>
+              <span className="kf-profile-label">
+                <span className="kf-profile-name">{firstName}</span>
+                <span
+                  className={`kf-chevron ${
+                    activeDropdown === "profile" ? "is-rot" : ""
+                  }`}
+                >
+                  <ChevronDown strokeWidth={2.2} />
+                </span>
+              </span>
+            </button>
+
+            <AnimatePresence>
+              {activeDropdown === "profile" && (
+                <motion.div
+                  role="menu"
+                  {...DD_MOTION}
+                  className="kf-dropdown kf-dropdown-right"
+                  style={{ width: "15.5rem" }}
+                >
+                  <div className="kf-dd-head">
+                    {avatarUrl && !avatarFailed ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={avatarUrl}
+                        alt={displayName || "Foto Profil"}
+                        referrerPolicy="no-referrer"
+                        className="kf-dd-avatar"
+                        onError={() => setAvatarFailed(true)}
+                      />
+                    ) : (
+                      <span
+                        className="kf-dd-avatar kf-dd-avatar-fb"
+                        aria-hidden="true"
+                      >
+                        {initials}
+                      </span>
+                    )}
+                    <div className="kf-dd-meta">
+                      <p className="kf-dd-name">{displayName}</p>
+                      <p className="kf-dd-email">{user.email}</p>
+                    </div>
+                  </div>
+
+                  <div className="kf-dd-sep" />
+
+                  <p className="kf-dd-label">Akun</p>
+                  {isAdmin && (
+                    <Link
+                      href={`/${adminSlug}/dashboard`}
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className="kf-dd-link is-active"
+                    >
+                      <LayoutDashboard strokeWidth={1.8} />
+                      <span>Dashboard Admin</span>
+                    </Link>
+                  )}
+                  <Link
+                    href="/profile"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown(null)}
+                    className={`kf-dd-link ${isActive("/profile") ? "is-active" : ""}`}
+                  >
+                    <User strokeWidth={1.8} />
+                    <span>Profil Saya</span>
+                  </Link>
+                  <Link
+                    href="/pengaturan"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown(null)}
+                    className={`kf-dd-link ${isActive("/pengaturan") ? "is-active" : ""}`}
+                  >
+                    <Settings strokeWidth={1.8} />
+                    <span>Pengaturan</span>
+                  </Link>
+
+                  <div className="kf-dd-sep" />
+
+                  <p className="kf-dd-label">Belanja & Pesanan</p>
+                  <Link
+                    href="/orders"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown(null)}
+                    className={`kf-dd-link ${isActive("/orders") ? "is-active" : ""}`}
+                  >
+                    <Package strokeWidth={1.8} />
+                    <span>Pesanan Saya</span>
+                  </Link>
+                  <Link
+                    href="/favorit"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown(null)}
+                    className={`kf-dd-link ${isActive("/favorit") ? "is-active" : ""}`}
+                  >
+                    <Heart strokeWidth={1.8} />
+                    <span>Favorit Saya</span>
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setActiveDropdown("notif")}
+                    className="kf-dd-link"
+                    style={{ justifyContent: "space-between" }}
+                  >
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.6rem",
+                      }}
+                    >
+                      <Bell strokeWidth={1.8} />
+                      <span>Notifikasi</span>
+                    </span>
+                    {unreadCount > 0 && (
+                      <span
+                        className="kf-badge kf-badge-notif"
+                        style={{ position: "static" }}
+                      >
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="kf-dd-sep" />
+
+                  <p className="kf-dd-label">Panduan & Bantuan</p>
+                  {INFO_LINKS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.to}
+                        href={item.to}
+                        role="menuitem"
+                        onClick={() => setActiveDropdown(null)}
+                        className={`kf-dd-link ${isActive(item.to) ? "is-active" : ""}`}
+                      >
+                        <Icon strokeWidth={1.8} />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+
+                  <div className="kf-dd-sep" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setActiveDropdown(null);
+                      signOut();
+                    }}
+                    className="kf-dd-link kf-dd-logout"
+                  >
+                    <LogOut strokeWidth={1.8} />
+                    <span>Keluar</span>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        ) : (
+          <>
+            <Link href="/login" className="kf-item">
+              <LogIn strokeWidth={1.8} />
+              <span>Masuk</span>
+            </Link>
+            <Link href="/login" className="kf-item kf-register">
+              <UserPlus strokeWidth={1.8} />
+              <span>Daftar</span>
+            </Link>
+          </>
+        )}
+      </div>
+
+      {/* ================================================================= */}
+      {/* B. MOBILE & TABLET LIQUID GLASS PILL + DROPDOWN DRAWER (< 1024px) */}
+      {/* ================================================================= */}
+      <div ref={mobileShellRef} className="kf-mobile-shell">
+        <div
+          ref={mobileBarRef}
+          className={`kf-bar kf-bar-mobile ${scrolled ? "is-scrolled" : ""}`}
+          onPointerMove={handleBarPointerMove}
+        >
+          <span className="kf-sheen" aria-hidden="true" />
+
+          <Link href="/" className="kf-brand" aria-label={`Beranda ${BRAND_NAME}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/e-commerce-warung.png" alt={`Logo ${BRAND_NAME}`} />
+            <span>{BRAND_NAME}</span>
+          </Link>
+
+          <div className="kf-mobile-actions">
+            <button
+              type="button"
+              className="kf-icon-btn"
               onClick={toggleTheme}
               aria-label={
                 mounted
                   ? isDark
                     ? "Aktifkan mode terang"
                     : "Aktifkan mode gelap"
-                  : "Ubah tema tampilan"
+                  : "Ganti tema"
               }
-              aria-pressed={mounted ? isDark : undefined}
-              className="flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-full text-slate-700 transition-colors hover:bg-slate-900/5 dark:text-white/85 dark:hover:bg-white/10"
             >
               {mounted ? (
                 isDark ? (
-                  <Sun className="h-[18px] w-[18px] stroke-[1.75]" />
+                  <Sun strokeWidth={1.8} />
                 ) : (
-                  <Moon className="h-[18px] w-[18px] stroke-[1.75]" />
+                  <Moon strokeWidth={1.8} />
                 )
               ) : (
-                <span className="h-[18px] w-[18px]" aria-hidden="true" />
+                <span style={{ width: 17, height: 17 }} aria-hidden="true" />
               )}
             </button>
 
-            {/* Target Animasi Fly-to-Cart Mobile */}
+            {/* Target Animasi Fly-to-Cart & Fly-from-Cart Mobile */}
             <Link
               href="/cart"
               data-cart-target="true"
+              className="kf-icon-btn"
               aria-label="Keranjang belanja"
-              className="relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full text-slate-700 transition-colors hover:bg-slate-900/5 dark:text-white/85 dark:hover:bg-white/10"
             >
-              <ShoppingCart className="h-[18px] w-[18px] stroke-[1.75]" />
+              <ShoppingCart strokeWidth={1.8} />
               {count > 0 && (
-                <span
-                  data-cart-badge="true"
-                  className="absolute right-0 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold leading-none text-white"
-                >
+                <span data-cart-badge="true" className="kf-mobile-badge">
                   {count > 99 ? "99+" : count}
                 </span>
               )}
@@ -1095,418 +1370,395 @@ export function Navbar() {
 
             <button
               type="button"
+              className="kf-icon-btn"
               onClick={() => setMobileOpen((v) => !v)}
-              aria-label={mobileOpen ? "Tutup menu" : "Buka menu"}
               aria-expanded={mobileOpen}
-              aria-haspopup="menu"
-              className="relative flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-full text-slate-700 transition-colors hover:bg-slate-900/5 dark:text-white/85 dark:hover:bg-white/10"
+              aria-label={mobileOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
             >
-              {mobileOpen ? (
-                <X className="h-5 w-5" />
-              ) : user ? (
-                <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-emerald-500 text-xs font-bold leading-none text-white ring-2 ring-white/40 dark:ring-white/20">
-                  {avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={avatarUrl}
-                      alt={displayName || "Foto Profil"}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    initial
-                  )}
-                </span>
-              ) : (
-                <Menu className="h-5 w-5" />
-              )}
+              {mobileOpen ? <X strokeWidth={1.8} /> : <Menu strokeWidth={1.8} />}
               {!mobileOpen && unreadCount > 0 && (
-                <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />
+                <span className="kf-mobile-dot" aria-hidden="true" />
               )}
             </button>
           </div>
         </div>
-      </header>
 
-      {/* ================================================================= */}
-      {/* C. MOBILE GLASS SHEET / DRAWER (< lg)                             */}
-      {/* ================================================================= */}
-      <AnimatePresence>
-        {mobileOpen && (
-          <div className="fixed inset-0 z-[60] lg:hidden">
-            {/* Backdrop */}
+        <AnimatePresence>
+          {mobileOpen && (
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setMobileOpen(false)}
-              className="absolute inset-0 bg-slate-950/55 backdrop-blur-xs"
-            />
-
-            {/* Panel Drawer Glass */}
-            <motion.aside
               role="dialog"
-              aria-modal="true"
-              aria-label="Menu navigasi dan akun"
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ type: "spring", damping: 28, stiffness: 280 }}
-              className="absolute bottom-0 right-0 top-0 flex w-[min(88vw,360px)] flex-col border-l border-slate-200 bg-white/95 text-slate-800 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/92 dark:text-slate-100"
+              aria-label="Menu navigasi"
+              {...DD_MOTION}
+              className="kf-mobile-drawer"
             >
-              {/* Header Drawer */}
-              <div className="flex items-center justify-between border-b border-slate-900/10 px-4 py-3.5 dark:border-white/10">
-                <div className="flex items-center gap-2.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/e-commerce-warung.png"
-                    alt={`Logo ${BRAND_NAME}`}
-                    className="h-8 w-8 object-contain"
-                  />
-                  <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
-                    {BRAND_NAME}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMobileOpen(false)}
-                  aria-label="Tutup menu"
-                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/5 dark:text-slate-300 dark:hover:bg-white/10"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              {/* Isi Scrollable */}
-              <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-                {/* Kartu Profil / Login */}
-                {user ? (
-                  <div className="flex items-center gap-3 rounded-2xl border border-slate-900/10 bg-slate-900/[0.03] p-3 dark:border-white/10 dark:bg-white/5">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-500 text-sm font-bold leading-none text-white">
-                      {avatarUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={avatarUrl}
-                          alt={displayName || "Foto Profil"}
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        initial
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                        {displayName}
-                      </p>
-                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        {user.email}
-                      </p>
+              {user && (
+                <>
+                  <div className="kf-dd-head">
+                    {avatarUrl && !avatarFailed ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={avatarUrl}
+                        alt={displayName || "Foto Profil"}
+                        referrerPolicy="no-referrer"
+                        className="kf-dd-avatar"
+                        onError={() => setAvatarFailed(true)}
+                      />
+                    ) : (
+                      <span
+                        className="kf-dd-avatar kf-dd-avatar-fb"
+                        aria-hidden="true"
+                      >
+                        {initials}
+                      </span>
+                    )}
+                    <div className="kf-dd-meta">
+                      <p className="kf-dd-name">{displayName}</p>
+                      <p className="kf-dd-email">{user.email}</p>
                     </div>
                   </div>
-                ) : (
+                  <div className="kf-dd-sep" />
+                </>
+              )}
+
+              <p className="kf-dd-label">Jelajahi</p>
+              <Link
+                href="/"
+                className={`kf-dd-link ${isActive("/") ? "is-active" : ""}`}
+                onClick={() => setMobileOpen(false)}
+              >
+                <Home strokeWidth={1.8} />
+                <span>Home</span>
+              </Link>
+
+              {/* Accordion Produk */}
+              <button
+                type="button"
+                onClick={() => setMobileProdukOpen((v) => !v)}
+                aria-expanded={mobileProdukOpen}
+                className={`kf-dd-link ${isProdukActive ? "is-active" : ""}`}
+                style={{ justifyContent: "space-between" }}
+              >
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.6rem",
+                  }}
+                >
+                  <Package strokeWidth={1.8} />
+                  <span>Produk & Kategori</span>
+                </span>
+                <ChevronRight
+                  strokeWidth={2}
+                  style={{
+                    width: 15,
+                    height: 15,
+                    transform: mobileProdukOpen ? "rotate(90deg)" : "none",
+                    transition: "transform 0.2s ease",
+                  }}
+                />
+              </button>
+              {mobileProdukOpen && (
+                <div className="kf-mobile-sub">
                   <Link
-                    href="/login"
+                    href="/produk"
+                    className={`kf-dd-link ${isActive("/produk") ? "is-active" : ""}`}
                     onClick={() => setMobileOpen(false)}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400"
                   >
-                    <LogIn className="size-4" /> Masuk / Daftar
+                    <ShoppingBag strokeWidth={1.8} />
+                    <span>Semua Produk</span>
                   </Link>
-                )}
-
-                {/* Sub-menu Produk & Promo */}
-                <div className="space-y-1">
-                  <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Belanja
-                  </p>
-
-                  {/* Accordion Produk */}
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => setMobileProdukOpen((v) => !v)}
-                      aria-expanded={mobileProdukOpen}
-                      className={`${DROPDOWN_ITEM} w-full cursor-pointer justify-between`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Package className="size-4 text-emerald-600 dark:text-emerald-400" />
-                        Produk & Kategori
-                      </span>
-                      <ChevronRight
-                        className={`size-4 transition-transform duration-200 ${
-                          mobileProdukOpen ? "rotate-90" : ""
-                        }`}
-                      />
-                    </button>
-                    {mobileProdukOpen && (
-                      <div className="ml-4 mt-1 space-y-1 border-l border-slate-900/10 pl-3 dark:border-white/10">
-                        <Link
-                          href="/produk"
-                          onClick={() => setMobileOpen(false)}
-                          className={DROPDOWN_ITEM}
-                        >
-                          <ShoppingBag className="size-4 text-slate-500 dark:text-slate-400" />
-                          Semua Produk
-                        </Link>
-                        <Link
-                          href="/beli-lagi"
-                          onClick={() => setMobileOpen(false)}
-                          className={DROPDOWN_ITEM}
-                        >
-                          <Repeat className="size-4 text-slate-500 dark:text-slate-400" />
-                          Beli Lagi
-                        </Link>
-                        <div className="flex flex-wrap gap-1.5 px-3 py-1.5">
-                          {PRODUCT_CATEGORIES.map((cat) => (
-                            <Link
-                              key={cat}
-                              href={`/produk?kategori=${encodeURIComponent(cat)}`}
-                              onClick={() => setMobileOpen(false)}
-                              className="rounded-full border border-slate-900/10 px-2.5 py-1 text-xs text-slate-700 hover:border-emerald-500/50 hover:bg-emerald-500/10 dark:border-white/15 dark:text-slate-200"
-                            >
-                              {cat}
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Accordion Promo */}
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => setMobilePromoOpen((v) => !v)}
-                      aria-expanded={mobilePromoOpen}
-                      className={`${DROPDOWN_ITEM} w-full cursor-pointer justify-between`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Tag className="size-4 text-emerald-600 dark:text-emerald-400" />
-                        Promo & Voucher
-                      </span>
-                      <ChevronRight
-                        className={`size-4 transition-transform duration-200 ${
-                          mobilePromoOpen ? "rotate-90" : ""
-                        }`}
-                      />
-                    </button>
-                    {mobilePromoOpen && (
-                      <div className="ml-4 mt-1 space-y-1 border-l border-slate-900/10 pl-3 dark:border-white/10">
-                        <Link
-                          href="/promo"
-                          onClick={() => setMobileOpen(false)}
-                          className={DROPDOWN_ITEM}
-                        >
-                          <Tag className="size-4 text-slate-500 dark:text-slate-400" />
-                          Semua Promo
-                        </Link>
-                        <Link
-                          href="/voucher"
-                          onClick={() => setMobileOpen(false)}
-                          className={DROPDOWN_ITEM}
-                        >
-                          <Ticket className="size-4 text-slate-500 dark:text-slate-400" />
-                          Voucher & Kupon
-                        </Link>
-                        <Link
-                          href="/paket-hemat"
-                          onClick={() => setMobileOpen(false)}
-                          className={DROPDOWN_ITEM}
-                        >
-                          <Gift className="size-4 text-slate-500 dark:text-slate-400" />
-                          Paket Hemat
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-
                   <Link
-                    href="/favorit"
+                    href="/beli-lagi"
+                    className={`kf-dd-link ${isActive("/beli-lagi") ? "is-active" : ""}`}
                     onClick={() => setMobileOpen(false)}
-                    className={DROPDOWN_ITEM}
                   >
-                    <Heart className="size-4 text-emerald-600 dark:text-emerald-400" />
-                    Favorit Saya
+                    <Repeat strokeWidth={1.8} />
+                    <span>Beli Lagi</span>
                   </Link>
-
-                  {/* Notifikasi (Expandable) */}
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => setMobileNotifOpen((v) => !v)}
-                      aria-expanded={mobileNotifOpen}
-                      className={`${DROPDOWN_ITEM} w-full cursor-pointer justify-between`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Bell className="size-4 text-emerald-600 dark:text-emerald-400" />
-                        Notifikasi
-                      </span>
-                      <span className="flex items-center gap-2">
-                        {unreadCount > 0 && (
-                          <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">
-                            {unreadCount > 9 ? "9+" : unreadCount}
-                          </span>
-                        )}
-                        <ChevronRight
-                          className={`size-4 transition-transform duration-200 ${
-                            mobileNotifOpen ? "rotate-90" : ""
-                          }`}
-                        />
-                      </span>
-                    </button>
-                    {mobileNotifOpen && (
-                      <div className="mt-2 overflow-hidden rounded-2xl border border-slate-900/10 bg-white/80 dark:border-white/10 dark:bg-slate-950/50">
-                        {renderNotifContent()}
-                      </div>
-                    )}
+                  <div className="kf-chip-list">
+                    {PRODUCT_CATEGORIES.map((cat) => (
+                      <Link
+                        key={cat}
+                        href={`/produk?kategori=${encodeURIComponent(cat)}`}
+                        onClick={() => setMobileOpen(false)}
+                        className="kf-chip"
+                      >
+                        {cat}
+                      </Link>
+                    ))}
                   </div>
                 </div>
+              )}
 
-                {/* Informasi */}
-                <div className="space-y-1 border-t border-slate-900/10 pt-3 dark:border-white/10">
-                  <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Informasi
-                  </p>
+              <Link
+                href="/bbm-eceran"
+                className={`kf-dd-link ${isActive("/bbm-eceran") ? "is-active" : ""}`}
+                onClick={() => setMobileOpen(false)}
+              >
+                <Fuel strokeWidth={1.8} />
+                <span>BBM Eceran</span>
+              </Link>
+
+              {/* Accordion Promo */}
+              <button
+                type="button"
+                onClick={() => setMobilePromoOpen((v) => !v)}
+                aria-expanded={mobilePromoOpen}
+                className={`kf-dd-link ${isPromoActive ? "is-active" : ""}`}
+                style={{ justifyContent: "space-between" }}
+              >
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.6rem",
+                  }}
+                >
+                  <Tag strokeWidth={1.8} />
+                  <span>Promo & Voucher</span>
+                </span>
+                <ChevronRight
+                  strokeWidth={2}
+                  style={{
+                    width: 15,
+                    height: 15,
+                    transform: mobilePromoOpen ? "rotate(90deg)" : "none",
+                    transition: "transform 0.2s ease",
+                  }}
+                />
+              </button>
+              {mobilePromoOpen && (
+                <div className="kf-mobile-sub">
+                  <Link
+                    href="/promo"
+                    className={`kf-dd-link ${isActive("/promo") ? "is-active" : ""}`}
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <Tag strokeWidth={1.8} />
+                    <span>Semua Promo</span>
+                  </Link>
+                  <Link
+                    href="/voucher"
+                    className={`kf-dd-link ${isActive("/voucher") ? "is-active" : ""}`}
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <Ticket strokeWidth={1.8} />
+                    <span>Voucher & Kupon</span>
+                  </Link>
+                  <Link
+                    href="/paket-hemat"
+                    className={`kf-dd-link ${isActive("/paket-hemat") ? "is-active" : ""}`}
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <Gift strokeWidth={1.8} />
+                    <span>Paket Hemat</span>
+                  </Link>
+                </div>
+              )}
+
+              <Link
+                href="/lokasi"
+                className={`kf-dd-link ${isActive("/lokasi") ? "is-active" : ""}`}
+                onClick={() => setMobileOpen(false)}
+              >
+                <MapPin strokeWidth={1.8} />
+                <span>Lokasi</span>
+              </Link>
+
+              <Link
+                href="/favorit"
+                className={`kf-dd-link ${isActive("/favorit") ? "is-active" : ""}`}
+                onClick={() => setMobileOpen(false)}
+              >
+                <Heart strokeWidth={1.8} />
+                <span>Favorit</span>
+              </Link>
+
+              {/* Notifikasi Mobile */}
+              <button
+                type="button"
+                onClick={() => setMobileNotifOpen((v) => !v)}
+                aria-expanded={mobileNotifOpen}
+                className="kf-dd-link"
+                style={{ justifyContent: "space-between" }}
+              >
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.6rem",
+                  }}
+                >
+                  <Bell strokeWidth={1.8} />
+                  <span>Notifikasi</span>
+                </span>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.4rem",
+                  }}
+                >
+                  {unreadCount > 0 && (
+                    <span
+                      className="kf-badge kf-badge-notif"
+                      style={{ position: "static" }}
+                    >
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  )}
+                  <ChevronRight
+                    strokeWidth={2}
+                    style={{
+                      width: 15,
+                      height: 15,
+                      transform: mobileNotifOpen ? "rotate(90deg)" : "none",
+                      transition: "transform 0.2s ease",
+                    }}
+                  />
+                </span>
+              </button>
+              {mobileNotifOpen && (
+                <div className="kf-mobile-sub">{renderNotifContent()}</div>
+              )}
+
+              {user ? (
+                <>
+                  <div className="kf-dd-sep" />
+                  <p className="kf-dd-label">Akun</p>
+                  {isAdmin && (
+                    <Link
+                      href={`/${adminSlug}/dashboard`}
+                      className="kf-dd-link is-active"
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      <LayoutDashboard strokeWidth={1.8} />
+                      <span>Dashboard Admin</span>
+                    </Link>
+                  )}
+                  <Link
+                    href="/profile"
+                    className={`kf-dd-link ${isActive("/profile") ? "is-active" : ""}`}
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <User strokeWidth={1.8} />
+                    <span>Profil Saya</span>
+                  </Link>
+                  <Link
+                    href="/orders"
+                    className={`kf-dd-link ${isActive("/orders") ? "is-active" : ""}`}
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <Package strokeWidth={1.8} />
+                    <span>Pesanan Saya</span>
+                  </Link>
+                  <Link
+                    href="/pengaturan"
+                    className={`kf-dd-link ${isActive("/pengaturan") ? "is-active" : ""}`}
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <Settings strokeWidth={1.8} />
+                    <span>Pengaturan</span>
+                  </Link>
+
+                  <div className="kf-dd-sep" />
+                  <p className="kf-dd-label">Panduan & Bantuan</p>
                   {INFO_LINKS.map((item) => {
                     const Icon = item.icon;
                     return (
                       <Link
                         key={item.to}
                         href={item.to}
+                        className={`kf-dd-link ${isActive(item.to) ? "is-active" : ""}`}
                         onClick={() => setMobileOpen(false)}
-                        className={DROPDOWN_ITEM}
                       >
-                        <Icon className="size-4 text-slate-500 dark:text-slate-400" />
-                        {item.label}
+                        <Icon strokeWidth={1.8} />
+                        <span>{item.label}</span>
                       </Link>
                     );
                   })}
-                </div>
 
-                {/* Akun (jika login) */}
-                {user && (
-                  <div className="space-y-1 border-t border-slate-900/10 pt-3 dark:border-white/10">
-                    <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Akun
-                    </p>
-                    {isAdmin && (
+                  <div className="kf-dd-sep" />
+                  <a
+                    href={waLink()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="kf-dd-link"
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <FaWhatsapp style={{ width: 16, height: 16 }} />
+                    <span>Chat WhatsApp</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    className="kf-dd-link kf-dd-logout"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      signOut();
+                    }}
+                  >
+                    <LogOut strokeWidth={1.8} />
+                    <span>Keluar</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="kf-dd-sep" />
+                  <p className="kf-dd-label">Panduan & Bantuan</p>
+                  {INFO_LINKS.map((item) => {
+                    const Icon = item.icon;
+                    return (
                       <Link
-                        href={`/${adminSlug}/dashboard`}
+                        key={item.to}
+                        href={item.to}
+                        className={`kf-dd-link ${isActive(item.to) ? "is-active" : ""}`}
                         onClick={() => setMobileOpen(false)}
-                        className={`${DROPDOWN_ITEM} text-emerald-700 dark:text-emerald-300`}
                       >
-                        <LayoutDashboard className="size-4" />
-                        Dashboard Admin
+                        <Icon strokeWidth={1.8} />
+                        <span>{item.label}</span>
                       </Link>
-                    )}
+                    );
+                  })}
+                  <a
+                    href={waLink()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="kf-dd-link"
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    <FaWhatsapp style={{ width: 16, height: 16 }} />
+                    <span>Chat WhatsApp</span>
+                  </a>
+
+                  <div className="kf-dd-sep" />
+                  <div className="kf-mobile-auth">
                     <Link
-                      href="/profile"
+                      href="/login"
+                      className="kf-dd-link"
+                      style={{ justifyContent: "center" }}
                       onClick={() => setMobileOpen(false)}
-                      className={DROPDOWN_ITEM}
                     >
-                      <User className="size-4 text-slate-500 dark:text-slate-400" />
-                      Profil Saya
+                      <LogIn strokeWidth={1.8} />
+                      <span>Masuk</span>
                     </Link>
                     <Link
-                      href="/orders"
+                      href="/login"
+                      className="kf-dd-link kf-dd-register"
+                      style={{ justifyContent: "center" }}
                       onClick={() => setMobileOpen(false)}
-                      className={DROPDOWN_ITEM}
                     >
-                      <Package className="size-4 text-slate-500 dark:text-slate-400" />
-                      Pesanan Saya
+                      <UserPlus strokeWidth={1.8} />
+                      <span>Daftar</span>
                     </Link>
-                    <Link
-                      href="/pengaturan"
-                      onClick={() => setMobileOpen(false)}
-                      className={DROPDOWN_ITEM}
-                    >
-                      <Settings className="size-4 text-slate-500 dark:text-slate-400" />
-                      Pengaturan
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileOpen(false);
-                        signOut();
-                      }}
-                      className={`${DROPDOWN_ITEM} w-full cursor-pointer text-rose-600 hover:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/15`}
-                    >
-                      <LogOut className="size-4" />
-                      Keluar ({firstName})
-                    </button>
                   </div>
-                )}
-              </div>
-
-              {/* Footer Drawer */}
-              <div className="border-t border-slate-900/10 p-4 dark:border-white/10">
-                <a
-                  href={waLink()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-600/25 bg-emerald-500/10 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:border-emerald-400/30 dark:text-emerald-300"
-                >
-                  <FaWhatsapp className="size-4" /> Chat WhatsApp
-                </a>
-              </div>
-            </motion.aside>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ================================================================= */}
-      {/* D. MOBILE BOTTOM FLOATING GLASS DOCK (< lg / < 1024px)            */}
-      {/* ================================================================= */}
-      <nav
-        aria-label="Navigasi bawah mobile"
-        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 lg:hidden"
-      >
-        <div className="mx-auto flex max-w-md items-center justify-around gap-0.5 rounded-full border border-slate-200/80 bg-white/90 px-1.5 py-1.5 shadow-[0_10px_32px_rgba(15,23,42,0.15),inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/78 dark:shadow-[0_12px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]">
-          {[
-            { href: "/", label: "Home", icon: Home, active: isActive("/") },
-            {
-              href: "/produk",
-              label: "Produk",
-              icon: Package,
-              active: isProdukActive,
-            },
-            {
-              href: "/bbm-eceran",
-              label: "BBM",
-              icon: Fuel,
-              active: isActive("/bbm-eceran"),
-            },
-            {
-              href: "/promo",
-              label: "Promo",
-              icon: Tag,
-              active: isPromoActive,
-            },
-            {
-              href: "/lokasi",
-              label: "Lokasi",
-              icon: MapPin,
-              active: isActive("/lokasi"),
-            },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={item.active ? "page" : undefined}
-                className={`flex min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-[10px] font-medium leading-none transition-colors duration-200 ${
-                  item.active ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE
-                }`}
-              >
-                <Icon className="h-[18px] w-[18px] stroke-[1.75]" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
-    </>
+                </>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </header>
   );
 }
