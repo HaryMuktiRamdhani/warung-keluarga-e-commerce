@@ -1,40 +1,25 @@
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { LoginForm } from '@/components/auth/LoginForm';
-import { createClient } from '@/lib/supabase/server';
-import { safeNext } from '@/lib/format';
+import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { AuthView } from '@/components/auth/AuthView';
 
-export const metadata = { title: 'Masuk atau Daftar' };
+export const metadata: Metadata = {
+  title: 'Masuk & Daftar',
+  description:
+    'Masuk atau buat akun Reefite untuk belanja kebutuhan harian lebih cepat dan memantau pesananmu.',
+};
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
-  const sp = await searchParams;
-  const next = safeNext(sp.next);
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (user) redirect(next);
-
+function AuthFallback() {
   return (
-    <div className="grid min-h-dvh place-items-center bg-linear-to-b from-warung-green/10 to-warung-paper px-4 py-10">
-      <div className="w-full max-w-md">
-        <Link href="/" className="mb-5 inline-flex items-center gap-1.5 text-sm text-warung-gray hover:text-brand">
-          <ArrowLeft className="size-4" /> Kembali ke beranda
-        </Link>
-        <div className="card p-6 sm:p-8">
-          <div className="mb-6 flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo_warung.svg" alt="" className="size-11 rounded-xl" />
-            <div>
-              <h1 className="text-xl font-bold text-brand">Warung Keluarga</h1>
-              <p className="text-sm text-warung-gray">Masuk untuk mulai berbelanja</p>
-            </div>
-          </div>
-          <LoginForm next={next} initialError={sp.error ? 'Login dengan Google gagal. Silakan coba lagi.' : null} />
-        </div>
-      </div>
+    <div className="flex min-h-dvh w-full items-center justify-center bg-[#0B0F14] px-4">
+      <div className="h-[440px] w-full max-w-[440px] animate-pulse rounded-[28px] border border-white/10 bg-white/[0.04]" />
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<AuthFallback />}>
+      <AuthView />
+    </Suspense>
   );
 }
