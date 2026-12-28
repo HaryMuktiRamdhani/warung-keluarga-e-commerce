@@ -11,13 +11,8 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  Lock,
-  Mail,
   Moon,
-  Phone,
-  ShieldCheck,
   Sun,
-  User,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -26,7 +21,7 @@ import { useTheme } from '@/components/providers/ThemeProvider';
 type AuthMode = 'login' | 'register' | 'forgot';
 
 interface FeedbackState {
-  type: 'error' | 'success' | 'info';
+  type: 'error' | 'success';
   message: string;
 }
 
@@ -37,16 +32,16 @@ const BG_IMAGE_SRC = '/reefite-auth-bg.jpg';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const PANEL_MOTION = {
-  initial: { opacity: 0, y: 10 },
+  initial: { opacity: 0, y: 6 },
   animate: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const },
+    transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const },
   },
   exit: {
     opacity: 0,
-    y: -8,
-    transition: { duration: 0.16, ease: [0.4, 0, 1, 1] as const },
+    y: -6,
+    transition: { duration: 0.14, ease: [0.4, 0, 1, 1] as const },
   },
 };
 
@@ -70,10 +65,10 @@ function mapSupabaseError(message: string): string {
   const lower = message.toLowerCase();
 
   if (lower.includes('invalid login credentials')) {
-    return 'Email atau kata sandi belum cocok. Periksa kembali lalu coba lagi.';
+    return 'Email atau kata sandi belum cocok.';
   }
   if (lower.includes('email not confirmed')) {
-    return 'Email belum diverifikasi. Cek kotak masuk atau folder spam email kamu.';
+    return 'Email belum diverifikasi. Cek inbox atau spam kamu.';
   }
   if (lower.includes('user already registered') || lower.includes('already exists')) {
     return 'Email ini sudah terdaftar. Silakan masuk lewat tab Masuk.';
@@ -82,15 +77,15 @@ function mapSupabaseError(message: string): string {
     return 'Kata sandi minimal 6 karakter.';
   }
   if (lower.includes('rate limit') || lower.includes('too many requests')) {
-    return 'Terlalu banyak percobaan dalam waktu singkat. Tunggu sebentar lalu coba lagi.';
+    return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
   }
   if (lower.includes('provider is not enabled')) {
-    return 'Login Google belum diaktifkan di pengaturan autentikasi server.';
+    return 'Login Google belum diaktifkan di server Supabase.';
   }
   if (lower.includes('failed to fetch') || lower.includes('network')) {
-    return 'Koneksi ke server bermasalah. Pastikan internet stabil lalu coba lagi.';
+    return 'Koneksi bermasalah. Pastikan internet stabil lalu coba lagi.';
   }
-  return message || 'Terjadi kendala saat memproses permintaan. Coba beberapa saat lagi.';
+  return message || 'Terjadi kendala saat memproses permintaan.';
 }
 
 function getPasswordStrength(password: string) {
@@ -100,48 +95,22 @@ function getPasswordStrength(password: string) {
   if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
   if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) score += 1;
 
-  if (password.length === 0) {
-    return { score: 0, label: '', color: 'bg-transparent', text: '' };
-  }
+  if (!password) return { score: 0, label: '', bar: 'bg-transparent', text: '' };
   if (score <= 1) {
-    return {
-      score: 1,
-      label: 'Lemah',
-      color: 'bg-rose-500',
-      text: 'text-rose-500 dark:text-rose-400',
-    };
+    return { score: 1, label: 'Lemah', bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' };
   }
   if (score <= 2) {
-    return {
-      score: 2,
-      label: 'Cukup',
-      color: 'bg-amber-500',
-      text: 'text-amber-600 dark:text-amber-400',
-    };
+    return { score: 2, label: 'Cukup', bar: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' };
   }
   if (score === 3) {
-    return {
-      score: 3,
-      label: 'Baik',
-      color: 'bg-[#F5C242]',
-      text: 'text-amber-700 dark:text-[#F5C242]',
-    };
+    return { score: 3, label: 'Baik', bar: 'bg-[#F5C242]', text: 'text-amber-700 dark:text-[#F5C242]' };
   }
-  return {
-    score: 4,
-    label: 'Kuat',
-    color: 'bg-emerald-500',
-    text: 'text-emerald-600 dark:text-emerald-400',
-  };
+  return { score: 4, label: 'Kuat', bar: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-400' };
 }
 
 function GoogleIcon() {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="h-[18px] w-[18px] shrink-0"
-    >
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0">
       <path
         fill="#EA4335"
         d="M12 10.2v3.9h5.45c-.24 1.26-.96 2.33-2.04 3.04l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.48 0-.72-.06-1.42-.19-2.09H12z"
@@ -162,11 +131,11 @@ function GoogleIcon() {
   );
 }
 
-const INPUT_BASE =
-  'w-full rounded-xl border border-slate-900/[0.12] bg-white/85 py-3 pl-10 pr-4 text-base text-[#141A21] placeholder:text-slate-400 transition-[border-color,background-color,box-shadow] duration-200 focus:border-[#D9A314] focus:bg-white focus:ring-2 focus:ring-[#F5C242]/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-slate-100 dark:placeholder:text-slate-400/75 dark:focus:border-[#F5C242] dark:focus:bg-white/[0.08] dark:focus:ring-[#F5C242]/20 sm:text-sm';
+const INPUT_CLASS =
+  'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-[13.5px] text-[#141A21] placeholder:text-slate-400 transition-colors focus:border-[#141A21] focus:outline-none focus:ring-2 focus:ring-[#141A21]/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/15 dark:bg-[#0D1218] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-[#F5C242] dark:focus:ring-[#F5C242]/20';
 
-const LABEL_BASE =
-  'mb-1.5 block text-xs font-semibold tracking-wide text-slate-700 dark:text-slate-200';
+const LABEL_CLASS =
+  'mb-1 block text-[12px] font-semibold text-[#141A21] dark:text-slate-200';
 
 export function AuthView() {
   const router = useRouter();
@@ -195,7 +164,6 @@ export function AuthView() {
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [bgFailed, setBgFailed] = useState(false);
 
-  const year = mounted ? new Date().getFullYear() : 2026;
   const strength = useMemo(() => getPasswordStrength(password), [password]);
 
   useEffect(() => {
@@ -207,7 +175,7 @@ export function AuthView() {
     if (errParam === 'auth_callback') {
       setFeedback({
         type: 'error',
-        message: 'Tautan autentikasi tidak valid atau sudah kedaluwarsa. Silakan coba masuk lagi.',
+        message: 'Tautan autentikasi tidak valid atau kedaluwarsa. Coba masuk lagi.',
       });
     }
   }, [searchParams]);
@@ -267,10 +235,7 @@ export function AuthView() {
     const cleanPhone = phone.replace(/[^\d+]/g, '').trim();
 
     if (cleanName.length < 2) {
-      setFeedback({
-        type: 'error',
-        message: 'Nama lengkap minimal terdiri dari 2 karakter.',
-      });
+      setFeedback({ type: 'error', message: 'Nama lengkap minimal 2 karakter.' });
       return;
     }
     if (!EMAIL_REGEX.test(cleanEmail)) {
@@ -280,21 +245,18 @@ export function AuthView() {
     if (cleanPhone && cleanPhone.replace(/\D/g, '').length < 9) {
       setFeedback({
         type: 'error',
-        message: 'Nomor WhatsApp tampak belum lengkap (minimal 9 digit).',
+        message: 'Nomor WhatsApp minimal 9 digit.',
       });
       return;
     }
     if (password.length < 6) {
-      setFeedback({
-        type: 'error',
-        message: 'Kata sandi minimal 6 karakter agar akunmu aman.',
-      });
+      setFeedback({ type: 'error', message: 'Kata sandi minimal 6 karakter.' });
       return;
     }
     if (password !== confirmPassword) {
       setFeedback({
         type: 'error',
-        message: 'Konfirmasi kata sandi tidak sama dengan kata sandi.',
+        message: 'Konfirmasi kata sandi tidak sama.',
       });
       return;
     }
@@ -323,10 +285,14 @@ export function AuthView() {
         return;
       }
 
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      if (
+        data.user &&
+        Array.isArray(data.user.identities) &&
+        data.user.identities.length === 0
+      ) {
         setFeedback({
           type: 'error',
-          message: 'Email ini sudah terdaftar. Silakan masuk melalui tab Masuk.',
+          message: 'Email ini sudah terdaftar. Silakan masuk lewat tab Masuk.',
         });
         return;
       }
@@ -339,7 +305,7 @@ export function AuthView() {
 
       setFeedback({
         type: 'success',
-        message: `Pendaftaran berhasil! Kami mengirim tautan konfirmasi ke ${cleanEmail}. Cek inbox atau spam sebelum masuk.`,
+        message: `Akun dibuat. Cek inbox/spam ${cleanEmail} untuk konfirmasi.`,
       });
       setPassword('');
       setConfirmPassword('');
@@ -383,12 +349,12 @@ export function AuthView() {
 
       setFeedback({
         type: 'success',
-        message: `Jika email ${cleanEmail} terdaftar, tautan reset kata sandi telah dikirim. Cek kotak masuk atau folder spam.`,
+        message: `Tautan reset dikirim ke ${cleanEmail} jika terdaftar. Cek inbox/spam.`,
       });
     } catch {
       setFeedback({
         type: 'error',
-        message: 'Gagal mengirim tautan reset kata sandi. Coba beberapa saat lagi.',
+        message: 'Gagal mengirim tautan reset kata sandi.',
       });
     } finally {
       setSubmitting(false);
@@ -422,7 +388,7 @@ export function AuthView() {
     } catch {
       setFeedback({
         type: 'error',
-        message: 'Gagal membuka halaman login Google. Coba lagi.',
+        message: 'Gagal membuka login Google. Coba lagi.',
       });
       setGoogleLoading(false);
     }
@@ -430,49 +396,46 @@ export function AuthView() {
 
   const headingText =
     mode === 'login'
-      ? `Masuk ke ${BRAND_NAME}`
+      ? 'Masuk ke akun'
       : mode === 'register'
-      ? `Buat Akun ${BRAND_NAME}`
-      : 'Reset Kata Sandi';
+      ? 'Buat akun baru'
+      : 'Reset kata sandi';
 
   const subtitleText =
     mode === 'login'
-      ? 'Belanja kebutuhan harian dan pantau pesananmu lebih cepat.'
+      ? 'Belanja kebutuhan harian & pantau pesananmu.'
       : mode === 'register'
-      ? 'Daftar gratis untuk menyimpan alamat, favorit, dan riwayat belanja.'
-      : 'Masukkan email akunmu dan kami akan kirimkan tautan pemulihan.';
+      ? 'Simpan alamat, favorit, dan riwayat belanja.'
+      : 'Kami kirim tautan pemulihan ke email terdaftar.';
 
   const displayName = profile?.full_name || user?.email || 'Pelanggan';
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col overflow-x-clip bg-[#F4F6F9] dark:bg-[#0B0F14]">
-      {/* Background penuh bergaya KostFlow (stationary saat mobile scroll) */}
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-        {!bgFailed ? (
+    <div className="fixed inset-0 h-dvh w-full overflow-hidden bg-[#F5C242] dark:bg-[#0B0F14]">
+      {/* Layer 1: Background studio kuning penuh dengan foto kurir paket & belanjaan */}
+      <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
+        {!bgFailed && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={BG_IMAGE_SRC}
             alt=""
             onError={() => setBgFailed(true)}
-            className="h-full w-full scale-[1.02] object-cover object-center transition-transform duration-700"
+            className="h-full w-full object-cover object-[22%_20%] transition-[filter] duration-300 dark:brightness-[0.68] dark:contrast-[1.06] dark:saturate-[0.8]"
           />
-        ) : (
-          <div className="h-full w-full bg-[radial-gradient(circle_at_18%_25%,rgba(245,194,66,0.28),transparent_42%),radial-gradient(circle_at_82%_72%,rgba(16,185,129,0.20),transparent_45%),linear-gradient(135deg,#0B0F14_0%,#141A21_55%,#0F172A_100%)]" />
         )}
 
-        {/* Overlay adaptif: cerah frosted di Light Mode, moody architectural vignette di Dark Mode */}
-        <div className="absolute inset-0 bg-gradient-to-b from-white/55 via-slate-100/45 to-slate-200/65 backdrop-blur-[2px] dark:from-[#080C12]/65 dark:via-[#0F1419]/42 dark:to-[#080C12]/80 dark:backdrop-blur-[1px]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(245,194,66,0.12)_0%,transparent_58%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(245,194,66,0.08)_0%,transparent_62%)]" />
+        {/* Scrim ringan khusus mobile agar card terbaca jelas & dark mode agar tidak silau */}
+        <div className="absolute inset-0 bg-[#F5C242]/35 lg:bg-transparent dark:bg-[#0B0F14]/50 dark:lg:bg-gradient-to-r dark:lg:from-[#0B0F14]/15 dark:lg:via-[#0B0F14]/35 dark:lg:to-[#0B0F14]/80" />
       </div>
 
-      {/* Bar navigasi atas mengambang (Kembali + Toggle Tema Circular KostFlow) */}
-      <header className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between px-4 pt-5 sm:px-6 sm:pt-7">
+      {/* Layer 2: Tombol navigasi atas mengambang (tidak memakan tinggi layout) */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-3.5 sm:px-6 sm:pt-4">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-full border border-white/75 bg-white/75 px-4 py-2 text-xs font-semibold text-[#141A21] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.2)] backdrop-blur-xl transition-all duration-200 hover:-translate-x-0.5 hover:bg-white dark:border-white/[0.12] dark:bg-[#111720]/70 dark:text-slate-100 dark:shadow-[0_8px_28px_-8px_rgba(0,0,0,0.55)] dark:hover:bg-[#161E2A]/85 sm:text-sm"
+          className="pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-[#141A21]/10 bg-white/95 px-3.5 text-xs font-semibold text-[#141A21] shadow-xs transition-colors hover:bg-white dark:border-white/15 dark:bg-[#141A21]/95 dark:text-slate-100 dark:hover:bg-[#1C242E]"
         >
-          <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2} />
-          <span>Kembali</span>
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.2} />
+          <span>Beranda</span>
         </Link>
 
         <button
@@ -486,79 +449,114 @@ export function AuthView() {
               : 'Ganti tema'
           }
           aria-pressed={mounted ? isDark : undefined}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/75 bg-white/75 text-[#141A21] shadow-[0_8px_24px_-8px_rgba(15,23,42,0.2)] backdrop-blur-xl transition-all duration-200 hover:scale-105 hover:bg-white active:scale-95 dark:border-white/[0.12] dark:bg-[#111720]/70 dark:text-[#F5C242] dark:shadow-[0_8px_28px_-8px_rgba(0,0,0,0.55)] dark:hover:bg-[#161E2A]/85"
+          className="pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#141A21]/10 bg-white/95 text-[#141A21] shadow-xs transition-transform hover:bg-white active:scale-95 dark:border-white/15 dark:bg-[#141A21]/95 dark:text-[#F5C242] dark:hover:bg-[#1C242E]"
         >
           {mounted ? (
             isDark ? (
-              <Sun className="h-[18px] w-[18px]" strokeWidth={1.9} />
+              <Sun className="h-4 w-4" strokeWidth={2} />
             ) : (
-              <Moon className="h-[18px] w-[18px]" strokeWidth={1.9} />
+              <Moon className="h-4 w-4" strokeWidth={2} />
             )
           ) : (
-            <span className="h-[18px] w-[18px]" aria-hidden="true" />
+            <span className="h-4 w-4" aria-hidden="true" />
           )}
         </button>
-      </header>
+      </div>
 
-      {/* Area tengah: Kartu glassmorphic mengambang */}
-      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-10">
-        <motion.div
-          initial={{ opacity: 0, y: 18, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-          className="relative w-full max-w-[440px] overflow-hidden rounded-[28px] border border-white/80 bg-white/78 p-6 shadow-[0_24px_70px_-18px_rgba(15,23,42,0.26)] backdrop-blur-2xl dark:border-white/[0.13] dark:bg-[#10161F]/72 dark:shadow-[0_28px_90px_-16px_rgba(0,0,0,0.78)] sm:p-8"
+      {/* Layer 3: Area card — tengah di mobile/tablet, kanan di desktop (kurir kiri bebas penuh) */}
+      <main className="relative z-10 flex h-full w-full items-center justify-center px-4 py-14 sm:px-6 lg:justify-end lg:py-6 lg:pr-[6vw] xl:pr-[9vw]">
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="no-scrollbar max-h-[calc(100dvh-2.5rem)] w-full max-w-[408px] overflow-y-auto rounded-2xl border border-[#141A21]/[0.09] bg-white p-5 shadow-[0_18px_45px_-16px_rgba(20,26,33,0.22)] dark:border-white/10 dark:bg-[#141A21] dark:shadow-[0_22px_60px_-14px_rgba(0,0,0,0.75)] sm:p-6"
         >
-          {/* Garis cahaya amber tipis di tepi atas kartu (menyatu dengan lampu rak background) */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#F5C242]/80 to-transparent"
-          />
-
-          {/* Header logo + judul */}
-          <div className="flex flex-col items-center text-center">
-            <div className="relative mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#F5C242]/35 bg-gradient-to-br from-[#F5C242]/20 via-white/70 to-amber-500/15 shadow-[0_10px_28px_-10px_rgba(245,158,11,0.5)] dark:border-[#F5C242]/25 dark:from-[#F5C242]/18 dark:via-[#171F28]/80 dark:to-amber-600/15 dark:shadow-[0_12px_32px_-8px_rgba(245,194,66,0.3)]">
+          {/* Brand bar ringkas sejajar (tidak makan tinggi vertikal) */}
+          <div className="flex items-center justify-between gap-3">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 font-display text-base font-bold tracking-tight text-[#141A21] dark:text-white"
+              aria-label={`Beranda ${BRAND_NAME}`}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={LOGO_SRC}
                 alt={`Logo ${BRAND_NAME}`}
-                width={46}
-                height={46}
+                width={30}
+                height={30}
                 loading="eager"
                 decoding="async"
-                className="h-11 w-11 object-contain [filter:drop-shadow(0_2px_6px_rgba(217,119,6,0.32))] dark:[filter:drop-shadow(0_2px_10px_rgba(245,194,66,0.38))]"
+                className="h-[30px] w-[30px] shrink-0 object-contain"
               />
-            </div>
+              <span>{BRAND_NAME}</span>
+            </Link>
 
-            <h1 className="font-display text-2xl font-bold tracking-tight text-[#141A21] dark:text-white">
+            {!user && mode !== 'forgot' && (
+              <div
+                role="tablist"
+                aria-label="Pilih mode autentikasi"
+                className="inline-grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 dark:bg-[#0D1218]"
+              >
+                {(
+                  [
+                    { key: 'login', label: 'Masuk' },
+                    { key: 'register', label: 'Daftar' },
+                  ] as const
+                ).map((tab) => {
+                  const active = mode === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => switchMode(tab.key)}
+                      className={`relative rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-white text-[#141A21] shadow-xs dark:bg-[#222B36] dark:text-white'
+                          : 'text-slate-500 hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-4">
+            <h1 className="font-display text-xl font-bold leading-tight tracking-tight text-[#141A21] dark:text-white">
               {headingText}
             </h1>
-            <p className="mt-1.5 max-w-[32ch] text-xs leading-relaxed text-slate-600 dark:text-slate-300/85 sm:text-sm">
+            <p className="mt-0.5 text-[12.5px] leading-snug text-slate-500 dark:text-slate-400">
               {subtitleText}
             </p>
           </div>
 
-          {/* Jika user sudah login */}
           {user ? (
-            <div className="mt-6 space-y-4">
-              <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-center">
-                <CheckCircle2 className="mx-auto mb-2 h-7 w-7 text-emerald-600 dark:text-emerald-400" />
-                <p className="text-sm font-semibold text-[#141A21] dark:text-white">
-                  Kamu sudah masuk
-                </p>
-                <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-300">
-                  {displayName}
-                </p>
+            <div className="mt-5 space-y-3">
+              <div className="flex items-center gap-3 rounded-xl border border-emerald-500/25 bg-emerald-50 px-3.5 py-3 dark:border-emerald-400/25 dark:bg-emerald-500/10">
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#141A21] dark:text-white">
+                    Kamu sudah masuk
+                  </p>
+                  <p className="truncate text-xs text-slate-600 dark:text-slate-300">
+                    {displayName}
+                  </p>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <Link
                   href="/"
-                  className="inline-flex items-center justify-center rounded-xl bg-[#F5C242] px-4 py-2.5 text-sm font-semibold text-[#141A21] shadow-sm transition hover:bg-[#E8B32E] active:scale-[0.98]"
+                  className="inline-flex h-10 items-center justify-center rounded-lg bg-[#141A21] px-4 text-xs font-bold text-white transition hover:bg-[#1F2937] dark:bg-[#F5C242] dark:text-[#141A21] dark:hover:bg-[#E8B32E]"
                 >
                   Ke Beranda
                 </Link>
                 <Link
                   href="/profile"
-                  className="inline-flex items-center justify-center rounded-xl border border-slate-900/15 bg-white/80 px-4 py-2.5 text-sm font-semibold text-[#141A21] transition hover:bg-white dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.1]"
+                  className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-[#141A21] transition hover:bg-slate-50 dark:border-white/15 dark:bg-transparent dark:text-white dark:hover:bg-white/5"
                 >
                   Profil Saya
                 </Link>
@@ -566,81 +564,32 @@ export function AuthView() {
             </div>
           ) : (
             <>
-              {/* Tab switcher Masuk / Daftar */}
-              {mode !== 'forgot' && (
-                <div
-                  role="tablist"
-                  aria-label="Pilih mode autentikasi"
-                  className="relative mt-6 grid grid-cols-2 rounded-2xl border border-slate-900/[0.08] bg-slate-900/[0.05] p-1 dark:border-white/[0.08] dark:bg-white/[0.05]"
-                >
-                  {(
-                    [
-                      { key: 'login', label: 'Masuk' },
-                      { key: 'register', label: 'Daftar' },
-                    ] as const
-                  ).map((tab) => {
-                    const active = mode === tab.key;
-                    return (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => switchMode(tab.key)}
-                        className={`relative z-10 rounded-xl py-2.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none ${
-                          active
-                            ? 'text-[#141A21] dark:text-[#141A21]'
-                            : 'text-slate-600 hover:text-[#141A21] dark:text-slate-300 dark:hover:text-white'
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="reefite-auth-tab-pill"
-                            transition={{
-                              type: 'spring',
-                              stiffness: 420,
-                              damping: 32,
-                            }}
-                            className="absolute inset-0 -z-10 rounded-xl bg-gradient-to-b from-[#FAD05B] to-[#F5C242] shadow-[0_6px_18px_-6px_rgba(217,119,6,0.55)]"
-                          />
-                        )}
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Alert feedback inline */}
               <AnimatePresence mode="wait">
                 {feedback && (
                   <motion.div
                     key={`${feedback.type}-${feedback.message}`}
                     role="alert"
-                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                    transition={{ duration: 0.18 }}
-                    className={`mt-5 flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed sm:text-[13px] ${
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16 }}
+                    className={`mt-3 flex items-start gap-2 rounded-lg border px-3 py-2 text-[12px] leading-snug ${
                       feedback.type === 'error'
-                        ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:border-rose-400/30 dark:bg-rose-500/15 dark:text-rose-200'
-                        : feedback.type === 'success'
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200'
-                        : 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200'
+                        ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200'
+                        : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
                     }`}
                   >
                     {feedback.type === 'error' ? (
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     ) : (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     )}
                     <span>{feedback.message}</span>
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* Form panels */}
-              <div className="mt-5">
+              <div className="mt-4">
                 <AnimatePresence mode="wait">
                   {mode === 'login' && (
                     <motion.form
@@ -648,53 +597,43 @@ export function AuthView() {
                       {...PANEL_MOTION}
                       noValidate
                       onSubmit={handleLogin}
-                      className="space-y-4"
+                      className="space-y-3"
                     >
                       <div>
-                        <label htmlFor="login-email" className={LABEL_BASE}>
+                        <label htmlFor="login-email" className={LABEL_CLASS}>
                           Email
                         </label>
-                        <div className="relative">
-                          <Mail
-                            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                            strokeWidth={1.9}
-                          />
-                          <input
-                            id="login-email"
-                            type="email"
-                            autoComplete="email"
-                            inputMode="email"
-                            placeholder="nama@email.com"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            disabled={submitting || googleLoading}
-                            className={INPUT_BASE}
-                            required
-                          />
-                        </div>
+                        <input
+                          id="login-email"
+                          type="email"
+                          autoComplete="email"
+                          inputMode="email"
+                          placeholder="nama@email.com"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          disabled={submitting || googleLoading}
+                          className={INPUT_CLASS}
+                          required
+                        />
                       </div>
 
                       <div>
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <div className="mb-1 flex items-center justify-between gap-2">
                           <label
                             htmlFor="login-password"
-                            className="text-xs font-semibold tracking-wide text-slate-700 dark:text-slate-200"
+                            className="text-[12px] font-semibold text-[#141A21] dark:text-slate-200"
                           >
                             Kata Sandi
                           </label>
                           <button
                             type="button"
                             onClick={() => switchMode('forgot')}
-                            className="text-xs font-medium text-[#B8890D] transition-colors hover:text-[#8F6800] dark:text-[#F5C242] dark:hover:text-[#FDE047]"
+                            className="text-[11.5px] font-medium text-slate-500 transition-colors hover:text-[#141A21] dark:text-[#F5C242] dark:hover:text-[#FDE047]"
                           >
                             Lupa sandi?
                           </button>
                         </div>
                         <div className="relative">
-                          <Lock
-                            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                            strokeWidth={1.9}
-                          />
                           <input
                             id="login-password"
                             type={showPassword ? 'text' : 'password'}
@@ -703,7 +642,7 @@ export function AuthView() {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             disabled={submitting || googleLoading}
-                            className={`${INPUT_BASE} pr-11`}
+                            className={`${INPUT_CLASS} pr-10`}
                             required
                           />
                           <button
@@ -714,7 +653,7 @@ export function AuthView() {
                                 ? 'Sembunyikan kata sandi'
                                 : 'Lihat kata sandi'
                             }
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition-colors hover:text-slate-700 dark:hover:text-slate-200"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 transition-colors hover:text-[#141A21] dark:hover:text-white"
                           >
                             {showPassword ? (
                               <EyeOff className="h-4 w-4" strokeWidth={1.9} />
@@ -728,7 +667,7 @@ export function AuthView() {
                       <button
                         type="submit"
                         disabled={submitting || googleLoading}
-                        className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#FAD05B] to-[#F5C242] px-4 py-3 text-sm font-bold text-[#141A21] shadow-[0_10px_28px_-10px_rgba(217,119,6,0.65)] transition-all duration-200 hover:brightness-[1.04] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#141A21] px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#1F2937] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#F5C242] dark:text-[#141A21] dark:hover:bg-[#E8B32E]"
                       >
                         {submitting ? (
                           <>
@@ -748,184 +687,160 @@ export function AuthView() {
                       {...PANEL_MOTION}
                       noValidate
                       onSubmit={handleRegister}
-                      className="space-y-3.5"
+                      className="space-y-2.5"
                     >
-                      <div>
-                        <label htmlFor="reg-name" className={LABEL_BASE}>
-                          Nama Lengkap
-                        </label>
-                        <div className="relative">
-                          <User
-                            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                            strokeWidth={1.9}
-                          />
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label htmlFor="reg-name" className={LABEL_CLASS}>
+                            Nama Lengkap
+                          </label>
                           <input
                             id="reg-name"
                             type="text"
                             autoComplete="name"
-                            placeholder="Contoh: Budi Santoso"
+                            placeholder="Nama kamu"
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
                             disabled={submitting || googleLoading}
-                            className={INPUT_BASE}
+                            className={INPUT_CLASS}
                             required
                           />
                         </div>
-                      </div>
-
-                      <div>
-                        <label htmlFor="reg-email" className={LABEL_BASE}>
-                          Email
-                        </label>
-                        <div className="relative">
-                          <Mail
-                            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                            strokeWidth={1.9}
-                          />
-                          <input
-                            id="reg-email"
-                            type="email"
-                            autoComplete="email"
-                            inputMode="email"
-                            placeholder="nama@email.com"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            disabled={submitting || googleLoading}
-                            className={INPUT_BASE}
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label htmlFor="reg-phone" className={LABEL_BASE}>
-                          No. WhatsApp{' '}
-                          <span className="font-normal text-slate-400">
-                            (opsional)
-                          </span>
-                        </label>
-                        <div className="relative">
-                          <Phone
-                            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                            strokeWidth={1.9}
-                          />
+                        <div>
+                          <label htmlFor="reg-phone" className={LABEL_CLASS}>
+                            WhatsApp{' '}
+                            <span className="font-normal text-slate-400">
+                              (ops.)
+                            </span>
+                          </label>
                           <input
                             id="reg-phone"
                             type="tel"
                             autoComplete="tel"
                             inputMode="tel"
-                            placeholder="08xxxxxxxxxx"
+                            placeholder="08xxxxxxxx"
                             value={phone}
                             onChange={(e) => setPhone(e.target.value)}
                             disabled={submitting || googleLoading}
-                            className={INPUT_BASE}
+                            className={INPUT_CLASS}
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label htmlFor="reg-password" className={LABEL_BASE}>
-                          Kata Sandi
+                        <label htmlFor="reg-email" className={LABEL_CLASS}>
+                          Email
                         </label>
-                        <div className="relative">
-                          <Lock
-                            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                            strokeWidth={1.9}
-                          />
-                          <input
-                            id="reg-password"
-                            type={showPassword ? 'text' : 'password'}
-                            autoComplete="new-password"
-                            placeholder="Minimal 6 karakter"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            disabled={submitting || googleLoading}
-                            className={`${INPUT_BASE} pr-11`}
-                            required
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((v) => !v)}
-                            aria-label={
-                              showPassword
-                                ? 'Sembunyikan kata sandi'
-                                : 'Lihat kata sandi'
-                            }
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition-colors hover:text-slate-700 dark:hover:text-slate-200"
-                          >
-                            {showPassword ? (
-                              <EyeOff className="h-4 w-4" strokeWidth={1.9} />
-                            ) : (
-                              <Eye className="h-4 w-4" strokeWidth={1.9} />
-                            )}
-                          </button>
-                        </div>
+                        <input
+                          id="reg-email"
+                          type="email"
+                          autoComplete="email"
+                          inputMode="email"
+                          placeholder="nama@email.com"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          disabled={submitting || googleLoading}
+                          className={INPUT_CLASS}
+                          required
+                        />
+                      </div>
 
-                        {/* Indikator kekuatan password */}
-                        {password.length > 0 && (
-                          <div className="mt-2 flex items-center gap-2">
-                            <div className="grid flex-1 grid-cols-4 gap-1">
-                              {[1, 2, 3, 4].map((step) => (
-                                <span
-                                  key={step}
-                                  className={`h-1 rounded-full transition-colors duration-200 ${
-                                    strength.score >= step
-                                      ? strength.color
-                                      : 'bg-slate-900/10 dark:bg-white/10'
-                                  }`}
-                                />
-                              ))}
-                            </div>
-                            <span className={`text-[11px] font-semibold ${strength.text}`}>
-                              {strength.label}
-                            </span>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label htmlFor="reg-password" className={LABEL_CLASS}>
+                            Kata Sandi
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="reg-password"
+                              type={showPassword ? 'text' : 'password'}
+                              autoComplete="new-password"
+                              placeholder="Min. 6 char"
+                              value={password}
+                              onChange={(e) => setPassword(e.target.value)}
+                              disabled={submitting || googleLoading}
+                              className={`${INPUT_CLASS} pr-9`}
+                              required
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword((v) => !v)}
+                              aria-label={
+                                showPassword
+                                  ? 'Sembunyikan kata sandi'
+                                  : 'Lihat kata sandi'
+                              }
+                              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-[#141A21] dark:hover:text-white"
+                            >
+                              {showPassword ? (
+                                <EyeOff className="h-3.5 w-3.5" strokeWidth={1.9} />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" strokeWidth={1.9} />
+                              )}
+                            </button>
                           </div>
-                        )}
-                      </div>
+                        </div>
 
-                      <div>
-                        <label htmlFor="reg-confirm" className={LABEL_BASE}>
-                          Konfirmasi Kata Sandi
-                        </label>
-                        <div className="relative">
-                          <ShieldCheck
-                            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                            strokeWidth={1.9}
-                          />
-                          <input
-                            id="reg-confirm"
-                            type={showConfirmPassword ? 'text' : 'password'}
-                            autoComplete="new-password"
-                            placeholder="Ulangi kata sandi"
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            disabled={submitting || googleLoading}
-                            className={`${INPUT_BASE} pr-11`}
-                            required
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowConfirmPassword((v) => !v)}
-                            aria-label={
-                              showConfirmPassword
-                                ? 'Sembunyikan konfirmasi kata sandi'
-                                : 'Lihat konfirmasi kata sandi'
-                            }
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition-colors hover:text-slate-700 dark:hover:text-slate-200"
-                          >
-                            {showConfirmPassword ? (
-                              <EyeOff className="h-4 w-4" strokeWidth={1.9} />
-                            ) : (
-                              <Eye className="h-4 w-4" strokeWidth={1.9} />
-                            )}
-                          </button>
+                        <div>
+                          <label htmlFor="reg-confirm" className={LABEL_CLASS}>
+                            Ulangi Sandi
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="reg-confirm"
+                              type={showConfirmPassword ? 'text' : 'password'}
+                              autoComplete="new-password"
+                              placeholder="Konfirmasi"
+                              value={confirmPassword}
+                              onChange={(e) => setConfirmPassword(e.target.value)}
+                              disabled={submitting || googleLoading}
+                              className={`${INPUT_CLASS} pr-9`}
+                              required
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowConfirmPassword((v) => !v)}
+                              aria-label={
+                                showConfirmPassword
+                                  ? 'Sembunyikan konfirmasi kata sandi'
+                                  : 'Lihat konfirmasi kata sandi'
+                              }
+                              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-[#141A21] dark:hover:text-white"
+                            >
+                              {showConfirmPassword ? (
+                                <EyeOff className="h-3.5 w-3.5" strokeWidth={1.9} />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" strokeWidth={1.9} />
+                              )}
+                            </button>
+                          </div>
                         </div>
                       </div>
+
+                      {password.length > 0 && (
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <div className="grid flex-1 grid-cols-4 gap-1">
+                            {[1, 2, 3, 4].map((step) => (
+                              <span
+                                key={step}
+                                className={`h-1 rounded-full transition-colors ${
+                                  strength.score >= step
+                                    ? strength.bar
+                                    : 'bg-slate-200 dark:bg-white/10'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className={`text-[10.5px] font-semibold ${strength.text}`}>
+                            {strength.label}
+                          </span>
+                        </div>
+                      )}
 
                       <button
                         type="submit"
                         disabled={submitting || googleLoading}
-                        className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#FAD05B] to-[#F5C242] px-4 py-3 text-sm font-bold text-[#141A21] shadow-[0_10px_28px_-10px_rgba(217,119,6,0.65)] transition-all duration-200 hover:brightness-[1.04] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="mt-0.5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#141A21] px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#1F2937] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#F5C242] dark:text-[#141A21] dark:hover:bg-[#E8B32E]"
                       >
                         {submitting ? (
                           <>
@@ -945,41 +860,35 @@ export function AuthView() {
                       {...PANEL_MOTION}
                       noValidate
                       onSubmit={handleForgotPassword}
-                      className="space-y-4"
+                      className="space-y-3"
                     >
                       <div>
-                        <label htmlFor="forgot-email" className={LABEL_BASE}>
+                        <label htmlFor="forgot-email" className={LABEL_CLASS}>
                           Email Terdaftar
                         </label>
-                        <div className="relative">
-                          <Mail
-                            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                            strokeWidth={1.9}
-                          />
-                          <input
-                            id="forgot-email"
-                            type="email"
-                            autoComplete="email"
-                            inputMode="email"
-                            placeholder="nama@email.com"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            disabled={submitting}
-                            className={INPUT_BASE}
-                            required
-                          />
-                        </div>
+                        <input
+                          id="forgot-email"
+                          type="email"
+                          autoComplete="email"
+                          inputMode="email"
+                          placeholder="nama@email.com"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          disabled={submitting}
+                          className={INPUT_CLASS}
+                          required
+                        />
                       </div>
 
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#FAD05B] to-[#F5C242] px-4 py-3 text-sm font-bold text-[#141A21] shadow-[0_10px_28px_-10px_rgba(217,119,6,0.65)] transition-all duration-200 hover:brightness-[1.04] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#141A21] px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#1F2937] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#F5C242] dark:text-[#141A21] dark:hover:bg-[#E8B32E]"
                       >
                         {submitting ? (
                           <>
                             <Loader2 className="h-4 w-4 animate-spin" />
-                            <span>Mengirim tautan...</span>
+                            <span>Mengirim...</span>
                           </>
                         ) : (
                           <span>Kirim Tautan Reset</span>
@@ -989,37 +898,36 @@ export function AuthView() {
                       <button
                         type="button"
                         onClick={() => switchMode('login')}
-                        className="inline-flex w-full items-center justify-center gap-1.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:text-[#141A21] dark:text-slate-300 dark:hover:text-white"
+                        className="inline-flex w-full items-center justify-center gap-1.5 py-1 text-xs font-semibold text-slate-500 transition-colors hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white"
                       >
                         <ArrowLeft className="h-3.5 w-3.5" />
-                        <span>Kembali ke halaman Masuk</span>
+                        <span>Kembali ke Masuk</span>
                       </button>
                     </motion.form>
                   )}
                 </AnimatePresence>
               </div>
 
-              {/* Pemisah & Login Google */}
               {mode !== 'forgot' && (
                 <>
-                  <div className="my-5 flex items-center gap-3">
-                    <span className="h-px flex-1 bg-slate-900/10 dark:bg-white/[0.12]" />
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                  <div className="my-3.5 flex items-center gap-3">
+                    <span className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
+                    <span className="text-[11px] font-medium text-slate-400">
                       atau
                     </span>
-                    <span className="h-px flex-1 bg-slate-900/10 dark:bg-white/[0.12]" />
+                    <span className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
                   </div>
 
                   <button
                     type="button"
                     onClick={handleGoogleLogin}
                     disabled={submitting || googleLoading}
-                    className="inline-flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-900/[0.12] bg-white/90 px-4 py-2.5 text-sm font-semibold text-[#141A21] shadow-xs transition-all duration-200 hover:bg-white active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.14] dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.11]"
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-[13px] font-semibold text-[#141A21] transition-colors hover:bg-slate-50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/15 dark:bg-[#0D1218] dark:text-slate-100 dark:hover:bg-[#1B232E]"
                   >
                     {googleLoading ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Menghubungkan ke Google...</span>
+                        <span>Menghubungkan...</span>
                       </>
                     ) : (
                       <>
@@ -1033,15 +941,14 @@ export function AuthView() {
                     )}
                   </button>
 
-                  {/* Footer ajakan switch tab */}
-                  <p className="mt-5 text-center text-xs text-slate-600 dark:text-slate-300/85">
+                  <p className="mt-3.5 text-center text-[12px] text-slate-500 dark:text-slate-400">
                     {mode === 'login' ? (
                       <>
                         Belum punya akun?{' '}
                         <button
                           type="button"
                           onClick={() => switchMode('register')}
-                          className="font-bold text-[#B8890D] underline-offset-4 transition-colors hover:underline dark:text-[#F5C242]"
+                          className="font-semibold text-[#141A21] underline decoration-[#F5C242] decoration-2 underline-offset-4 hover:opacity-80 dark:text-[#F5C242] dark:decoration-[#F5C242]/60"
                         >
                           Daftar sekarang
                         </button>
@@ -1052,7 +959,7 @@ export function AuthView() {
                         <button
                           type="button"
                           onClick={() => switchMode('login')}
-                          className="font-bold text-[#B8890D] underline-offset-4 transition-colors hover:underline dark:text-[#F5C242]"
+                          className="font-semibold text-[#141A21] underline decoration-[#F5C242] decoration-2 underline-offset-4 hover:opacity-80 dark:text-[#F5C242] dark:decoration-[#F5C242]/60"
                         >
                           Masuk di sini
                         </button>
@@ -1063,13 +970,8 @@ export function AuthView() {
               )}
             </>
           )}
-        </motion.div>
+        </motion.section>
       </main>
-
-      {/* Footer mikro */}
-      <footer className="relative z-10 pb-5 text-center text-[11px] font-medium text-slate-700/80 dark:text-slate-300/70">
-        © {year} {BRAND_NAME} · Aman &amp; Terenkripsi
-      </footer>
     </div>
   );
 }
