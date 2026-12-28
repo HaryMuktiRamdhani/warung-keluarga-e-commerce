@@ -31,6 +31,40 @@ import { SORT_OPTIONS, sortProducts, type SortKey } from '@/lib/product';
 import { site } from '@/lib/site';
 import type { Product } from '@/lib/types';
 
+function MiniCartBar({ count, total }: { count: number; total: number }) {
+  return (
+    <div
+      role="region"
+      aria-label="Ringkasan keranjang belanja"
+      className="flex items-center justify-between gap-3 rounded-2xl border border-warung-green/35 bg-warung-green-dark/95 px-3.5 py-3 text-white shadow-xl backdrop-blur-md dark:border-emerald-500/25 dark:bg-slate-900/95 sm:px-5 sm:py-3.5"
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-warung-yellow text-warung-green-dark sm:size-11">
+          <ShoppingCart className="size-5" />
+          <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[10px] font-bold leading-none text-white ring-2 ring-warung-green-dark dark:ring-slate-900">
+            {count > 99 ? '99+' : count}
+          </span>
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-xs text-white/75">
+            {count} barang di keranjang
+          </p>
+          <p className="truncate font-mono text-base font-extrabold leading-tight text-white sm:text-lg">
+            {formatRupiah(total)}
+          </p>
+        </div>
+      </div>
+
+      <Link
+        href="/cart"
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-warung-yellow px-4 py-2.5 text-xs font-extrabold text-warung-green-dark shadow-sm transition hover:brightness-105 sm:px-5 sm:text-sm"
+      >
+        Checkout <ArrowRight className="size-4" />
+      </Link>
+    </div>
+  );
+}
+
 export function Catalog({ products }: { products: Product[] }) {
   const { user } = useAuth();
   const { items, count, total } = useCart();
@@ -84,11 +118,19 @@ export function Catalog({ products }: { products: Product[] }) {
         return next;
       });
       try {
-        const res = await apiFetch<{ product_id: string; is_favorite: boolean }>(`/api/favorites/${productId}`, {
-          method: 'POST',
-        });
+        const res = await apiFetch<{ product_id: string; is_favorite: boolean }>(
+          `/api/favorites/${productId}`,
+          { method: 'POST' },
+        );
         toast.success(res.is_favorite ? 'Ditambahkan ke Favorit' : 'Dihapus dari Favorit');
       } catch (e) {
+        // Kembalikan state jika permintaan ke server gagal
+        setFavoriteIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(productId)) next.delete(productId);
+          else next.add(productId);
+          return next;
+        });
         toast.error(errorMessage(e));
       }
     },
@@ -138,6 +180,8 @@ export function Catalog({ products }: { products: Product[] }) {
   const hasActiveFilters =
     query.trim() !== '' || category !== 'semua' || onlyAvailable || onlyFavorites;
 
+  const showMiniCart = items.length > 0 && count > 0;
+
   function resetFilters() {
     setQuery('');
     setCategory('semua');
@@ -149,9 +193,9 @@ export function Catalog({ products }: { products: Product[] }) {
   }
 
   return (
-    <div className="min-h-screen pb-24">
+    <div className="min-h-screen pb-32 lg:pb-28">
       {/* Hero Header Katalog Produk */}
-      <section className="relative overflow-hidden border-b border-line bg-linear-to-b from-warung-green-dark via-warung-green-dark to-warung-paper pb-14 pt-24 text-white dark:to-transparent sm:pb-18 lg:pt-28">
+      <section className="relative overflow-hidden border-b border-line bg-linear-to-b from-warung-green-dark via-warung-green-dark to-warung-paper py-14 text-white dark:to-transparent sm:py-18">
         <div className="container-page">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-2xl space-y-3">
@@ -197,7 +241,7 @@ export function Catalog({ products }: { products: Product[] }) {
           </div>
 
           {/* Pill Filter Kategori Horizontal */}
-          <div className="-mx-4 mt-8 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:flex-wrap sm:px-0">
+          <div className="-mx-4 mt-8 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
             {categories.map((cat) => {
               const active =
                 cat.value === 'semua'
@@ -208,11 +252,10 @@ export function Catalog({ products }: { products: Product[] }) {
                   key={cat.value}
                   type="button"
                   onClick={() => setCategory(cat.value)}
-                  className={`shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition sm:text-sm ${
-                    active
+                  className={`shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition sm:text-sm ${active
                       ? 'bg-warung-yellow text-warung-green-dark shadow-md'
                       : 'bg-white/10 text-white/85 hover:bg-white/20 hover:text-white'
-                  }`}
+                    }`}
                 >
                   {cat.label} <span className="opacity-75">({cat.count})</span>
                 </button>
@@ -223,18 +266,24 @@ export function Catalog({ products }: { products: Product[] }) {
       </section>
 
       {/* Toolbar Filter Lanjutan, Urutan & Mode Tampilan */}
-      <section className="container-page pt-8">
+      <section className="container-page pt-6 sm:pt-8">
+        {/* Bar Checkout Mobile & Tablet (seperti Home, sticky tepat di bawah navbar atas) */}
+        {showMiniCart && (
+          <div className="sticky top-[74px] z-30 mb-5 lg:hidden">
+            <MiniCartBar count={count} total={total} />
+          </div>
+        )}
+
         <div className="card flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center">
           {/* Kiri: Quick Filter Chips & Info Jumlah */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setOnlyAvailable((v) => !v)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                onlyAvailable
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${onlyAvailable
                   ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : 'border-line bg-warung-paper-dim/50 text-warung-ink hover:border-warung-green/40'
-              }`}
+                }`}
             >
               <CheckCircle2 className="size-3.5" /> Stok Tersedia
             </button>
@@ -248,11 +297,10 @@ export function Catalog({ products }: { products: Product[] }) {
                 }
                 setOnlyFavorites((v) => !v);
               }}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                onlyFavorites
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${onlyFavorites
                   ? 'border-rose-500 bg-rose-500/15 text-rose-600 dark:text-rose-300'
                   : 'border-line bg-warung-paper-dim/50 text-warung-ink hover:border-warung-green/40'
-              }`}
+                }`}
             >
               <Heart className={`size-3.5 ${onlyFavorites ? 'fill-current' : ''}`} />
               Favorit {favoriteIds.size > 0 ? `(${favoriteIds.size})` : ''}
@@ -300,11 +348,10 @@ export function Catalog({ products }: { products: Product[] }) {
                   onClick={() => setViewMode('grid')}
                   aria-label="Tampilan grid"
                   title="Tampilan Grid"
-                  className={`cursor-pointer rounded-lg p-1.5 transition ${
-                    viewMode === 'grid'
+                  className={`cursor-pointer rounded-lg p-1.5 transition ${viewMode === 'grid'
                       ? 'bg-warung-green text-white shadow-2xs'
                       : 'text-warung-gray hover:text-warung-ink'
-                  }`}
+                    }`}
                 >
                   <LayoutGrid className="size-4" />
                 </button>
@@ -313,11 +360,10 @@ export function Catalog({ products }: { products: Product[] }) {
                   onClick={() => setViewMode('list')}
                   aria-label="Tampilan daftar"
                   title="Tampilan Daftar Ringkas"
-                  className={`cursor-pointer rounded-lg p-1.5 transition ${
-                    viewMode === 'list'
+                  className={`cursor-pointer rounded-lg p-1.5 transition ${viewMode === 'list'
                       ? 'bg-warung-green text-white shadow-2xs'
                       : 'text-warung-gray hover:text-warung-ink'
-                  }`}
+                    }`}
                 >
                   <List className="size-4" />
                 </button>
@@ -406,31 +452,11 @@ export function Catalog({ products }: { products: Product[] }) {
         onClose={() => setOpenRequestModal(false)}
       />
 
-      {/* Floating Mini-Cart Bar */}
-      {items.length > 0 && count > 0 && (
-        <div className="fixed inset-x-0 bottom-4 z-40 px-4">
-          <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 rounded-2xl border border-warung-green/30 bg-warung-green-dark px-5 py-3.5 text-white shadow-2xl backdrop-blur-md">
-            <div className="flex items-center gap-3">
-              <div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-warung-yellow text-warung-green-dark">
-                <ShoppingCart className="size-5" />
-                <span className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-red-600 font-mono text-[10px] font-bold text-white">
-                  {count}
-                </span>
-              </div>
-              <div>
-                <p className="text-xs text-white/75">{count} barang di keranjang</p>
-                <p className="font-mono text-base font-extrabold text-warung-yellow sm:text-lg">
-                  {formatRupiah(total)}
-                </p>
-              </div>
-            </div>
-
-            <Link
-              href="/cart"
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-warung-yellow px-4 py-2.5 text-xs font-extrabold text-warung-green-dark shadow-sm transition hover:brightness-105 sm:text-sm"
-            >
-              Lihat Keranjang <ArrowRight className="size-4" />
-            </Link>
+      {/* Floating Mini-Cart Bar khusus Desktop (lg+, tidak ada bottom navbar) */}
+      {showMiniCart && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 hidden px-4 lg:block">
+          <div className="pointer-events-auto mx-auto max-w-2xl">
+            <MiniCartBar count={count} total={total} />
           </div>
         </div>
       )}
