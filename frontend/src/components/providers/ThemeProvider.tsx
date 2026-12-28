@@ -12,15 +12,22 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import {
-  THEME_CHANGE_EVENT,
-  THEME_LEGACY_KEYS,
-  THEME_META_COLORS,
-  THEME_STORAGE_KEY,
-  type Theme,
-} from "@/lib/theme";
 
-export type { Theme };
+export type Theme = "light" | "dark";
+
+export const THEME_STORAGE_KEY = "reefite-theme";
+const THEME_LEGACY_KEYS = [
+  "theme",
+  "wmz-theme",
+  "wmz_theme",
+  "kostflow-theme",
+] as const;
+const THEME_CHANGE_EVENT = "reefite-theme-changed";
+
+const THEME_META_COLORS: Record<Theme, string> = {
+  light: "#FFFFFF",
+  dark: "#0F1419",
+};
 
 export type ThemeToggleEvent =
   | ReactMouseEvent<HTMLElement>
@@ -46,7 +53,6 @@ interface ThemeProviderProps {
   storageKey?: string;
 }
 
-// Tipe lokal agar aman di semua versi TypeScript tanpa bentrok lib.dom.d.ts
 interface ViewTransitionLike {
   ready: Promise<void>;
   finished: Promise<void>;
@@ -80,7 +86,7 @@ function readStoredTheme(storageKey: string): Theme | null {
       if (isThemeValue(legacyVal)) return legacyVal;
     }
   } catch {
-    // Abaikan jika localStorage diblokir (private mode / iframe ketat)
+    // Abaikan jika localStorage diblokir
   }
   return null;
 }
@@ -130,8 +136,8 @@ function getOriginCoordinates(event?: ThemeToggleEvent): {
   x: number;
   y: number;
 } {
-  let x = window.innerWidth / 2;
-  let y = 32;
+  const x = window.innerWidth / 2;
+  const y = 32;
 
   if (event) {
     if (
@@ -153,7 +159,6 @@ function getOriginCoordinates(event?: ThemeToggleEvent): {
     }
   }
 
-  // Fallback untuk trigger keyboard / panggilan tanpa argumen event
   const active = document.activeElement;
   if (
     active instanceof Element &&
@@ -184,7 +189,6 @@ export function ThemeProvider({
   const activeTransitionRef = useRef<ViewTransitionLike | null>(null);
   const activeAnimationRef = useRef<Animation | null>(null);
 
-  // Sinkronkan state React dengan class <html> yang dipasang THEME_INIT_SCRIPT
   useEffect(() => {
     const root = document.documentElement;
     const stored = readStoredTheme(storageKey);
@@ -200,14 +204,12 @@ export function ThemeProvider({
     setThemeState(initial);
     setMounted(true);
 
-    // Sinkronisasi antar tab browser
     const onStorage = (e: StorageEvent) => {
       if (e.key !== storageKey || !isThemeValue(e.newValue)) return;
       applyThemeToDom(e.newValue, storageKey, false);
       setThemeState(e.newValue);
     };
 
-    // Ikuti tema OS jika pengguna belum pernah memilih manual
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onMediaChange = (e: MediaQueryListEvent) => {
       if (readStoredTheme(storageKey) !== null) return;
@@ -237,7 +239,6 @@ export function ThemeProvider({
       const isCurrentlyDark = root.classList.contains("dark");
       const nextDark = nextTheme === "dark";
 
-      // Hindari animasi kosong jika tema tujuan sudah aktif
       if (nextDark === isCurrentlyDark) {
         applyThemeToDom(nextTheme, storageKey, true);
         setThemeState(nextTheme);
@@ -254,7 +255,6 @@ export function ThemeProvider({
         return;
       }
 
-      // Ambil koordinat secara sinkron sebelum event synthetic React di-reset
       const { x, y } = getOriginCoordinates(event);
       const endRadius =
         Math.hypot(
@@ -264,7 +264,6 @@ export function ThemeProvider({
 
       const token = ++transitionTokenRef.current;
 
-      // Bersihkan transisi sebelumnya jika user klik cepat berturut-turut
       if (activeAnimationRef.current) {
         try {
           activeAnimationRef.current.cancel();
