@@ -1,7 +1,8 @@
 {
-  "namaWarung": "Warung Mamah Zihan",
+  "namaWarung": "Reefite",
+  "namaGoogleMaps": "Warung Mamah Zihan",
   "slogan": "Lengkap, Dekat, dan Selalu Ramah untuk Warga Sekitar",
-  "deskripsiSingkat": "Warung kelontong keluarga yang melayani kebutuhan sembako, makanan, minuman, dan BBM eceran untuk warga sekitar sejak 2019.",
+  "deskripsiSingkat": "Toko kebutuhan harian yang melayani kebutuhan sembako, makanan, minuman, dan BBM eceran untuk warga sekitar sejak 2019.",
   "alamat": "Jl. Tugu 06 Kp.Pasirhalang, Rt 02 / Rw 02, No Rumah 29, Kecamatan Cisarua, Kab. Bandung Barat, Kota Bandung, Jawa Barat 40551",
   "patokan": "Depan Pabrik Kayu Abah Amay",
   "whatsapp": "6289656259178",
@@ -22,7 +23,7 @@
     "facebook": "https://www.facebook.com/profile.php?id=61573522133173",
     "tiktok": "https://www.tiktok.com/@yayayayayayayaya6767"
   },
-  "mapsEmbedUrl": "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d941.3960124302341!2d107.53185270738892!3d-6.818316250434958!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e68e3944dab5b15%3A0x733f1e2de3ebafbf!2sWarung%20Mamah%20Zihan!5e1!3m2!1sen!2sid!4v1787143529427!5m2!1sen!2sid",
+  "mapsEmbedUrl": "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d941.3960124302341!2d107.53185270738892!2d-6.818316250434958!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e68e3944dab5b15%3A0x733f1e2de3ebafbf!2sWarung%20Mamah%20Zihan!5e1!3m2!1sen!2sid!4v1787143529427!5m2!1sen!2sid",
   "mapsLink": "https://maps.app.goo.gl/zz2Seap8t1Paw3v39",
   "statistik": [
     {
@@ -78,7 +79,7 @@
       "desc": "Persediaan sembako dan kebutuhan harian rutin diperbarui setiap minggu."
     }
   ],
-  "visi": "Menjadi warung keluarga pilihan utama warga sekitar yang terpercaya, lengkap, dan ramah bagi semua kalangan.",
+  "visi": "Menjadi toko kebutuhan harian pilihan utama warga sekitar yang terpercaya, lengkap, dan ramah bagi semua kalangan.",
   "misi": [
     "Menyediakan kebutuhan sehari-hari dengan harga yang wajar dan transparan.",
     "Memberikan pelayanan yang ramah dan cepat kepada setiap pelanggan.",
