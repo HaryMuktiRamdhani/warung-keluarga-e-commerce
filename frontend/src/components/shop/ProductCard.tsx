@@ -1,333 +1,452 @@
 'use client';
 
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Eye, Heart, ImageOff, Loader2, Minus, Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Eye, Heart, Minus, Package, Plus } from 'lucide-react';
 import { useCart } from '@/components/providers/CartProvider';
+import { useToast } from '@/components/providers/ToastProvider';
+import { flyToCart } from '@/lib/flyToCart';
 import { formatRupiah } from '@/lib/format';
-import { BADGES, stockInfo } from '@/lib/product';
 import type { Product } from '@/lib/types';
+
+export interface ProductCardProps {
+  product: Product;
+  index?: number;
+  layout?: 'grid' | 'list';
+  onView?: (product: Product) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
+}
+
+type ExtendedProduct = Product & {
+  image_url?: string | null;
+  unit?: string | null;
+  price?: number | null;
+  is_best_seller?: boolean | null;
+  is_bestseller?: boolean | null;
+  is_featured?: boolean | null;
+  sold_count?: number | null;
+};
+
+type CartItemShape = {
+  id?: string;
+  product_id?: string;
+  quantity?: number;
+  product?: { id?: string };
+};
+
+type CartAdapter = {
+  items?: CartItemShape[];
+  addItem?: (product: Product, qty?: number) => unknown;
+  add?: (product: Product, qty?: number) => unknown;
+  addToCart?: (product: Product, qty?: number) => unknown;
+  updateQuantity?: (productId: string, qty: number) => unknown;
+  updateQty?: (productId: string, qty: number) => unknown;
+  setQty?: (productId: string, qty: number) => unknown;
+  removeItem?: (productId: string) => unknown;
+  remove?: (productId: string) => unknown;
+};
 
 export function ProductCard({
   product,
+  layout = 'grid',
   onView,
   isFavorite = false,
   onToggleFavorite,
-  layout = 'grid',
-  index = 0,
-}: {
-  product: Product;
-  onView: (p: Product) => void;
-  isFavorite?: boolean;
-  onToggleFavorite?: () => void;
-  layout?: 'grid' | 'list';
-  index?: number;
-}) {
-  const { items, addItem, setQuantity, removeItem } = useCart();
-  const [busy, setBusy] = useState(false);
-  const [broken, setBroken] = useState(false);
+}: ProductCardProps) {
+  const cart = useCart() as unknown as CartAdapter;
+  const toast = useToast();
 
-  const soldOut = product.stock <= 0;
-  const stock = stockInfo(product.stock);
-  const badge = product.badge ? BADGES[product.badge] : null;
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const mediaBoxRef = useRef<HTMLButtonElement | null>(null);
+  const [imgError, setImgError] = useState(false);
 
-  // Cari item di keranjang berdasarkan product_id atau product.id
-  const cartItem = items.find((i) => i.product_id === product.id || i.product.id === product.id);
-  const qtyInCart = cartItem?.quantity ?? 0;
+  const ext = product as ExtendedProduct;
+  const imageUrl = ext.image_url?.trim() || null;
+  const unitLabel = ext.unit?.trim() || 'pcs';
+  const price = Number(ext.price ?? 0);
+  const stock = Number(product.stock ?? 0);
+  const isOutOfStock = stock <= 0;
+  const isLowStock = stock > 0 && stock <= 5;
+  const isBestSeller = Boolean(
+    ext.is_best_seller || ext.is_bestseller || ext.is_featured || (ext.sold_count ?? 0) >= 5,
+  );
 
-  async function handleAdd() {
-    if (soldOut || busy) return;
-    setBusy(true);
-    await addItem(product, 1);
-    setBusy(false);
-  }
+  useEffect(() => {
+    setImgError(false);
+  }, [imageUrl]);
 
-  async function handleStep(delta: number) {
-    if (!cartItem || busy) return;
-    setBusy(true);
-    const nextQty = qtyInCart + delta;
-    if (nextQty <= 0) {
-      await removeItem(cartItem.id);
-    } else {
-      await setQuantity(cartItem.id, nextQty);
+  const cartItem = (cart.items ?? []).find(
+    (it) => it.product_id === product.id || it.product?.id === product.id || it.id === product.id,
+  );
+  const qty = Number(cartItem?.quantity ?? 0);
+
+  function callAdd() {
+    if (typeof cart.addItem === 'function') {
+      cart.addItem(product, 1);
+      return true;
     }
-    setBusy(false);
+    if (typeof cart.add === 'function') {
+      cart.add(product, 1);
+      return true;
+    }
+    if (typeof cart.addToCart === 'function') {
+      cart.addToCart(product, 1);
+      return true;
+    }
+    return false;
   }
 
-  // Mode List Ringkas (Horizontal)
+  function callUpdate(nextQty: number) {
+    if (nextQty <= 0) {
+      if (typeof cart.removeItem === 'function') {
+        cart.removeItem(product.id);
+        return;
+      }
+      if (typeof cart.remove === 'function') {
+        cart.remove(product.id);
+        return;
+      }
+    }
+    if (typeof cart.updateQuantity === 'function') {
+      cart.updateQuantity(product.id, nextQty);
+    } else if (typeof cart.updateQty === 'function') {
+      cart.updateQty(product.id, nextQty);
+    } else if (typeof cart.setQty === 'function') {
+      cart.setQty(product.id, nextQty);
+    } else if (nextQty > qty) {
+      callAdd();
+    }
+  }
+
+  function triggerFlyAnimation(triggerBtn?: HTMLElement | null) {
+    flyToCart({
+      sourceEl: imgRef.current ?? mediaBoxRef.current,
+      fallbackEl: triggerBtn ?? null,
+      imageSrc: !imgError ? imageUrl : null,
+      duration: 640,
+    });
+  }
+
+  function handleAdd(e: React.MouseEvent<HTMLButtonElement>) {
+    e.stopPropagation();
+    if (isOutOfStock) return;
+    if (qty >= stock) {
+      toast.info(`Stok ${product.name} sudah maksimal (${stock})`);
+      return;
+    }
+
+    const ok = callAdd();
+    if (!ok) {
+      toast.error('Tidak dapat menambahkan ke keranjang');
+      return;
+    }
+    triggerFlyAnimation(e.currentTarget);
+  }
+
+  function handleIncrement(e: React.MouseEvent<HTMLButtonElement>) {
+    e.stopPropagation();
+    if (qty >= stock) {
+      toast.info(`Stok ${product.name} sudah maksimal (${stock})`);
+      return;
+    }
+    callUpdate(qty + 1);
+    triggerFlyAnimation(e.currentTarget);
+  }
+
+  function handleDecrement(e: React.MouseEvent<HTMLButtonElement>) {
+    e.stopPropagation();
+    callUpdate(qty - 1);
+  }
+
+  function handleView() {
+    onView?.(product);
+  }
+
+  const badge = isOutOfStock
+    ? {
+        label: 'Habis',
+        className: 'bg-slate-800/90 text-white',
+      }
+    : isLowStock
+      ? {
+          label: `Sisa ${stock}`,
+          className: 'bg-amber-500 text-white',
+        }
+      : isBestSeller
+        ? {
+            label: 'Terlaris',
+            className: 'bg-warung-yellow text-warung-green-dark',
+          }
+        : null;
+
+  /* ==================== MODE LIST (Ringkas Horizontal) ==================== */
   if (layout === 'list') {
     return (
-      <motion.article
-        initial={{ opacity: 0, y: 12 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.08 }}
-        transition={{ duration: 0.32, delay: Math.min(index * 0.03, 0.2), ease: [0.22, 1, 0.36, 1] }}
-        className="group flex items-center gap-3.5 rounded-2xl border border-black/[0.07] bg-white p-3 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] transition-[border-color,box-shadow] duration-200 hover:border-[#F5C242]/60 hover:shadow-[0_12px_28px_-10px_rgba(15,23,42,0.12)] dark:border-white/[0.08] dark:bg-[#171F28] dark:shadow-[0_4px_16px_-6px_rgba(0,0,0,0.4)] dark:hover:border-[#F5C242]/50 sm:gap-4 sm:p-4"
-      >
-        <div
-          onClick={() => onView(product)}
-          className="relative size-22 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-[#F7F8FA] dark:bg-[#111820] sm:size-24"
+      <article className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition duration-200 hover:border-warung-green/45 hover:shadow-sm sm:p-3">
+        <button
+          ref={mediaBoxRef}
+          type="button"
+          onClick={handleView}
+          aria-label={`Lihat detail ${product.name}`}
+          className="relative size-20 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-white p-1.5 sm:size-22"
         >
-          {product.image_url && !broken ? (
+          {imageUrl && !imgError ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={product.image_url}
+              ref={imgRef}
+              src={imageUrl}
               alt={product.name}
               loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={() => setBroken(true)}
-              className={`size-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05] ${soldOut ? 'grayscale' : ''}`}
+              onError={() => setImgError(true)}
+              className="size-full object-contain transition-transform duration-300 motion-safe:group-hover:scale-105"
             />
           ) : (
-            <div className="grid size-full place-items-center text-slate-400">
-              <ImageOff className="size-7" />
-            </div>
+            <span className="grid size-full place-items-center text-slate-300">
+              <Package className="size-7" />
+            </span>
           )}
-          {soldOut && (
-            <span className="absolute inset-0 grid place-items-center bg-slate-950/60 text-[10px] font-bold text-white">
+          {isOutOfStock && (
+            <span className="absolute inset-0 grid place-items-center bg-slate-900/45 text-[10px] font-bold uppercase tracking-wide text-white">
               Habis
             </span>
           )}
-        </div>
+        </button>
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
-              {product.category}
+          <div className="flex items-start justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleView}
+              className="line-clamp-2 cursor-pointer text-left font-display text-sm font-semibold leading-snug text-warung-ink hover:text-brand"
+            >
+              {product.name}
+            </button>
+            {onToggleFavorite && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFavorite();
+                }}
+                aria-label={isFavorite ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                className={`grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border transition active:scale-90 ${
+                  isFavorite
+                    ? 'border-rose-500/30 bg-rose-500 text-white'
+                    : 'border-line bg-warung-paper-dim/60 text-warung-gray hover:text-rose-500'
+                }`}
+              >
+                <Heart className={`size-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+              </button>
+            )}
+          </div>
+
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-warung-gray">
+            <span>{unitLabel}</span>
+            <span>·</span>
+            <span className={isOutOfStock ? 'text-rose-500' : isLowStock ? 'text-amber-500' : 'text-emerald-600 dark:text-emerald-400'}>
+              {isOutOfStock ? 'Habis' : `Stok ${stock}`}
             </span>
-            {badge && (
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.className}`}>
+            {badge && !isOutOfStock && (
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${badge.className}`}>
                 {badge.label}
               </span>
             )}
           </div>
 
-          <h3
-            onClick={() => onView(product)}
-            className="mt-0.5 line-clamp-1 cursor-pointer font-display text-sm font-semibold text-[#141A21] transition-colors hover:text-[#B8890D] dark:text-slate-100 dark:hover:text-[#F5C242] sm:text-base"
-          >
-            {product.name}
-          </h3>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <p className="truncate font-mono text-sm font-extrabold text-warung-ink sm:text-[15px]">
+              {formatRupiah(price)}
+            </p>
 
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-            <span className="font-mono text-base font-bold tabular-nums text-[#141A21] dark:text-white">
-              {formatRupiah(product.price)}
-              <span className="ml-1 text-[11px] font-normal text-slate-500 dark:text-slate-400">/{product.unit}</span>
-            </span>
-            {!soldOut && (
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                <span className={`size-1.5 rounded-full ${stock.dotClass}`} aria-hidden="true" />
-                <span className="tabular-nums">Sisa {product.stock}</span>
+            {isOutOfStock ? (
+              <span className="rounded-full bg-warung-paper-dim px-3 py-1.5 text-[11px] font-semibold text-warung-gray">
+                Habis
               </span>
+            ) : qty > 0 ? (
+              <div className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-warung-green p-0.5 text-white shadow-xs">
+                <button
+                  type="button"
+                  onClick={handleDecrement}
+                  aria-label="Kurangi jumlah"
+                  className="grid size-7 cursor-pointer place-items-center rounded-full transition hover:bg-white/15 active:scale-90"
+                >
+                  <Minus className="size-3.5 stroke-[2.5]" />
+                </button>
+                <span className="min-w-5 text-center font-mono text-xs font-bold tabular-nums">{qty}</span>
+                <button
+                  type="button"
+                  onClick={handleIncrement}
+                  aria-label="Tambah jumlah"
+                  className="grid size-7 cursor-pointer place-items-center rounded-full transition hover:bg-white/15 active:scale-90"
+                >
+                  <Plus className="size-3.5 stroke-[2.5]" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleAdd}
+                aria-label={`Tambah ${product.name} ke keranjang`}
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-warung-green px-3.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-600 active:scale-95"
+              >
+                <Plus className="size-3.5 stroke-[2.5]" /> Keranjang
+              </button>
             )}
           </div>
         </div>
-
-        <div className="flex shrink-0 flex-col items-end gap-2">
-          {onToggleFavorite && (
-            <button
-              type="button"
-              onClick={onToggleFavorite}
-              aria-label={isFavorite ? `Hapus ${product.name} dari favorit` : `Simpan ${product.name} ke favorit`}
-              className={`flex size-8 cursor-pointer items-center justify-center rounded-full border transition-colors ${
-                isFavorite
-                  ? 'border-rose-500/30 bg-rose-500 text-white'
-                  : 'border-black/[0.08] bg-[#F7F8FA] text-slate-500 hover:text-rose-500 dark:border-white/10 dark:bg-[#111820] dark:text-slate-300'
-              }`}
-            >
-              <Heart size={14} className={isFavorite ? 'fill-current' : ''} />
-            </button>
-          )}
-
-          {qtyInCart > 0 && !soldOut ? (
-            <div className="flex h-9 items-center justify-between gap-1 rounded-xl border border-[#F5C242]/60 bg-[#F5C242]/12 p-1">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleStep(-1)}
-                aria-label="Kurangi jumlah"
-                className="flex size-7 cursor-pointer items-center justify-center rounded-lg bg-white text-[#141A21] shadow-2xs transition-colors hover:bg-[#F5C242] dark:bg-[#141B22] dark:text-white dark:hover:bg-[#F5C242] dark:hover:text-[#141A21]"
-              >
-                <Minus className="size-3.5" />
-              </button>
-              <span className="min-w-6 text-center font-mono text-xs font-bold tabular-nums text-[#141A21] dark:text-white">
-                {qtyInCart}
-              </span>
-              <button
-                type="button"
-                disabled={busy || qtyInCart >= product.stock}
-                onClick={() => handleStep(1)}
-                aria-label="Tambah jumlah"
-                className="flex size-7 cursor-pointer items-center justify-center rounded-lg bg-white text-[#141A21] shadow-2xs transition-colors hover:bg-[#F5C242] disabled:opacity-40 dark:bg-[#141B22] dark:text-white dark:hover:bg-[#F5C242] dark:hover:text-[#141A21]"
-              >
-                <Plus className="size-3.5" />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={soldOut || busy}
-              className="inline-flex h-9 cursor-pointer items-center justify-center gap-1 rounded-xl bg-[#F5C242] px-3.5 text-xs font-semibold text-[#141A21] transition-colors hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : !soldOut && <Plus className="size-3.5" />}
-              <span>{soldOut ? 'Habis' : 'Keranjang'}</span>
-            </button>
-          )}
-        </div>
-      </motion.article>
+      </article>
     );
   }
 
-  // Mode Grid Kartu (Default)
+  /* ==================== MODE GRID (Ringkas Ala Tazaj Mart) ==================== */
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.08 }}
-      transition={{ duration: 0.42, delay: Math.min(index * 0.04, 0.24), ease: [0.22, 1, 0.36, 1] }}
-      className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-black/[0.07] bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-[#F5C242]/60 hover:shadow-[0_14px_34px_-10px_rgba(15,23,42,0.14)] dark:border-white/[0.08] dark:bg-[#171F28] dark:shadow-[0_4px_16px_-6px_rgba(0,0,0,0.4)] dark:hover:border-[#F5C242]/50 dark:hover:shadow-[0_16px_38px_-10px_rgba(0,0,0,0.6)]"
-    >
-      {/* Area Gambar (Bersih tanpa gerigi receipt) */}
-      <div
-        onClick={() => onView(product)}
-        className="relative aspect-[4/3] w-full cursor-pointer overflow-hidden bg-[#F7F8FA] dark:bg-[#111820]"
-      >
-        {product.image_url && !broken ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={product.image_url}
-            alt={product.name}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onError={() => setBroken(true)}
-            className={`size-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05] ${soldOut ? 'grayscale' : ''}`}
-          />
-        ) : (
-          <div className="grid size-full place-items-center text-slate-400">
-            <ImageOff className="size-10" />
-          </div>
-        )}
+    <article className="group flex h-full flex-col rounded-2xl border border-line bg-surface p-2 transition duration-200 hover:border-warung-green/45 hover:shadow-md sm:p-2.5">
+      {/* Area Gambar Persegi Bersih */}
+      <div className="relative">
+        <button
+          ref={mediaBoxRef}
+          type="button"
+          onClick={handleView}
+          aria-label={`Lihat detail ${product.name}`}
+          className="relative block aspect-square w-full cursor-pointer overflow-hidden rounded-xl bg-white p-2 sm:p-2.5"
+        >
+          {imageUrl && !imgError ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              ref={imgRef}
+              src={imageUrl}
+              alt={product.name}
+              loading="lazy"
+              onError={() => setImgError(true)}
+              className={`size-full object-contain transition-transform duration-300 motion-safe:group-hover:scale-105 ${
+                isOutOfStock ? 'opacity-50 grayscale' : ''
+              }`}
+            />
+          ) : (
+            <span className="grid size-full place-items-center text-slate-300">
+              <Package className="size-9" />
+            </span>
+          )}
+        </button>
 
+        {/* Badge Status Ringkas Kiri Atas */}
         {badge && (
           <span
-            className={`absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide ${badge.className}`}
+            className={`pointer-events-none absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold leading-tight shadow-xs ${badge.className}`}
           >
             {badge.label}
           </span>
         )}
 
-        {soldOut && (
-          <span className="absolute inset-0 grid place-items-center bg-slate-950/55 text-xs font-bold tracking-wide text-white backdrop-blur-[1px] sm:text-sm">
-            Stok Habis
-          </span>
-        )}
-
-        {/* Tombol Favorit & Quick View (Frosted Glass) */}
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="absolute right-2.5 top-2.5 flex flex-col gap-1.5"
-        >
+        {/* Tombol Favorit & Quick-View Kanan Atas */}
+        <div className="absolute right-2 top-2 flex flex-col gap-1.5">
           {onToggleFavorite && (
             <button
               type="button"
-              onClick={onToggleFavorite}
-              aria-label={isFavorite ? `Hapus ${product.name} dari favorit` : `Simpan ${product.name} ke favorit`}
-              className={`flex size-8 cursor-pointer items-center justify-center rounded-full shadow-xs backdrop-blur-md transition-colors ${
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFavorite();
+              }}
+              aria-label={isFavorite ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+              className={`grid size-7 cursor-pointer place-items-center rounded-full shadow-xs backdrop-blur-xs transition active:scale-90 sm:size-7.5 ${
                 isFavorite
                   ? 'bg-rose-500 text-white'
-                  : 'bg-white/88 text-slate-600 hover:text-rose-500 dark:bg-slate-900/75 dark:text-slate-200 dark:hover:text-rose-400'
+                  : 'bg-white/90 text-slate-500 ring-1 ring-slate-200/80 hover:text-rose-500'
               }`}
             >
-              <Heart size={15} className={isFavorite ? 'fill-current' : ''} />
+              <Heart className={`size-3.5 ${isFavorite ? 'fill-current' : ''}`} />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => onView(product)}
-            aria-label={`Lihat detail ${product.name}`}
-            className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-white/88 text-slate-600 shadow-xs backdrop-blur-md transition-[opacity,color] duration-200 hover:text-[#141A21] dark:bg-slate-900/75 dark:text-slate-200 dark:hover:text-white sm:opacity-0 sm:group-hover:opacity-100"
-          >
-            <Eye size={15} />
-          </button>
+          {onView && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleView();
+              }}
+              aria-label={`Intip detail ${product.name}`}
+              className="hidden size-7.5 cursor-pointer place-items-center rounded-full bg-white/90 text-slate-600 opacity-0 shadow-xs ring-1 ring-slate-200/80 transition hover:text-emerald-600 group-hover:opacity-100 sm:grid"
+            >
+              <Eye className="size-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Area Info */}
-      <div className="flex flex-1 flex-col p-3.5 sm:p-4">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
-          {product.category}
-        </span>
-
-        <h3
-          onClick={() => onView(product)}
-          className="mt-1 line-clamp-2 min-h-[2.45rem] cursor-pointer font-display text-[13.5px] font-semibold leading-snug text-[#141A21] transition-colors hover:text-[#B8890D] dark:text-slate-100 dark:hover:text-[#F5C242] sm:text-[15px]"
+      {/* Konten Ringkas */}
+      <div className="flex flex-1 flex-col px-0.5 pt-2">
+        <button
+          type="button"
+          onClick={handleView}
+          className="line-clamp-2 min-h-[2.45em] cursor-pointer text-left font-display text-[13px] font-semibold leading-snug text-warung-ink transition-colors hover:text-brand sm:text-sm"
         >
           {product.name}
-        </h3>
+        </button>
 
-        <div className="mt-2 flex items-baseline gap-1">
-          <span className="font-mono text-base font-bold tracking-tight tabular-nums text-[#141A21] dark:text-white sm:text-[18px]">
-            {formatRupiah(product.price)}
+        {/* Baris Meta: Unit & Stok */}
+        <div className="mt-1 flex items-center justify-between gap-1.5 text-[11px] text-warung-gray">
+          <span className="truncate">{unitLabel}</span>
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 font-medium ${
+              isOutOfStock
+                ? 'text-rose-500'
+                : isLowStock
+                  ? 'text-amber-500'
+                  : 'text-emerald-600 dark:text-emerald-400'
+            }`}
+          >
+            <span
+              className={`size-1.5 rounded-full ${
+                isOutOfStock ? 'bg-rose-500' : isLowStock ? 'bg-amber-500' : 'bg-emerald-500'
+              }`}
+            />
+            {isOutOfStock ? 'Habis' : `Sisa ${stock}`}
           </span>
-          <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">/{product.unit}</span>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold ${stock.className}`}>
-            <span className={`size-1.5 rounded-full ${stock.dotClass}`} aria-hidden="true" />
-            {stock.label}
-          </span>
-          {!soldOut && (
-            <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-              Sisa {product.stock}
+        {/* Baris Bawah: Harga Tegas + Tombol Bulat (+) / Stepper */}
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
+          <p className="truncate font-mono text-[13.5px] font-extrabold leading-none text-warung-ink sm:text-[15px]">
+            {formatRupiah(price)}
+          </p>
+
+          {isOutOfStock ? (
+            <span className="shrink-0 rounded-full bg-warung-paper-dim px-2.5 py-1 text-[10px] font-bold text-warung-gray">
+              Habis
             </span>
-          )}
-        </div>
-
-        {/* Aksi Bawah */}
-        <div className="mt-auto pt-3">
-          {qtyInCart > 0 && !soldOut ? (
-            <div className="flex h-10 items-center justify-between rounded-xl border border-[#F5C242]/60 bg-[#F5C242]/12 p-1">
+          ) : qty > 0 ? (
+            <div className="inline-flex h-8.5 shrink-0 items-center gap-0.5 rounded-full bg-warung-green p-0.5 text-white shadow-xs">
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => handleStep(-1)}
-                aria-label="Kurangi jumlah"
-                className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-white text-[#141A21] shadow-2xs transition-colors hover:bg-[#F5C242] dark:bg-[#141B22] dark:text-white dark:hover:bg-[#F5C242] dark:hover:text-[#141A21]"
+                onClick={handleDecrement}
+                aria-label={`Kurangi ${product.name}`}
+                className="grid size-7 cursor-pointer place-items-center rounded-full transition hover:bg-white/15 active:scale-90"
               >
-                <Minus className="size-4" />
+                <Minus className="size-3.5 stroke-[2.5]" />
               </button>
-              <span className="font-mono text-xs font-bold tabular-nums text-[#141A21] dark:text-white sm:text-sm">
-                {qtyInCart}
-              </span>
+              <span className="min-w-4 text-center font-mono text-xs font-bold tabular-nums">{qty}</span>
               <button
                 type="button"
-                disabled={busy || qtyInCart >= product.stock}
-                onClick={() => handleStep(1)}
-                aria-label="Tambah jumlah"
-                className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-white text-[#141A21] shadow-2xs transition-colors hover:bg-[#F5C242] disabled:opacity-40 dark:bg-[#141B22] dark:text-white dark:hover:bg-[#F5C242] dark:hover:text-[#141A21]"
+                onClick={handleIncrement}
+                aria-label={`Tambah ${product.name}`}
+                className="grid size-7 cursor-pointer place-items-center rounded-full transition hover:bg-white/15 active:scale-90"
               >
-                <Plus className="size-4" />
+                <Plus className="size-3.5 stroke-[2.5]" />
               </button>
             </div>
           ) : (
             <button
               type="button"
               onClick={handleAdd}
-              disabled={soldOut || busy}
-              className="flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#F5C242] text-xs font-semibold text-[#141A21] transition-colors hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+              title="Tambah ke keranjang"
+              aria-label={`Tambah ${product.name} ke keranjang`}
+              className="grid size-8.5 shrink-0 cursor-pointer place-items-center rounded-full bg-warung-green text-white shadow-sm transition duration-150 hover:scale-105 hover:bg-emerald-600 active:scale-90 sm:size-9"
             >
-              {busy ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                !soldOut && <Plus className="size-4 shrink-0" />
-              )}
-              <span>{soldOut ? 'Stok Habis' : 'Keranjang'}</span>
+              <Plus className="size-4.5 stroke-[2.6]" />
             </button>
           )}
         </div>
       </div>
-    </motion.article>
+    </article>
   );
 }

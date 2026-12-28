@@ -792,7 +792,7 @@ export function Navbar() {
               </button>
             </div>
 
-            {/* Keranjang */}
+            {/* Keranjang (Target Animasi Fly-to-Cart Desktop) */}
             <Link
               href="/cart"
               aria-label="Keranjang belanja"
@@ -801,10 +801,16 @@ export function Navbar() {
               }`}
               aria-current={isActive("/cart") ? "page" : undefined}
             >
-              <span className="relative flex items-center justify-center">
+              <span
+                data-cart-target="true"
+                className="relative flex items-center justify-center"
+              >
                 <ShoppingCart className="h-[18px] w-[18px] stroke-[1.75]" />
                 {count > 0 && (
-                  <span className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold leading-none text-white">
+                  <span
+                    data-cart-badge="true"
+                    className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold leading-none text-white"
+                  >
                     {count > 99 ? "99+" : count}
                   </span>
                 )}
@@ -1001,7 +1007,7 @@ export function Navbar() {
             )}
           </div>
 
-          {/* Dropdown Notifikasi (dirender di level nav agar tetap berfungsi dari dropdown Profil di 1024–1279px) */}
+          {/* Dropdown Notifikasi */}
           <AnimatePresence>
             {activeDropdown === "notif" && (
               <motion.div
@@ -1069,14 +1075,19 @@ export function Navbar() {
               )}
             </button>
 
+            {/* Target Animasi Fly-to-Cart Mobile */}
             <Link
               href="/cart"
+              data-cart-target="true"
               aria-label="Keranjang belanja"
               className="relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full text-slate-700 transition-colors hover:bg-slate-900/5 dark:text-white/85 dark:hover:bg-white/10"
             >
               <ShoppingCart className="h-[18px] w-[18px] stroke-[1.75]" />
               {count > 0 && (
-                <span className="absolute right-0 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold leading-none text-white">
+                <span
+                  data-cart-badge="true"
+                  className="absolute right-0 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold leading-none text-white"
+                >
                   {count > 99 ? "99+" : count}
                 </span>
               )}
