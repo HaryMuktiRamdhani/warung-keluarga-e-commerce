@@ -230,19 +230,27 @@ export function Navbar() {
   const [notifReady, setNotifReady] = useState(false);
   const [prefs, setPrefs] = useState<UserPrefs>(DEFAULT_PREFS);
   const [pillStyle, setPillStyle] = useState<CSSProperties>({ opacity: 0 });
+  const [dockPillStyle, setDockPillStyle] = useState<CSSProperties>({ opacity: 0 });
 
   const desktopBarRef = useRef<HTMLDivElement>(null);
   const mobileBarRef = useRef<HTMLDivElement>(null);
   const mobileShellRef = useRef<HTMLDivElement>(null);
+  const dockBarRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLElement>(null);
+  const dockMenuRef = useRef<HTMLElement>(null);
+
   const desktopFilterRef = useRef<SVGFilterElement>(null);
   const desktopFeImgRef = useRef<SVGFEImageElement>(null);
   const mobileFilterRef = useRef<SVGFilterElement>(null);
   const mobileFeImgRef = useRef<SVGFEImageElement>(null);
+  const dockFilterRef = useRef<SVGFilterElement>(null);
+  const dockFeImgRef = useRef<SVGFEImageElement>(null);
 
   const desktopLensCacheRef = useRef({ w: 0, h: 0 });
   const mobileLensCacheRef = useRef({ w: 0, h: 0 });
+  const dockLensCacheRef = useRef({ w: 0, h: 0 });
   const currentPillIndexRef = useRef<number>(-1);
+  const currentDockIndexRef = useRef<number>(-1);
 
   const storageKey = `wmz_read_notifs_${user?.id ?? "guest"}`;
   const isDark = mounted && theme === "dark";
@@ -262,7 +270,19 @@ export function Navbar() {
   const isPromoActive =
     isActive("/promo") || isActive("/voucher") || isActive("/paket-hemat");
 
-  // Index menu aktif: 0=Home, 1=Produk, 2=BBM, 3=Promo, 4=Lokasi, 5=Favorit
+  // 5 halaman utama untuk floating bottom dock mobile
+  const dockItems = useMemo(
+    () => [
+      { href: "/", label: "Home", icon: Home, active: isActive("/") },
+      { href: "/produk", label: "Produk", icon: Package, active: isProdukActive },
+      { href: "/bbm-eceran", label: "BBM", icon: Fuel, active: isActive("/bbm-eceran") },
+      { href: "/promo", label: "Promo", icon: Tag, active: isPromoActive },
+      { href: "/lokasi", label: "Lokasi", icon: MapPin, active: isActive("/lokasi") },
+    ],
+    [isActive, isProdukActive, isPromoActive]
+  );
+
+  // Index menu aktif desktop: 0=Home, 1=Produk, 2=BBM, 3=Promo, 4=Lokasi, 5=Favorit
   const activeIndex = useMemo(() => {
     if (isActive("/")) return 0;
     if (isProdukActive) return 1;
@@ -272,6 +292,12 @@ export function Navbar() {
     if (isActive("/favorit")) return 5;
     return -1;
   }, [isActive, isProdukActive, isPromoActive]);
+
+  // Index menu aktif bottom dock mobile (0..4)
+  const activeDockIndex = useMemo(
+    () => dockItems.findIndex((item) => item.active),
+    [dockItems]
+  );
 
   const restingIndex = useMemo(() => {
     if (activeDropdown === "produk") return 1;
@@ -298,16 +324,40 @@ export function Navbar() {
     });
   }, []);
 
-  // Sinkronkan posisi pill saat route / dropdown berubah
+  const placeDockPill = useCallback((idx: number) => {
+    currentDockIndexRef.current = idx;
+    const menu = dockMenuRef.current;
+    if (!menu || idx < 0) {
+      setDockPillStyle((prev) => (prev.opacity === 0 ? prev : { ...prev, opacity: 0 }));
+      return;
+    }
+    const el = menu.querySelector<HTMLElement>(`[data-d="${idx}"]`);
+    if (!el || el.offsetWidth === 0) {
+      setDockPillStyle((prev) => (prev.opacity === 0 ? prev : { ...prev, opacity: 0 }));
+      return;
+    }
+    setDockPillStyle({
+      opacity: 1,
+      width: `${el.offsetWidth}px`,
+      transform: `translateX(${el.offsetLeft}px)`,
+    });
+  }, []);
+
+  // Sinkronkan posisi pill desktop & bottom dock saat route / dropdown berubah
   useEffect(() => {
     placePill(restingIndex);
   }, [restingIndex, placePill]);
+
+  useEffect(() => {
+    placeDockPill(activeDockIndex);
+  }, [activeDockIndex, placeDockPill]);
 
   // Pasang ResizeObserver untuk indikator pill & peta pembiasan SVG Chromium
   useEffect(() => {
     if (!mounted) return;
     const raf = window.requestAnimationFrame(() => {
       placePill(restingIndex);
+      placeDockPill(activeDockIndex);
       buildLensMap(
         desktopBarRef.current,
         desktopFilterRef.current,
@@ -319,6 +369,12 @@ export function Navbar() {
         mobileFilterRef.current,
         mobileFeImgRef.current,
         mobileLensCacheRef.current
+      );
+      buildLensMap(
+        dockBarRef.current,
+        dockFilterRef.current,
+        dockFeImgRef.current,
+        dockLensCacheRef.current
       );
     });
 
@@ -350,18 +406,39 @@ export function Navbar() {
         ro.observe(mobileBarRef.current, { box: "border-box" });
         observers.push(ro);
       }
+      if (dockBarRef.current) {
+        const ro = new ResizeObserver(() => {
+          placeDockPill(currentDockIndexRef.current);
+          buildLensMap(
+            dockBarRef.current,
+            dockFilterRef.current,
+            dockFeImgRef.current,
+            dockLensCacheRef.current
+          );
+        });
+        ro.observe(dockBarRef.current, { box: "border-box" });
+        observers.push(ro);
+      }
     }
 
     if (typeof document !== "undefined" && "fonts" in document) {
       document.fonts.ready
         .then(() => {
           placePill(currentPillIndexRef.current);
+          placeDockPill(currentDockIndexRef.current);
           desktopLensCacheRef.current = { w: 0, h: 0 };
+          dockLensCacheRef.current = { w: 0, h: 0 };
           buildLensMap(
             desktopBarRef.current,
             desktopFilterRef.current,
             desktopFeImgRef.current,
             desktopLensCacheRef.current
+          );
+          buildLensMap(
+            dockBarRef.current,
+            dockFilterRef.current,
+            dockFeImgRef.current,
+            dockLensCacheRef.current
           );
         })
         .catch(() => undefined);
@@ -548,15 +625,14 @@ export function Navbar() {
 
   const displayName = profile?.full_name || user?.email || "";
   const firstName = displayName.trim().split(" ")[0] || "Akun";
-  const initials = (
+  const initials =
     displayName
       .trim()
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
       .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || "U"
-  );
+      .join("") || "U";
   const avatarUrl =
     (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null;
 
@@ -570,6 +646,16 @@ export function Navbar() {
     setMobileOpen(false);
     setMobileNotifOpen(false);
   }, [pathname]);
+
+  // Kunci scroll body saat burger drawer mobile terbuka
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileOpen]);
 
   // Tutup dropdown/drawer saat klik di luar area atau tekan Escape
   useEffect(() => {
@@ -718,8 +804,8 @@ export function Navbar() {
   );
 
   return (
-    <header className="kf-nav">
-      {/* Filter pembiasan kaca SVG (Chromium — identik 1:1 dengan KostFlow) */}
+    <>
+      {/* Filter pembiasan kaca SVG (Chromium — 1:1 KostFlow untuk Desktop, Mobile Top & Bottom Dock) */}
       <svg
         width="0"
         height="0"
@@ -772,553 +858,54 @@ export function Navbar() {
             yChannelSelector="G"
           />
         </filter>
+        <filter
+          ref={dockFilterRef}
+          id="kf-lens-dock"
+          x="0"
+          y="0"
+          filterUnits="userSpaceOnUse"
+          colorInterpolationFilters="sRGB"
+        >
+          <feImage
+            ref={dockFeImgRef}
+            x="0"
+            y="0"
+            result="map"
+            preserveAspectRatio="none"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="map"
+            scale={56}
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
       </svg>
 
-      {/* ================================================================= */}
-      {/* A. DESKTOP LIQUID GLASS PILL NAVBAR (>= 1024px)                   */}
-      {/* ================================================================= */}
-      <div
-        ref={desktopBarRef}
-        className={`kf-bar kf-bar-desktop ${scrolled ? "is-scrolled" : ""}`}
-        onPointerMove={handleBarPointerMove}
-      >
-        <span className="kf-sheen" aria-hidden="true" />
-
-        <Link href="/" className="kf-brand" aria-label={`Beranda ${BRAND_NAME}`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/e-commerce-warung.png" alt={`Logo ${BRAND_NAME}`} />
-          <span>{BRAND_NAME}</span>
-        </Link>
-
-        <nav
-          ref={menuRef}
-          className="kf-menu"
-          aria-label="Menu utama"
-          onMouseLeave={() => placePill(restingIndex)}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-              placePill(restingIndex);
-            }
-          }}
-        >
-          <span className="kf-indicator" aria-hidden="true" style={pillStyle} />
-
-          {/* 0. Home */}
-          <Link
-            href="/"
-            data-i="0"
-            className={`kf-item ${isActive("/") ? "is-active" : ""}`}
-            onMouseEnter={() => placePill(0)}
-            onFocus={() => placePill(0)}
-            aria-current={isActive("/") ? "page" : undefined}
-          >
-            <Home strokeWidth={1.8} />
-            <span>Home</span>
-          </Link>
-
-          {/* 1. Produk (Dropdown) */}
-          <div
-            data-i="1"
-            className="kf-menu-slot"
-            onMouseEnter={() => placePill(1)}
-          >
-            <button
-              type="button"
-              onClick={() => toggleDropdown("produk")}
-              onFocus={() => placePill(1)}
-              aria-expanded={activeDropdown === "produk"}
-              aria-haspopup="menu"
-              aria-label="Menu Produk"
-              className={`kf-item ${
-                isProdukActive ? "is-active" : ""
-              } ${activeDropdown === "produk" ? "is-open" : ""}`}
-            >
-              <Package strokeWidth={1.8} />
-              <span className="kf-profile-label">
-                <span>Produk</span>
-                <span
-                  className={`kf-chevron ${
-                    activeDropdown === "produk" ? "is-rot" : ""
-                  }`}
-                >
-                  <ChevronDown strokeWidth={2.2} />
-                </span>
-              </span>
-            </button>
-
-            <AnimatePresence>
-              {activeDropdown === "produk" && (
-                <motion.div
-                  role="menu"
-                  {...DD_MOTION}
-                  className="kf-dropdown kf-dropdown-left"
-                  style={{ width: "17.5rem" }}
-                >
-                  <p className="kf-dd-label">Katalog</p>
-                  <Link
-                    href="/produk"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown(null)}
-                    className={`kf-dd-link ${isActive("/produk") ? "is-active" : ""}`}
-                  >
-                    <ShoppingBag strokeWidth={1.8} />
-                    <span>
-                      Semua Produk
-                      <span className="kf-dd-sub">Lihat seluruh katalog warung</span>
-                    </span>
-                  </Link>
-                  <Link
-                    href="/beli-lagi"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown(null)}
-                    className={`kf-dd-link ${isActive("/beli-lagi") ? "is-active" : ""}`}
-                  >
-                    <Repeat strokeWidth={1.8} />
-                    <span>
-                      Beli Lagi
-                      <span className="kf-dd-sub">Repeat order barang langganan</span>
-                    </span>
-                  </Link>
-
-                  <div className="kf-dd-sep" />
-
-                  <p className="kf-dd-label">Kategori Cepat</p>
-                  <div className="kf-chip-list">
-                    {PRODUCT_CATEGORIES.map((cat) => (
-                      <Link
-                        key={cat}
-                        role="menuitem"
-                        href={`/produk?kategori=${encodeURIComponent(cat)}`}
-                        onClick={() => setActiveDropdown(null)}
-                        className="kf-chip"
-                      >
-                        {cat}
-                      </Link>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* 2. BBM */}
-          <Link
-            href="/bbm-eceran"
-            data-i="2"
-            className={`kf-item ${isActive("/bbm-eceran") ? "is-active" : ""}`}
-            onMouseEnter={() => placePill(2)}
-            onFocus={() => placePill(2)}
-            aria-current={isActive("/bbm-eceran") ? "page" : undefined}
-          >
-            <Fuel strokeWidth={1.8} />
-            <span>BBM</span>
-          </Link>
-
-          {/* 3. Promo (Dropdown) */}
-          <div
-            data-i="3"
-            className="kf-menu-slot"
-            onMouseEnter={() => placePill(3)}
-          >
-            <button
-              type="button"
-              onClick={() => toggleDropdown("promo")}
-              onFocus={() => placePill(3)}
-              aria-expanded={activeDropdown === "promo"}
-              aria-haspopup="menu"
-              aria-label="Menu Promo"
-              className={`kf-item ${
-                isPromoActive ? "is-active" : ""
-              } ${activeDropdown === "promo" ? "is-open" : ""}`}
-            >
-              <Tag strokeWidth={1.8} />
-              <span className="kf-profile-label">
-                <span>Promo</span>
-                <span
-                  className={`kf-chevron ${
-                    activeDropdown === "promo" ? "is-rot" : ""
-                  }`}
-                >
-                  <ChevronDown strokeWidth={2.2} />
-                </span>
-              </span>
-            </button>
-
-            <AnimatePresence>
-              {activeDropdown === "promo" && (
-                <motion.div
-                  role="menu"
-                  {...DD_MOTION}
-                  className="kf-dropdown kf-dropdown-left"
-                  style={{ width: "14.5rem" }}
-                >
-                  <p className="kf-dd-label">Penawaran</p>
-                  <Link
-                    href="/promo"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown(null)}
-                    className={`kf-dd-link ${isActive("/promo") ? "is-active" : ""}`}
-                  >
-                    <Tag strokeWidth={1.8} />
-                    <span>Semua Promo</span>
-                  </Link>
-                  <Link
-                    href="/voucher"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown(null)}
-                    className={`kf-dd-link ${isActive("/voucher") ? "is-active" : ""}`}
-                  >
-                    <Ticket strokeWidth={1.8} />
-                    <span>Voucher & Kupon</span>
-                  </Link>
-                  <Link
-                    href="/paket-hemat"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown(null)}
-                    className={`kf-dd-link ${isActive("/paket-hemat") ? "is-active" : ""}`}
-                  >
-                    <Gift strokeWidth={1.8} />
-                    <span>Paket Hemat</span>
-                  </Link>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* 4. Lokasi */}
-          <Link
-            href="/lokasi"
-            data-i="4"
-            className={`kf-item ${isActive("/lokasi") ? "is-active" : ""}`}
-            onMouseEnter={() => placePill(4)}
-            onFocus={() => placePill(4)}
-            aria-current={isActive("/lokasi") ? "page" : undefined}
-          >
-            <MapPin strokeWidth={1.8} />
-            <span>Lokasi</span>
-          </Link>
-
-          {/* 5. Favorit (bar utama pada xl+, tetap ada di dropdown Profil pada lg) */}
-          <Link
-            href="/favorit"
-            data-i="5"
-            className={`kf-item kf-xl-only ${
-              isActive("/favorit") ? "is-active" : ""
-            }`}
-            onMouseEnter={() => placePill(5)}
-            onFocus={() => placePill(5)}
-            aria-current={isActive("/favorit") ? "page" : undefined}
-          >
-            <Heart strokeWidth={1.8} />
-            <span>Favorit</span>
-          </Link>
-        </nav>
-
-        <span className="kf-divider" aria-hidden="true" />
-
-        {/* Toggle Tema */}
-        <button
-          type="button"
-          className="kf-item kf-theme"
-          onClick={toggleTheme}
-          aria-label={
-            mounted
-              ? isDark
-                ? "Aktifkan mode terang"
-                : "Aktifkan mode gelap"
-              : "Ganti tema"
-          }
-          aria-pressed={mounted ? isDark : undefined}
-        >
-          {mounted ? (
-            <span className="kf-swap">
-              {isDark ? (
-                <>
-                  <Sun strokeWidth={1.8} />
-                  <span>Terang</span>
-                </>
-              ) : (
-                <>
-                  <Moon strokeWidth={1.8} />
-                  <span>Gelap</span>
-                </>
-              )}
-            </span>
-          ) : (
-            <span className="kf-swap" style={{ opacity: 0 }} aria-hidden="true">
-              <Moon strokeWidth={1.8} />
-              <span>Gelap</span>
-            </span>
-          )}
-        </button>
-
-        {/* Notifikasi (bar utama pada xl+, tetap ada di dropdown Profil pada lg) */}
-        <div className="kf-util-slot kf-xl-only" style={{ position: "relative" }}>
-          <button
-            type="button"
-            onClick={() => toggleDropdown("notif")}
-            aria-label="Notifikasi"
-            aria-expanded={activeDropdown === "notif"}
-            aria-haspopup="menu"
-            className={`kf-item ${activeDropdown === "notif" ? "is-open" : ""}`}
-          >
-            <span className="kf-icon-wrap">
-              <Bell strokeWidth={1.8} />
-              {unreadCount > 0 && (
-                <span className="kf-badge kf-badge-notif">
-                  {unreadCount > 9 ? "9+" : unreadCount}
-                </span>
-              )}
-            </span>
-            <span>Notif</span>
-          </button>
-
-          <AnimatePresence>
-            {activeDropdown === "notif" && (
-              <motion.div
-                role="menu"
-                {...DD_MOTION}
-                className="kf-dropdown kf-dropdown-right"
-                style={{ width: "20rem" }}
-              >
-                {renderNotifContent()}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Keranjang (Target Animasi Fly-to-Cart & Fly-from-Cart Desktop) */}
-        <div className="kf-util-slot">
-          <Link
-            href="/cart"
-            aria-label="Keranjang belanja"
-            className={`kf-item ${isActive("/cart") ? "is-active" : ""}`}
-            aria-current={isActive("/cart") ? "page" : undefined}
-          >
-            <span data-cart-target="true" className="kf-icon-wrap">
-              <ShoppingCart strokeWidth={1.8} />
-              {count > 0 && (
-                <span data-cart-badge="true" className="kf-badge kf-badge-cart">
-                  {count > 99 ? "99+" : count}
-                </span>
-              )}
-            </span>
-            <span>Keranjang</span>
-          </Link>
-        </div>
-
-        {/* Profil / Auth (Persis KostFlow) */}
-        {user ? (
-          <div className="kf-profile-wrap">
-            <button
-              type="button"
-              className={`kf-item kf-profile-btn ${
-                activeDropdown === "profile" ? "is-open" : ""
-              }`}
-              onClick={() => toggleDropdown("profile")}
-              aria-expanded={activeDropdown === "profile"}
-              aria-haspopup="menu"
-              aria-label="Menu profil"
-            >
-              <span className="kf-profile-top">
-                {avatarUrl && !avatarFailed ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={avatarUrl}
-                    alt={displayName || "Foto Profil"}
-                    referrerPolicy="no-referrer"
-                    className="kf-avatar-img"
-                    onError={() => setAvatarFailed(true)}
-                  />
-                ) : (
-                  <span className="kf-avatar-fallback" aria-hidden="true">
-                    {initials}
-                  </span>
-                )}
-              </span>
-              <span className="kf-profile-label">
-                <span className="kf-profile-name">{firstName}</span>
-                <span
-                  className={`kf-chevron ${
-                    activeDropdown === "profile" ? "is-rot" : ""
-                  }`}
-                >
-                  <ChevronDown strokeWidth={2.2} />
-                </span>
-              </span>
-            </button>
-
-            <AnimatePresence>
-              {activeDropdown === "profile" && (
-                <motion.div
-                  role="menu"
-                  {...DD_MOTION}
-                  className="kf-dropdown kf-dropdown-right"
-                  style={{ width: "15.5rem" }}
-                >
-                  <div className="kf-dd-head">
-                    {avatarUrl && !avatarFailed ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={avatarUrl}
-                        alt={displayName || "Foto Profil"}
-                        referrerPolicy="no-referrer"
-                        className="kf-dd-avatar"
-                        onError={() => setAvatarFailed(true)}
-                      />
-                    ) : (
-                      <span
-                        className="kf-dd-avatar kf-dd-avatar-fb"
-                        aria-hidden="true"
-                      >
-                        {initials}
-                      </span>
-                    )}
-                    <div className="kf-dd-meta">
-                      <p className="kf-dd-name">{displayName}</p>
-                      <p className="kf-dd-email">{user.email}</p>
-                    </div>
-                  </div>
-
-                  <div className="kf-dd-sep" />
-
-                  <p className="kf-dd-label">Akun</p>
-                  {isAdmin && (
-                    <Link
-                      href={`/${adminSlug}/dashboard`}
-                      role="menuitem"
-                      onClick={() => setActiveDropdown(null)}
-                      className="kf-dd-link is-active"
-                    >
-                      <LayoutDashboard strokeWidth={1.8} />
-                      <span>Dashboard Admin</span>
-                    </Link>
-                  )}
-                  <Link
-                    href="/profile"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown(null)}
-                    className={`kf-dd-link ${isActive("/profile") ? "is-active" : ""}`}
-                  >
-                    <User strokeWidth={1.8} />
-                    <span>Profil Saya</span>
-                  </Link>
-                  <Link
-                    href="/pengaturan"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown(null)}
-                    className={`kf-dd-link ${isActive("/pengaturan") ? "is-active" : ""}`}
-                  >
-                    <Settings strokeWidth={1.8} />
-                    <span>Pengaturan</span>
-                  </Link>
-
-                  <div className="kf-dd-sep" />
-
-                  <p className="kf-dd-label">Belanja & Pesanan</p>
-                  <Link
-                    href="/orders"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown(null)}
-                    className={`kf-dd-link ${isActive("/orders") ? "is-active" : ""}`}
-                  >
-                    <Package strokeWidth={1.8} />
-                    <span>Pesanan Saya</span>
-                  </Link>
-                  <Link
-                    href="/favorit"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown(null)}
-                    className={`kf-dd-link ${isActive("/favorit") ? "is-active" : ""}`}
-                  >
-                    <Heart strokeWidth={1.8} />
-                    <span>Favorit Saya</span>
-                  </Link>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => setActiveDropdown("notif")}
-                    className="kf-dd-link"
-                    style={{ justifyContent: "space-between" }}
-                  >
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "0.6rem",
-                      }}
-                    >
-                      <Bell strokeWidth={1.8} />
-                      <span>Notifikasi</span>
-                    </span>
-                    {unreadCount > 0 && (
-                      <span
-                        className="kf-badge kf-badge-notif"
-                        style={{ position: "static" }}
-                      >
-                        {unreadCount > 9 ? "9+" : unreadCount}
-                      </span>
-                    )}
-                  </button>
-
-                  <div className="kf-dd-sep" />
-
-                  <p className="kf-dd-label">Panduan & Bantuan</p>
-                  {INFO_LINKS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <Link
-                        key={item.to}
-                        href={item.to}
-                        role="menuitem"
-                        onClick={() => setActiveDropdown(null)}
-                        className={`kf-dd-link ${isActive(item.to) ? "is-active" : ""}`}
-                      >
-                        <Icon strokeWidth={1.8} />
-                        <span>{item.label}</span>
-                      </Link>
-                    );
-                  })}
-
-                  <div className="kf-dd-sep" />
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setActiveDropdown(null);
-                      signOut();
-                    }}
-                    className="kf-dd-link kf-dd-logout"
-                  >
-                    <LogOut strokeWidth={1.8} />
-                    <span>Keluar</span>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        ) : (
-          <>
-            <Link href="/login" className="kf-item">
-              <LogIn strokeWidth={1.8} />
-              <span>Masuk</span>
-            </Link>
-            <Link href="/login" className="kf-item kf-register">
-              <UserPlus strokeWidth={1.8} />
-              <span>Daftar</span>
-            </Link>
-          </>
+      {/* Backdrop lembut saat burger drawer mobile terbuka (di atas bottom dock, di bawah top header) */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setMobileOpen(false)}
+            className="kf-mobile-backdrop lg:hidden"
+          />
         )}
-      </div>
+      </AnimatePresence>
 
       {/* ================================================================= */}
-      {/* B. MOBILE & TABLET LIQUID GLASS PILL + DROPDOWN DRAWER (< 1024px) */}
+      {/* A. TOP NAVBAR (DESKTOP PILL & MOBILE TOP PILL + BURGER DRAWER)    */}
       {/* ================================================================= */}
-      <div ref={mobileShellRef} className="kf-mobile-shell">
+      <header className="kf-nav">
+        {/* ----------------- Desktop Liquid Glass Pill (>= 1024px) ----------------- */}
         <div
-          ref={mobileBarRef}
-          className={`kf-bar kf-bar-mobile ${scrolled ? "is-scrolled" : ""}`}
+          ref={desktopBarRef}
+          className={`kf-bar kf-bar-desktop ${scrolled ? "is-scrolled" : ""}`}
           onPointerMove={handleBarPointerMove}
         >
           <span className="kf-sheen" aria-hidden="true" />
@@ -1329,368 +916,871 @@ export function Navbar() {
             <span>{BRAND_NAME}</span>
           </Link>
 
-          <div className="kf-mobile-actions">
-            <button
-              type="button"
-              className="kf-icon-btn"
-              onClick={toggleTheme}
-              aria-label={
-                mounted
-                  ? isDark
-                    ? "Aktifkan mode terang"
-                    : "Aktifkan mode gelap"
-                  : "Ganti tema"
+          <nav
+            ref={menuRef}
+            className="kf-menu"
+            aria-label="Menu utama"
+            onMouseLeave={() => placePill(restingIndex)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                placePill(restingIndex);
               }
-            >
-              {mounted ? (
-                isDark ? (
-                  <Sun strokeWidth={1.8} />
-                ) : (
-                  <Moon strokeWidth={1.8} />
-                )
-              ) : (
-                <span style={{ width: 17, height: 17 }} aria-hidden="true" />
-              )}
-            </button>
+            }}
+          >
+            <span className="kf-indicator" aria-hidden="true" style={pillStyle} />
 
-            {/* Target Animasi Fly-to-Cart & Fly-from-Cart Mobile */}
+            {/* 0. Home */}
             <Link
-              href="/cart"
-              data-cart-target="true"
-              className="kf-icon-btn"
-              aria-label="Keranjang belanja"
+              href="/"
+              data-i="0"
+              className={`kf-item ${isActive("/") ? "is-active" : ""}`}
+              onMouseEnter={() => placePill(0)}
+              onFocus={() => placePill(0)}
+              aria-current={isActive("/") ? "page" : undefined}
             >
-              <ShoppingCart strokeWidth={1.8} />
-              {count > 0 && (
-                <span data-cart-badge="true" className="kf-mobile-badge">
-                  {count > 99 ? "99+" : count}
-                </span>
-              )}
+              <Home strokeWidth={1.8} />
+              <span>Home</span>
             </Link>
 
+            {/* 1. Produk (Dropdown) */}
+            <div
+              data-i="1"
+              className="kf-menu-slot"
+              onMouseEnter={() => placePill(1)}
+            >
+              <button
+                type="button"
+                onClick={() => toggleDropdown("produk")}
+                onFocus={() => placePill(1)}
+                aria-expanded={activeDropdown === "produk"}
+                aria-haspopup="menu"
+                aria-label="Menu Produk"
+                className={`kf-item ${
+                  isProdukActive ? "is-active" : ""
+                } ${activeDropdown === "produk" ? "is-open" : ""}`}
+              >
+                <Package strokeWidth={1.8} />
+                <span className="kf-profile-label">
+                  <span>Produk</span>
+                  <span
+                    className={`kf-chevron ${
+                      activeDropdown === "produk" ? "is-rot" : ""
+                    }`}
+                  >
+                    <ChevronDown strokeWidth={2.2} />
+                  </span>
+                </span>
+              </button>
+
+              <AnimatePresence>
+                {activeDropdown === "produk" && (
+                  <motion.div
+                    role="menu"
+                    {...DD_MOTION}
+                    className="kf-dropdown kf-dropdown-left"
+                    style={{ width: "17.5rem" }}
+                  >
+                    <p className="kf-dd-label">Katalog</p>
+                    <Link
+                      href="/produk"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className={`kf-dd-link ${isActive("/produk") ? "is-active" : ""}`}
+                    >
+                      <ShoppingBag strokeWidth={1.8} />
+                      <span>
+                        Semua Produk
+                        <span className="kf-dd-sub">Lihat seluruh katalog warung</span>
+                      </span>
+                    </Link>
+                    <Link
+                      href="/beli-lagi"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className={`kf-dd-link ${isActive("/beli-lagi") ? "is-active" : ""}`}
+                    >
+                      <Repeat strokeWidth={1.8} />
+                      <span>
+                        Beli Lagi
+                        <span className="kf-dd-sub">Repeat order barang langganan</span>
+                      </span>
+                    </Link>
+
+                    <div className="kf-dd-sep" />
+
+                    <p className="kf-dd-label">Kategori Cepat</p>
+                    <div className="kf-chip-list">
+                      {PRODUCT_CATEGORIES.map((cat) => (
+                        <Link
+                          key={cat}
+                          role="menuitem"
+                          href={`/produk?kategori=${encodeURIComponent(cat)}`}
+                          onClick={() => setActiveDropdown(null)}
+                          className="kf-chip"
+                        >
+                          {cat}
+                        </Link>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* 2. BBM */}
+            <Link
+              href="/bbm-eceran"
+              data-i="2"
+              className={`kf-item ${isActive("/bbm-eceran") ? "is-active" : ""}`}
+              onMouseEnter={() => placePill(2)}
+              onFocus={() => placePill(2)}
+              aria-current={isActive("/bbm-eceran") ? "page" : undefined}
+            >
+              <Fuel strokeWidth={1.8} />
+              <span>BBM</span>
+            </Link>
+
+            {/* 3. Promo (Dropdown) */}
+            <div
+              data-i="3"
+              className="kf-menu-slot"
+              onMouseEnter={() => placePill(3)}
+            >
+              <button
+                type="button"
+                onClick={() => toggleDropdown("promo")}
+                onFocus={() => placePill(3)}
+                aria-expanded={activeDropdown === "promo"}
+                aria-haspopup="menu"
+                aria-label="Menu Promo"
+                className={`kf-item ${
+                  isPromoActive ? "is-active" : ""
+                } ${activeDropdown === "promo" ? "is-open" : ""}`}
+              >
+                <Tag strokeWidth={1.8} />
+                <span className="kf-profile-label">
+                  <span>Promo</span>
+                  <span
+                    className={`kf-chevron ${
+                      activeDropdown === "promo" ? "is-rot" : ""
+                    }`}
+                  >
+                    <ChevronDown strokeWidth={2.2} />
+                  </span>
+                </span>
+              </button>
+
+              <AnimatePresence>
+                {activeDropdown === "promo" && (
+                  <motion.div
+                    role="menu"
+                    {...DD_MOTION}
+                    className="kf-dropdown kf-dropdown-left"
+                    style={{ width: "14.5rem" }}
+                  >
+                    <p className="kf-dd-label">Penawaran</p>
+                    <Link
+                      href="/promo"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className={`kf-dd-link ${isActive("/promo") ? "is-active" : ""}`}
+                    >
+                      <Tag strokeWidth={1.8} />
+                      <span>Semua Promo</span>
+                    </Link>
+                    <Link
+                      href="/voucher"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className={`kf-dd-link ${isActive("/voucher") ? "is-active" : ""}`}
+                    >
+                      <Ticket strokeWidth={1.8} />
+                      <span>Voucher & Kupon</span>
+                    </Link>
+                    <Link
+                      href="/paket-hemat"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className={`kf-dd-link ${isActive("/paket-hemat") ? "is-active" : ""}`}
+                    >
+                      <Gift strokeWidth={1.8} />
+                      <span>Paket Hemat</span>
+                    </Link>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* 4. Lokasi */}
+            <Link
+              href="/lokasi"
+              data-i="4"
+              className={`kf-item ${isActive("/lokasi") ? "is-active" : ""}`}
+              onMouseEnter={() => placePill(4)}
+              onFocus={() => placePill(4)}
+              aria-current={isActive("/lokasi") ? "page" : undefined}
+            >
+              <MapPin strokeWidth={1.8} />
+              <span>Lokasi</span>
+            </Link>
+
+            {/* 5. Favorit (bar utama pada xl+, tetap ada di dropdown Profil pada lg) */}
+            <Link
+              href="/favorit"
+              data-i="5"
+              className={`kf-item kf-xl-only ${
+                isActive("/favorit") ? "is-active" : ""
+              }`}
+              onMouseEnter={() => placePill(5)}
+              onFocus={() => placePill(5)}
+              aria-current={isActive("/favorit") ? "page" : undefined}
+            >
+              <Heart strokeWidth={1.8} />
+              <span>Favorit</span>
+            </Link>
+          </nav>
+
+          <span className="kf-divider" aria-hidden="true" />
+
+          {/* Toggle Tema */}
+          <button
+            type="button"
+            className="kf-item kf-theme"
+            onClick={toggleTheme}
+            aria-label={
+              mounted
+                ? isDark
+                  ? "Aktifkan mode terang"
+                  : "Aktifkan mode gelap"
+                : "Ganti tema"
+            }
+            aria-pressed={mounted ? isDark : undefined}
+          >
+            {mounted ? (
+              <span className="kf-swap">
+                {isDark ? (
+                  <>
+                    <Sun strokeWidth={1.8} />
+                    <span>Terang</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon strokeWidth={1.8} />
+                    <span>Gelap</span>
+                  </>
+                )}
+              </span>
+            ) : (
+              <span className="kf-swap" style={{ opacity: 0 }} aria-hidden="true">
+                <Moon strokeWidth={1.8} />
+                <span>Gelap</span>
+              </span>
+            )}
+          </button>
+
+          {/* Notifikasi (bar utama pada xl+, tetap ada di dropdown Profil pada lg) */}
+          <div className="kf-util-slot kf-xl-only" style={{ position: "relative" }}>
             <button
               type="button"
-              className="kf-icon-btn"
-              onClick={() => setMobileOpen((v) => !v)}
-              aria-expanded={mobileOpen}
-              aria-label={mobileOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+              onClick={() => toggleDropdown("notif")}
+              aria-label="Notifikasi"
+              aria-expanded={activeDropdown === "notif"}
+              aria-haspopup="menu"
+              className={`kf-item ${activeDropdown === "notif" ? "is-open" : ""}`}
             >
-              {mobileOpen ? <X strokeWidth={1.8} /> : <Menu strokeWidth={1.8} />}
-              {!mobileOpen && unreadCount > 0 && (
-                <span className="kf-mobile-dot" aria-hidden="true" />
-              )}
+              <span className="kf-icon-wrap">
+                <Bell strokeWidth={1.8} />
+                {unreadCount > 0 && (
+                  <span className="kf-badge kf-badge-notif">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </span>
+              <span>Notif</span>
             </button>
+
+            <AnimatePresence>
+              {activeDropdown === "notif" && (
+                <motion.div
+                  role="menu"
+                  {...DD_MOTION}
+                  className="kf-dropdown kf-dropdown-right"
+                  style={{ width: "20rem" }}
+                >
+                  {renderNotifContent()}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
-        </div>
 
-        <AnimatePresence>
-          {mobileOpen && (
-            <motion.div
-              role="dialog"
-              aria-label="Menu navigasi"
-              {...DD_MOTION}
-              className="kf-mobile-drawer"
+          {/* Keranjang (Target Animasi Fly-to-Cart & Fly-from-Cart Desktop) */}
+          <div className="kf-util-slot">
+            <Link
+              href="/cart"
+              aria-label="Keranjang belanja"
+              className={`kf-item ${isActive("/cart") ? "is-active" : ""}`}
+              aria-current={isActive("/cart") ? "page" : undefined}
             >
-              {user && (
-                <>
-                  <div className="kf-dd-head">
-                    {avatarUrl && !avatarFailed ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={avatarUrl}
-                        alt={displayName || "Foto Profil"}
-                        referrerPolicy="no-referrer"
-                        className="kf-dd-avatar"
-                        onError={() => setAvatarFailed(true)}
-                      />
-                    ) : (
-                      <span
-                        className="kf-dd-avatar kf-dd-avatar-fb"
-                        aria-hidden="true"
-                      >
-                        {initials}
-                      </span>
-                    )}
-                    <div className="kf-dd-meta">
-                      <p className="kf-dd-name">{displayName}</p>
-                      <p className="kf-dd-email">{user.email}</p>
-                    </div>
-                  </div>
-                  <div className="kf-dd-sep" />
-                </>
-              )}
+              <span data-cart-target="true" className="kf-icon-wrap">
+                <ShoppingCart strokeWidth={1.8} />
+                {count > 0 && (
+                  <span data-cart-badge="true" className="kf-badge kf-badge-cart">
+                    {count > 99 ? "99+" : count}
+                  </span>
+                )}
+              </span>
+              <span>Keranjang</span>
+            </Link>
+          </div>
 
-              <p className="kf-dd-label">Jelajahi</p>
-              <Link
-                href="/"
-                className={`kf-dd-link ${isActive("/") ? "is-active" : ""}`}
-                onClick={() => setMobileOpen(false)}
-              >
-                <Home strokeWidth={1.8} />
-                <span>Home</span>
-              </Link>
-
-              {/* Accordion Produk */}
+          {/* Profil / Auth */}
+          {user ? (
+            <div className="kf-profile-wrap">
               <button
                 type="button"
-                onClick={() => setMobileProdukOpen((v) => !v)}
-                aria-expanded={mobileProdukOpen}
-                className={`kf-dd-link ${isProdukActive ? "is-active" : ""}`}
-                style={{ justifyContent: "space-between" }}
+                className={`kf-item kf-profile-btn ${
+                  activeDropdown === "profile" ? "is-open" : ""
+                }`}
+                onClick={() => toggleDropdown("profile")}
+                aria-expanded={activeDropdown === "profile"}
+                aria-haspopup="menu"
+                aria-label="Menu profil"
               >
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.6rem",
-                  }}
-                >
-                  <Package strokeWidth={1.8} />
-                  <span>Produk & Kategori</span>
-                </span>
-                <ChevronRight
-                  strokeWidth={2}
-                  style={{
-                    width: 15,
-                    height: 15,
-                    transform: mobileProdukOpen ? "rotate(90deg)" : "none",
-                    transition: "transform 0.2s ease",
-                  }}
-                />
-              </button>
-              {mobileProdukOpen && (
-                <div className="kf-mobile-sub">
-                  <Link
-                    href="/produk"
-                    className={`kf-dd-link ${isActive("/produk") ? "is-active" : ""}`}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <ShoppingBag strokeWidth={1.8} />
-                    <span>Semua Produk</span>
-                  </Link>
-                  <Link
-                    href="/beli-lagi"
-                    className={`kf-dd-link ${isActive("/beli-lagi") ? "is-active" : ""}`}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <Repeat strokeWidth={1.8} />
-                    <span>Beli Lagi</span>
-                  </Link>
-                  <div className="kf-chip-list">
-                    {PRODUCT_CATEGORIES.map((cat) => (
-                      <Link
-                        key={cat}
-                        href={`/produk?kategori=${encodeURIComponent(cat)}`}
-                        onClick={() => setMobileOpen(false)}
-                        className="kf-chip"
-                      >
-                        {cat}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <Link
-                href="/bbm-eceran"
-                className={`kf-dd-link ${isActive("/bbm-eceran") ? "is-active" : ""}`}
-                onClick={() => setMobileOpen(false)}
-              >
-                <Fuel strokeWidth={1.8} />
-                <span>BBM Eceran</span>
-              </Link>
-
-              {/* Accordion Promo */}
-              <button
-                type="button"
-                onClick={() => setMobilePromoOpen((v) => !v)}
-                aria-expanded={mobilePromoOpen}
-                className={`kf-dd-link ${isPromoActive ? "is-active" : ""}`}
-                style={{ justifyContent: "space-between" }}
-              >
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.6rem",
-                  }}
-                >
-                  <Tag strokeWidth={1.8} />
-                  <span>Promo & Voucher</span>
-                </span>
-                <ChevronRight
-                  strokeWidth={2}
-                  style={{
-                    width: 15,
-                    height: 15,
-                    transform: mobilePromoOpen ? "rotate(90deg)" : "none",
-                    transition: "transform 0.2s ease",
-                  }}
-                />
-              </button>
-              {mobilePromoOpen && (
-                <div className="kf-mobile-sub">
-                  <Link
-                    href="/promo"
-                    className={`kf-dd-link ${isActive("/promo") ? "is-active" : ""}`}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <Tag strokeWidth={1.8} />
-                    <span>Semua Promo</span>
-                  </Link>
-                  <Link
-                    href="/voucher"
-                    className={`kf-dd-link ${isActive("/voucher") ? "is-active" : ""}`}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <Ticket strokeWidth={1.8} />
-                    <span>Voucher & Kupon</span>
-                  </Link>
-                  <Link
-                    href="/paket-hemat"
-                    className={`kf-dd-link ${isActive("/paket-hemat") ? "is-active" : ""}`}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <Gift strokeWidth={1.8} />
-                    <span>Paket Hemat</span>
-                  </Link>
-                </div>
-              )}
-
-              <Link
-                href="/lokasi"
-                className={`kf-dd-link ${isActive("/lokasi") ? "is-active" : ""}`}
-                onClick={() => setMobileOpen(false)}
-              >
-                <MapPin strokeWidth={1.8} />
-                <span>Lokasi</span>
-              </Link>
-
-              <Link
-                href="/favorit"
-                className={`kf-dd-link ${isActive("/favorit") ? "is-active" : ""}`}
-                onClick={() => setMobileOpen(false)}
-              >
-                <Heart strokeWidth={1.8} />
-                <span>Favorit</span>
-              </Link>
-
-              {/* Notifikasi Mobile */}
-              <button
-                type="button"
-                onClick={() => setMobileNotifOpen((v) => !v)}
-                aria-expanded={mobileNotifOpen}
-                className="kf-dd-link"
-                style={{ justifyContent: "space-between" }}
-              >
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.6rem",
-                  }}
-                >
-                  <Bell strokeWidth={1.8} />
-                  <span>Notifikasi</span>
-                </span>
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.4rem",
-                  }}
-                >
-                  {unreadCount > 0 && (
-                    <span
-                      className="kf-badge kf-badge-notif"
-                      style={{ position: "static" }}
-                    >
-                      {unreadCount > 9 ? "9+" : unreadCount}
+                <span className="kf-profile-top">
+                  {avatarUrl && !avatarFailed ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={avatarUrl}
+                      alt={displayName || "Foto Profil"}
+                      referrerPolicy="no-referrer"
+                      className="kf-avatar-img"
+                      onError={() => setAvatarFailed(true)}
+                    />
+                  ) : (
+                    <span className="kf-avatar-fallback" aria-hidden="true">
+                      {initials}
                     </span>
                   )}
+                </span>
+                <span className="kf-profile-label">
+                  <span className="kf-profile-name">{firstName}</span>
+                  <span
+                    className={`kf-chevron ${
+                      activeDropdown === "profile" ? "is-rot" : ""
+                    }`}
+                  >
+                    <ChevronDown strokeWidth={2.2} />
+                  </span>
+                </span>
+              </button>
+
+              <AnimatePresence>
+                {activeDropdown === "profile" && (
+                  <motion.div
+                    role="menu"
+                    {...DD_MOTION}
+                    className="kf-dropdown kf-dropdown-right"
+                    style={{ width: "15.5rem" }}
+                  >
+                    <div className="kf-dd-head">
+                      {avatarUrl && !avatarFailed ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={avatarUrl}
+                          alt={displayName || "Foto Profil"}
+                          referrerPolicy="no-referrer"
+                          className="kf-dd-avatar"
+                          onError={() => setAvatarFailed(true)}
+                        />
+                      ) : (
+                        <span
+                          className="kf-dd-avatar kf-dd-avatar-fb"
+                          aria-hidden="true"
+                        >
+                          {initials}
+                        </span>
+                      )}
+                      <div className="kf-dd-meta">
+                        <p className="kf-dd-name">{displayName}</p>
+                        <p className="kf-dd-email">{user.email}</p>
+                      </div>
+                    </div>
+
+                    <div className="kf-dd-sep" />
+
+                    <p className="kf-dd-label">Akun</p>
+                    {isAdmin && (
+                      <Link
+                        href={`/${adminSlug}/dashboard`}
+                        role="menuitem"
+                        onClick={() => setActiveDropdown(null)}
+                        className="kf-dd-link is-active"
+                      >
+                        <LayoutDashboard strokeWidth={1.8} />
+                        <span>Dashboard Admin</span>
+                      </Link>
+                    )}
+                    <Link
+                      href="/profile"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className={`kf-dd-link ${isActive("/profile") ? "is-active" : ""}`}
+                    >
+                      <User strokeWidth={1.8} />
+                      <span>Profil Saya</span>
+                    </Link>
+                    <Link
+                      href="/pengaturan"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className={`kf-dd-link ${isActive("/pengaturan") ? "is-active" : ""}`}
+                    >
+                      <Settings strokeWidth={1.8} />
+                      <span>Pengaturan</span>
+                    </Link>
+
+                    <div className="kf-dd-sep" />
+
+                    <p className="kf-dd-label">Belanja & Pesanan</p>
+                    <Link
+                      href="/orders"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className={`kf-dd-link ${isActive("/orders") ? "is-active" : ""}`}
+                    >
+                      <Package strokeWidth={1.8} />
+                      <span>Pesanan Saya</span>
+                    </Link>
+                    <Link
+                      href="/favorit"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className={`kf-dd-link ${isActive("/favorit") ? "is-active" : ""}`}
+                    >
+                      <Heart strokeWidth={1.8} />
+                      <span>Favorit Saya</span>
+                    </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => setActiveDropdown("notif")}
+                      className="kf-dd-link"
+                      style={{ justifyContent: "space-between" }}
+                    >
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.6rem",
+                        }}
+                      >
+                        <Bell strokeWidth={1.8} />
+                        <span>Notifikasi</span>
+                      </span>
+                      {unreadCount > 0 && (
+                        <span
+                          className="kf-badge kf-badge-notif"
+                          style={{ position: "static" }}
+                        >
+                          {unreadCount > 9 ? "9+" : unreadCount}
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="kf-dd-sep" />
+
+                    <p className="kf-dd-label">Panduan & Bantuan</p>
+                    {INFO_LINKS.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.to}
+                          href={item.to}
+                          role="menuitem"
+                          onClick={() => setActiveDropdown(null)}
+                          className={`kf-dd-link ${isActive(item.to) ? "is-active" : ""}`}
+                        >
+                          <Icon strokeWidth={1.8} />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+
+                    <div className="kf-dd-sep" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setActiveDropdown(null);
+                        signOut();
+                      }}
+                      className="kf-dd-link kf-dd-logout"
+                    >
+                      <LogOut strokeWidth={1.8} />
+                      <span>Keluar</span>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          ) : (
+            <>
+              <Link href="/login" className="kf-item">
+                <LogIn strokeWidth={1.8} />
+                <span>Masuk</span>
+              </Link>
+              <Link href="/login" className="kf-item kf-register">
+                <UserPlus strokeWidth={1.8} />
+                <span>Daftar</span>
+              </Link>
+            </>
+          )}
+        </div>
+
+        {/* ----------------- Mobile Top Liquid Glass Pill + Burger Drawer (< 1024px) ----------------- */}
+        <div ref={mobileShellRef} className="kf-mobile-shell">
+          <div
+            ref={mobileBarRef}
+            className={`kf-bar kf-bar-mobile ${scrolled ? "is-scrolled" : ""}`}
+            onPointerMove={handleBarPointerMove}
+            onPointerDown={handleBarPointerMove}
+          >
+            <span className="kf-sheen" aria-hidden="true" />
+
+            <Link href="/" className="kf-brand" aria-label={`Beranda ${BRAND_NAME}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/e-commerce-warung.png" alt={`Logo ${BRAND_NAME}`} />
+              <span>{BRAND_NAME}</span>
+            </Link>
+
+            <div className="kf-mobile-actions">
+              <button
+                type="button"
+                className="kf-icon-btn"
+                onClick={toggleTheme}
+                aria-label={
+                  mounted
+                    ? isDark
+                      ? "Aktifkan mode terang"
+                      : "Aktifkan mode gelap"
+                    : "Ganti tema"
+                }
+              >
+                {mounted ? (
+                  isDark ? (
+                    <Sun strokeWidth={1.8} />
+                  ) : (
+                    <Moon strokeWidth={1.8} />
+                  )
+                ) : (
+                  <span style={{ width: 17, height: 17 }} aria-hidden="true" />
+                )}
+              </button>
+
+              {/* Target Animasi Fly-to-Cart & Fly-from-Cart Mobile */}
+              <Link
+                href="/cart"
+                data-cart-target="true"
+                className="kf-icon-btn"
+                aria-label="Keranjang belanja"
+              >
+                <ShoppingCart strokeWidth={1.8} />
+                {count > 0 && (
+                  <span data-cart-badge="true" className="kf-mobile-badge">
+                    {count > 99 ? "99+" : count}
+                  </span>
+                )}
+              </Link>
+
+              <button
+                type="button"
+                className="kf-icon-btn"
+                onClick={() => setMobileOpen((v) => !v)}
+                aria-expanded={mobileOpen}
+                aria-label={mobileOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+              >
+                {mobileOpen ? <X strokeWidth={1.8} /> : <Menu strokeWidth={1.8} />}
+                {!mobileOpen && unreadCount > 0 && (
+                  <span className="kf-mobile-dot" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Dropdown Drawer Burger — Khusus sisa halaman & fitur (5 halaman utama ada di dock bawah) */}
+          <AnimatePresence>
+            {mobileOpen && (
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Menu lainnya"
+                {...DD_MOTION}
+                className="kf-mobile-drawer"
+              >
+                {user && (
+                  <>
+                    <div className="kf-dd-head">
+                      {avatarUrl && !avatarFailed ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={avatarUrl}
+                          alt={displayName || "Foto Profil"}
+                          referrerPolicy="no-referrer"
+                          className="kf-dd-avatar"
+                          onError={() => setAvatarFailed(true)}
+                        />
+                      ) : (
+                        <span
+                          className="kf-dd-avatar kf-dd-avatar-fb"
+                          aria-hidden="true"
+                        >
+                          {initials}
+                        </span>
+                      )}
+                      <div className="kf-dd-meta">
+                        <p className="kf-dd-name">{displayName}</p>
+                        <p className="kf-dd-email">{user.email}</p>
+                      </div>
+                    </div>
+                    <div className="kf-dd-sep" />
+                  </>
+                )}
+
+                <p className="kf-dd-label">Belanja & Lainnya</p>
+
+                <Link
+                  href="/beli-lagi"
+                  className={`kf-dd-link ${isActive("/beli-lagi") ? "is-active" : ""}`}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <Repeat strokeWidth={1.8} />
+                  <span>Beli Lagi</span>
+                </Link>
+
+                {/* Accordion Kategori Cepat */}
+                <button
+                  type="button"
+                  onClick={() => setMobileProdukOpen((v) => !v)}
+                  aria-expanded={mobileProdukOpen}
+                  className="kf-dd-link"
+                  style={{ justifyContent: "space-between" }}
+                >
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.6rem",
+                    }}
+                  >
+                    <ShoppingBag strokeWidth={1.8} />
+                    <span>Kategori Produk</span>
+                  </span>
                   <ChevronRight
                     strokeWidth={2}
                     style={{
                       width: 15,
                       height: 15,
-                      transform: mobileNotifOpen ? "rotate(90deg)" : "none",
+                      transform: mobileProdukOpen ? "rotate(90deg)" : "none",
                       transition: "transform 0.2s ease",
                     }}
                   />
-                </span>
-              </button>
-              {mobileNotifOpen && (
-                <div className="kf-mobile-sub">{renderNotifContent()}</div>
-              )}
+                </button>
+                {mobileProdukOpen && (
+                  <div className="kf-mobile-sub">
+                    <div className="kf-chip-list">
+                      {PRODUCT_CATEGORIES.map((cat) => (
+                        <Link
+                          key={cat}
+                          href={`/produk?kategori=${encodeURIComponent(cat)}`}
+                          onClick={() => setMobileOpen(false)}
+                          className="kf-chip"
+                        >
+                          {cat}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-              {user ? (
-                <>
-                  <div className="kf-dd-sep" />
-                  <p className="kf-dd-label">Akun</p>
-                  {isAdmin && (
+                {/* Accordion Voucher & Paket */}
+                <button
+                  type="button"
+                  onClick={() => setMobilePromoOpen((v) => !v)}
+                  aria-expanded={mobilePromoOpen}
+                  className={`kf-dd-link ${
+                    isActive("/voucher") || isActive("/paket-hemat") ? "is-active" : ""
+                  }`}
+                  style={{ justifyContent: "space-between" }}
+                >
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.6rem",
+                    }}
+                  >
+                    <Ticket strokeWidth={1.8} />
+                    <span>Voucher & Paket Hemat</span>
+                  </span>
+                  <ChevronRight
+                    strokeWidth={2}
+                    style={{
+                      width: 15,
+                      height: 15,
+                      transform: mobilePromoOpen ? "rotate(90deg)" : "none",
+                      transition: "transform 0.2s ease",
+                    }}
+                  />
+                </button>
+                {mobilePromoOpen && (
+                  <div className="kf-mobile-sub">
                     <Link
-                      href={`/${adminSlug}/dashboard`}
-                      className="kf-dd-link is-active"
+                      href="/voucher"
+                      className={`kf-dd-link ${isActive("/voucher") ? "is-active" : ""}`}
                       onClick={() => setMobileOpen(false)}
                     >
-                      <LayoutDashboard strokeWidth={1.8} />
-                      <span>Dashboard Admin</span>
+                      <Ticket strokeWidth={1.8} />
+                      <span>Voucher & Kupon</span>
                     </Link>
-                  )}
-                  <Link
-                    href="/profile"
-                    className={`kf-dd-link ${isActive("/profile") ? "is-active" : ""}`}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <User strokeWidth={1.8} />
-                    <span>Profil Saya</span>
-                  </Link>
-                  <Link
-                    href="/orders"
-                    className={`kf-dd-link ${isActive("/orders") ? "is-active" : ""}`}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <Package strokeWidth={1.8} />
-                    <span>Pesanan Saya</span>
-                  </Link>
-                  <Link
-                    href="/pengaturan"
-                    className={`kf-dd-link ${isActive("/pengaturan") ? "is-active" : ""}`}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <Settings strokeWidth={1.8} />
-                    <span>Pengaturan</span>
-                  </Link>
+                    <Link
+                      href="/paket-hemat"
+                      className={`kf-dd-link ${isActive("/paket-hemat") ? "is-active" : ""}`}
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      <Gift strokeWidth={1.8} />
+                      <span>Paket Hemat</span>
+                    </Link>
+                  </div>
+                )}
 
-                  <div className="kf-dd-sep" />
-                  <p className="kf-dd-label">Panduan & Bantuan</p>
-                  {INFO_LINKS.map((item) => {
-                    const Icon = item.icon;
-                    return (
+                <Link
+                  href="/favorit"
+                  className={`kf-dd-link ${isActive("/favorit") ? "is-active" : ""}`}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <Heart strokeWidth={1.8} />
+                  <span>Favorit Saya</span>
+                </Link>
+
+                {/* Notifikasi Mobile */}
+                <button
+                  type="button"
+                  onClick={() => setMobileNotifOpen((v) => !v)}
+                  aria-expanded={mobileNotifOpen}
+                  className="kf-dd-link"
+                  style={{ justifyContent: "space-between" }}
+                >
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.6rem",
+                    }}
+                  >
+                    <Bell strokeWidth={1.8} />
+                    <span>Notifikasi</span>
+                  </span>
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.4rem",
+                    }}
+                  >
+                    {unreadCount > 0 && (
+                      <span
+                        className="kf-badge kf-badge-notif"
+                        style={{ position: "static" }}
+                      >
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
+                    <ChevronRight
+                      strokeWidth={2}
+                      style={{
+                        width: 15,
+                        height: 15,
+                        transform: mobileNotifOpen ? "rotate(90deg)" : "none",
+                        transition: "transform 0.2s ease",
+                      }}
+                    />
+                  </span>
+                </button>
+                {mobileNotifOpen && (
+                  <div className="kf-mobile-sub">{renderNotifContent()}</div>
+                )}
+
+                {user && (
+                  <>
+                    <div className="kf-dd-sep" />
+                    <p className="kf-dd-label">Akun</p>
+                    {isAdmin && (
                       <Link
-                        key={item.to}
-                        href={item.to}
-                        className={`kf-dd-link ${isActive(item.to) ? "is-active" : ""}`}
+                        href={`/${adminSlug}/dashboard`}
+                        className="kf-dd-link is-active"
                         onClick={() => setMobileOpen(false)}
                       >
-                        <Icon strokeWidth={1.8} />
-                        <span>{item.label}</span>
+                        <LayoutDashboard strokeWidth={1.8} />
+                        <span>Dashboard Admin</span>
                       </Link>
-                    );
-                  })}
+                    )}
+                    <Link
+                      href="/profile"
+                      className={`kf-dd-link ${isActive("/profile") ? "is-active" : ""}`}
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      <User strokeWidth={1.8} />
+                      <span>Profil Saya</span>
+                    </Link>
+                    <Link
+                      href="/orders"
+                      className={`kf-dd-link ${isActive("/orders") ? "is-active" : ""}`}
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      <Package strokeWidth={1.8} />
+                      <span>Pesanan Saya</span>
+                    </Link>
+                    <Link
+                      href="/pengaturan"
+                      className={`kf-dd-link ${isActive("/pengaturan") ? "is-active" : ""}`}
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      <Settings strokeWidth={1.8} />
+                      <span>Pengaturan</span>
+                    </Link>
+                  </>
+                )}
 
-                  <div className="kf-dd-sep" />
-                  <a
-                    href={waLink()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="kf-dd-link"
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <FaWhatsapp style={{ width: 16, height: 16 }} />
-                    <span>Chat WhatsApp</span>
-                  </a>
+                <div className="kf-dd-sep" />
+                <p className="kf-dd-label">Panduan & Bantuan</p>
+                {INFO_LINKS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.to}
+                      href={item.to}
+                      className={`kf-dd-link ${isActive(item.to) ? "is-active" : ""}`}
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      <Icon strokeWidth={1.8} />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+                <a
+                  href={waLink()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="kf-dd-link"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <FaWhatsapp style={{ width: 16, height: 16 }} />
+                  <span>Chat WhatsApp</span>
+                </a>
 
+                <div className="kf-dd-sep" />
+                {user ? (
                   <button
                     type="button"
                     className="kf-dd-link kf-dd-logout"
@@ -1700,39 +1790,9 @@ export function Navbar() {
                     }}
                   >
                     <LogOut strokeWidth={1.8} />
-                    <span>Keluar</span>
+                    <span>Keluar ({firstName})</span>
                   </button>
-                </>
-              ) : (
-                <>
-                  <div className="kf-dd-sep" />
-                  <p className="kf-dd-label">Panduan & Bantuan</p>
-                  {INFO_LINKS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <Link
-                        key={item.to}
-                        href={item.to}
-                        className={`kf-dd-link ${isActive(item.to) ? "is-active" : ""}`}
-                        onClick={() => setMobileOpen(false)}
-                      >
-                        <Icon strokeWidth={1.8} />
-                        <span>{item.label}</span>
-                      </Link>
-                    );
-                  })}
-                  <a
-                    href={waLink()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="kf-dd-link"
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <FaWhatsapp style={{ width: 16, height: 16 }} />
-                    <span>Chat WhatsApp</span>
-                  </a>
-
-                  <div className="kf-dd-sep" />
+                ) : (
                   <div className="kf-mobile-auth">
                     <Link
                       href="/login"
@@ -1753,12 +1813,52 @@ export function Navbar() {
                       <span>Daftar</span>
                     </Link>
                   </div>
-                </>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </header>
+
+      {/* ================================================================= */}
+      {/* B. MOBILE & TABLET FLOATING BOTTOM LIQUID GLASS DOCK (< 1024px)   */}
+      {/*    5 halaman utama — sisa fitur ada di burger menu atas           */}
+      {/* ================================================================= */}
+      <div className="kf-dock-nav">
+        <div
+          ref={dockBarRef}
+          className={`kf-bar kf-dock ${scrolled ? "is-scrolled" : ""}`}
+          onPointerMove={handleBarPointerMove}
+          onPointerDown={handleBarPointerMove}
+        >
+          <span className="kf-sheen" aria-hidden="true" />
+
+          <nav
+            ref={dockMenuRef}
+            className="kf-dock-menu"
+            aria-label="Navigasi bawah mobile"
+          >
+            <span className="kf-indicator" aria-hidden="true" style={dockPillStyle} />
+
+            {dockItems.map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  data-d={idx}
+                  onClick={() => placeDockPill(idx)}
+                  aria-current={item.active ? "page" : undefined}
+                  className={`kf-dock-item ${item.active ? "is-active" : ""}`}
+                >
+                  <Icon strokeWidth={1.8} />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
       </div>
-    </header>
+    </>
   );
 }
