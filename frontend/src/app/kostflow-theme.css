@@ -1,0 +1,71 @@
+/* =====================================================================
+ * KostFlow Circular View Transition Theme Engine — 1:1 untuk Reefite
+ * ===================================================================== */
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    isolation: isolate;
+  }
+}
+
+/* Bekukan seluruh transition CSS selama 520ms animasi circular berjalan
+ * agar navbar liquid glass, kartu, & background tidak lag/berkedip */
+html.kf-theme-animating *,
+html.kf-theme-animating *::before,
+html.kf-theme-animating *::after {
+  transition: none !important;
+}
+
+/* Matikan cross-fade bawaan browser & cegah blend mode aneh */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none !important;
+  mix-blend-mode: normal !important;
+}
+
+::view-transition-group(root) {
+  animation-duration: 0s !important;
+}
+
+::view-transition-image-pair(root) {
+  isolation: isolate;
+}
+
+/* Menuju DARK: layer baru (dark) mengembang dari titik klik di atas light */
+html.kf-theme-to-dark::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.kf-theme-to-dark::view-transition-new(root) {
+  z-index: 9999;
+  clip-path: circle(0px at var(--kf-theme-x, 50%) var(--kf-theme-y, 32px));
+}
+
+/* Menuju LIGHT: layer lama (dark) menyusut ke titik klik di atas light */
+html.kf-theme-to-light::view-transition-old(root) {
+  z-index: 9999;
+  clip-path: circle(
+    var(--kf-theme-r, 150vmax) at var(--kf-theme-x, 50%) var(--kf-theme-y, 32px)
+  );
+}
+
+html.kf-theme-to-light::view-transition-new(root) {
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+}

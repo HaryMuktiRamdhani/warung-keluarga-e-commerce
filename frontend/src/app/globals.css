@@ -41,32 +41,50 @@
   color-scheme: dark;
 }
 
-html {
-  scroll-behavior: smooth;
-}
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    color-scheme: light;
+  }
 
-body {
-  margin: 0;
-  background-color: var(--color-warung-paper);
-  color: var(--color-warung-ink);
-  font-family: var(--font-sans);
-  overflow-x: hidden;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
+  body {
+    margin: 0;
+    background-color: var(--color-warung-paper);
+    color: var(--color-warung-ink);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: var(--font-display);
-}
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+  }
 
-::selection {
-  background: #F5C242;
-  color: #141A21;
+  ::selection {
+    background: #F5C242;
+    color: #141A21;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #F5C242;
+    outline-offset: 2px;
+  }
+
+  /* Dropdown <select> tetap terbaca di kedua tema */
+  select,
+  select option {
+    color: var(--color-warung-ink);
+    background-color: var(--color-surface);
+  }
 }
 
 /* Class legacy dipertahankan agar halaman lain tidak rusak */
@@ -100,22 +118,6 @@ h6 {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-a:focus-visible,
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: 2px solid #F5C242;
-  outline-offset: 2px;
-}
-
-/* Dropdown <select> tetap terbaca di kedua tema */
-select,
-select option {
-  color: var(--color-warung-ink);
-  background-color: var(--color-surface);
 }
 
 ::-webkit-scrollbar {

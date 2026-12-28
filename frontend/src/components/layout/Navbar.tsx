@@ -115,7 +115,6 @@ const STATIC_INFO_NOTIFS: NotifItem[] = [
   },
 ];
 
-// Transisi identik 1:1 dengan kf-dd-enter/leave/start/end KostFlow
 const DD_MOTION = {
   initial: { opacity: 0, y: -6, scale: 0.97 },
   animate: {
@@ -270,7 +269,6 @@ export function Navbar() {
   const isPromoActive =
     isActive("/promo") || isActive("/voucher") || isActive("/paket-hemat");
 
-  // 5 halaman utama untuk floating bottom dock mobile
   const dockItems = useMemo(
     () => [
       { href: "/", label: "Home", icon: Home, active: isActive("/") },
@@ -282,7 +280,6 @@ export function Navbar() {
     [isActive, isProdukActive, isPromoActive]
   );
 
-  // Index menu aktif desktop: 0=Home, 1=Produk, 2=BBM, 3=Promo, 4=Lokasi, 5=Favorit
   const activeIndex = useMemo(() => {
     if (isActive("/")) return 0;
     if (isProdukActive) return 1;
@@ -293,7 +290,6 @@ export function Navbar() {
     return -1;
   }, [isActive, isProdukActive, isPromoActive]);
 
-  // Index menu aktif bottom dock mobile (0..4)
   const activeDockIndex = useMemo(
     () => dockItems.findIndex((item) => item.active),
     [dockItems]
@@ -343,7 +339,6 @@ export function Navbar() {
     });
   }, []);
 
-  // Sinkronkan posisi pill desktop & bottom dock saat route / dropdown berubah
   useEffect(() => {
     placePill(restingIndex);
   }, [restingIndex, placePill]);
@@ -352,7 +347,6 @@ export function Navbar() {
     placeDockPill(activeDockIndex);
   }, [activeDockIndex, placeDockPill]);
 
-  // Pasang ResizeObserver untuk indikator pill & peta pembiasan SVG Chromium
   useEffect(() => {
     if (!mounted) return;
     const raf = window.requestAnimationFrame(() => {
@@ -451,7 +445,6 @@ export function Navbar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted]);
 
-  // 1. Sinkronkan preferensi notifikasi & reset status baca secara real-time
   useEffect(() => {
     const syncPrefs = () => setPrefs(readUserPrefs(user?.id));
     const syncReset = () => setReadIds([]);
@@ -468,7 +461,6 @@ export function Navbar() {
     };
   }, [user?.id]);
 
-  // 2. Muat daftar ID notifikasi yang sudah dibaca dari localStorage
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
@@ -494,7 +486,6 @@ export function Navbar() {
     }
   };
 
-  // 3. Ambil notifikasi pesanan asli dari Supabase
   const loadOrderNotifs = useCallback(async () => {
     if (!user) {
       setOrderNotifs([]);
@@ -542,7 +533,6 @@ export function Navbar() {
     loadOrderNotifs();
   }, [loadOrderNotifs]);
 
-  // 4. Langganan Realtime untuk update status pesanan otomatis
   useEffect(() => {
     if (!user) return;
     const supabase = createClient();
@@ -567,7 +557,6 @@ export function Navbar() {
     };
   }, [user, loadOrderNotifs]);
 
-  // 5. Ambil notifikasi promo aktif dari Express API (/api/promos)
   useEffect(() => {
     let cancelled = false;
     apiFetch<PromoCoupon[]>("/api/promos")
@@ -640,14 +629,12 @@ export function Navbar() {
     setAvatarFailed(false);
   }, [avatarUrl]);
 
-  // Tutup dropdown & drawer saat route berubah
   useEffect(() => {
     setActiveDropdown(null);
     setMobileOpen(false);
     setMobileNotifOpen(false);
   }, [pathname]);
 
-  // Kunci scroll body saat burger drawer mobile terbuka
   useEffect(() => {
     if (!mobileOpen) return;
     const prev = document.body.style.overflow;
@@ -657,7 +644,6 @@ export function Navbar() {
     };
   }, [mobileOpen]);
 
-  // Tutup dropdown/drawer saat klik di luar area atau tekan Escape
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
@@ -805,7 +791,6 @@ export function Navbar() {
 
   return (
     <>
-      {/* Filter pembiasan kaca SVG (Chromium — 1:1 KostFlow untuk Desktop, Mobile Top & Bottom Dock) */}
       <svg
         width="0"
         height="0"
@@ -883,7 +868,6 @@ export function Navbar() {
         </filter>
       </svg>
 
-      {/* Backdrop lembut saat burger drawer mobile terbuka (di atas bottom dock, di bawah top header) */}
       <AnimatePresence>
         {mobileOpen && (
           <motion.div
@@ -898,11 +882,7 @@ export function Navbar() {
         )}
       </AnimatePresence>
 
-      {/* ================================================================= */}
-      {/* A. TOP NAVBAR (DESKTOP PILL & MOBILE TOP PILL + BURGER DRAWER)    */}
-      {/* ================================================================= */}
       <header className="kf-nav">
-        {/* ----------------- Desktop Liquid Glass Pill (>= 1024px) ----------------- */}
         <div
           ref={desktopBarRef}
           className={`kf-bar kf-bar-desktop ${scrolled ? "is-scrolled" : ""}`}
@@ -929,7 +909,6 @@ export function Navbar() {
           >
             <span className="kf-indicator" aria-hidden="true" style={pillStyle} />
 
-            {/* 0. Home */}
             <Link
               href="/"
               data-i="0"
@@ -942,7 +921,6 @@ export function Navbar() {
               <span>Home</span>
             </Link>
 
-            {/* 1. Produk (Dropdown) */}
             <div
               data-i="1"
               className="kf-menu-slot"
@@ -1027,7 +1005,6 @@ export function Navbar() {
               </AnimatePresence>
             </div>
 
-            {/* 2. BBM */}
             <Link
               href="/bbm-eceran"
               data-i="2"
@@ -1040,7 +1017,6 @@ export function Navbar() {
               <span>BBM</span>
             </Link>
 
-            {/* 3. Promo (Dropdown) */}
             <div
               data-i="3"
               className="kf-menu-slot"
@@ -1111,7 +1087,6 @@ export function Navbar() {
               </AnimatePresence>
             </div>
 
-            {/* 4. Lokasi */}
             <Link
               href="/lokasi"
               data-i="4"
@@ -1124,7 +1099,6 @@ export function Navbar() {
               <span>Lokasi</span>
             </Link>
 
-            {/* 5. Favorit (bar utama pada xl+, tetap ada di dropdown Profil pada lg) */}
             <Link
               href="/favorit"
               data-i="5"
@@ -1142,11 +1116,11 @@ export function Navbar() {
 
           <span className="kf-divider" aria-hidden="true" />
 
-          {/* Toggle Tema */}
+          {/* Toggle Tema Desktop — meneruskan event klik untuk titik pusat circular */}
           <button
             type="button"
             className="kf-item kf-theme"
-            onClick={toggleTheme}
+            onClick={(e) => toggleTheme(e)}
             aria-label={
               mounted
                 ? isDark
@@ -1178,7 +1152,6 @@ export function Navbar() {
             )}
           </button>
 
-          {/* Notifikasi (bar utama pada xl+, tetap ada di dropdown Profil pada lg) */}
           <div className="kf-util-slot kf-xl-only" style={{ position: "relative" }}>
             <button
               type="button"
@@ -1213,7 +1186,6 @@ export function Navbar() {
             </AnimatePresence>
           </div>
 
-          {/* Keranjang (Target Animasi Fly-to-Cart & Fly-from-Cart Desktop) */}
           <div className="kf-util-slot">
             <Link
               href="/cart"
@@ -1233,7 +1205,6 @@ export function Navbar() {
             </Link>
           </div>
 
-          {/* Profil / Auth */}
           {user ? (
             <div className="kf-profile-wrap">
               <button
@@ -1438,7 +1409,6 @@ export function Navbar() {
           )}
         </div>
 
-        {/* ----------------- Mobile Top Liquid Glass Pill + Burger Drawer (< 1024px) ----------------- */}
         <div ref={mobileShellRef} className="kf-mobile-shell">
           <div
             ref={mobileBarRef}
@@ -1455,10 +1425,11 @@ export function Navbar() {
             </Link>
 
             <div className="kf-mobile-actions">
+              {/* Toggle Tema Mobile — meneruskan event tap/klik */}
               <button
                 type="button"
                 className="kf-icon-btn"
-                onClick={toggleTheme}
+                onClick={(e) => toggleTheme(e)}
                 aria-label={
                   mounted
                     ? isDark
@@ -1466,6 +1437,7 @@ export function Navbar() {
                       : "Aktifkan mode gelap"
                     : "Ganti tema"
                 }
+                aria-pressed={mounted ? isDark : undefined}
               >
                 {mounted ? (
                   isDark ? (
@@ -1478,7 +1450,6 @@ export function Navbar() {
                 )}
               </button>
 
-              {/* Target Animasi Fly-to-Cart & Fly-from-Cart Mobile */}
               <Link
                 href="/cart"
                 data-cart-target="true"
@@ -1508,7 +1479,6 @@ export function Navbar() {
             </div>
           </div>
 
-          {/* Dropdown Drawer Burger — Khusus sisa halaman & fitur (5 halaman utama ada di dock bawah) */}
           <AnimatePresence>
             {mobileOpen && (
               <motion.div
@@ -1558,7 +1528,6 @@ export function Navbar() {
                   <span>Beli Lagi</span>
                 </Link>
 
-                {/* Accordion Kategori Cepat */}
                 <button
                   type="button"
                   onClick={() => setMobileProdukOpen((v) => !v)}
@@ -1603,7 +1572,6 @@ export function Navbar() {
                   </div>
                 )}
 
-                {/* Accordion Voucher & Paket */}
                 <button
                   type="button"
                   onClick={() => setMobilePromoOpen((v) => !v)}
@@ -1663,7 +1631,6 @@ export function Navbar() {
                   <span>Favorit Saya</span>
                 </Link>
 
-                {/* Notifikasi Mobile */}
                 <button
                   type="button"
                   onClick={() => setMobileNotifOpen((v) => !v)}
@@ -1820,10 +1787,6 @@ export function Navbar() {
         </div>
       </header>
 
-      {/* ================================================================= */}
-      {/* B. MOBILE & TABLET FLOATING BOTTOM LIQUID GLASS DOCK (< 1024px)   */}
-      {/*    5 halaman utama — sisa fitur ada di burger menu atas           */}
-      {/* ================================================================= */}
       <div className="kf-dock-nav">
         <div
           ref={dockBarRef}
