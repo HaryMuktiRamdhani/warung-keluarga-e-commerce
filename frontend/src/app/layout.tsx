@@ -12,9 +12,12 @@ import { createClient } from '@/lib/supabase/server';
 import { ToastProvider } from '@/components/providers/ToastProvider';
 import { AuthProvider } from '@/components/providers/AuthProvider';
 import { CartProvider } from '@/components/providers/CartProvider';
-import { ThemeProvider, THEME_INIT_SCRIPT } from '@/components/providers/ThemeProvider';
+import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { SITE_URL, site } from '@/lib/site';
 import type { Profile } from '@/lib/types';
+
+// Ditulis langsung di Server Component agar tidak melanggar batas 'use client' Next.js
+const THEME_INIT_SCRIPT = `(function(){try{var k="reefite-theme";var legacy=["theme","wmz-theme","wmz_theme","kostflow-theme"];var s=localStorage.getItem(k);if(s!=="dark"&&s!=="light"){for(var i=0;i<legacy.length;i++){var v=localStorage.getItem(legacy[i]);if(v==="dark"||v==="light"){s=v;break;}}}var d=s==="dark"?true:s==="light"?false:window.matchMedia("(prefers-color-scheme: dark)").matches;var r=document.documentElement;r.classList.toggle("dark",d);r.dataset.theme=d?"dark":"light";r.style.colorScheme=d?"dark":"light";}catch(e){}})();`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -34,12 +37,19 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#1f5c3f',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
+    { media: '(prefers-color-scheme: dark)', color: '#0F1419' },
+  ],
   width: 'device-width',
   initialScale: 1,
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -63,7 +73,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-dvh antialiased">
         <ThemeProvider>
           <ToastProvider>
-            <AuthProvider initialUser={user ? { id: user.id, email: user.email ?? null } : null} initialProfile={profile}>
+            <AuthProvider
+              initialUser={user ? { id: user.id, email: user.email ?? null } : null}
+              initialProfile={profile}
+            >
               <CartProvider>{children}</CartProvider>
             </AuthProvider>
           </ToastProvider>
