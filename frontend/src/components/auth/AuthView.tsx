@@ -27,7 +27,7 @@ interface FeedbackState {
 
 const BRAND_NAME = 'Reefite';
 const LOGO_SRC = '/reefite-icon.png';
-const BG_IMAGE_SRC = '/reefite-auth-bg.jpg';
+const BG_IMAGE_SRC = '/reefite-auth-bg.webp';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

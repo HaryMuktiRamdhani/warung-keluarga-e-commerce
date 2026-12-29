@@ -179,7 +179,7 @@ export function AboutView() {
               <div className="relative aspect-4/3 overflow-hidden rounded-2xl bg-warung-paper-dim">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/warung.jpg"
+                  src="/warung.webp"
                   alt={`Foto tampak depan ${site.namaWarung}`}
                   className="size-full object-cover transition duration-500 group-hover:scale-105"
                 />

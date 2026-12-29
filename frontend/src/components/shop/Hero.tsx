@@ -106,7 +106,7 @@ export function Hero() {
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/hero-reefite.png"
+          src="/hero-reefite.webp"
           alt={`Kurir belanja harian ${BRAND_NAME}`}
           loading="eager"
           decoding="async"
