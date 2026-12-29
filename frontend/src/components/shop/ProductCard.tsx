@@ -6,6 +6,7 @@ import { useCart } from '@/components/providers/CartProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { flyFromCart, flyToCart } from '@/lib/flyToCart';
 import { formatRupiah } from '@/lib/format';
+import { preloadProductCutout } from '@/lib/productCutout';
 import type { Product } from '@/lib/types';
 
 export interface ProductCardProps {
@@ -66,11 +67,24 @@ export function ProductCard({
     qtyRef.current = qty;
   }, [qty]);
 
+  useEffect(() => {
+    if (qty > 0 && imageUrl && !imgError) {
+      preloadProductCutout(imageUrl);
+    }
+  }, [qty, imageUrl, imgError]);
+
+  function handlePreload() {
+    if (imageUrl && !imgError) {
+      preloadProductCutout(imageUrl);
+    }
+  }
+
   async function handleAdd(e: React.MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
     if (isOutOfStock || addingRef.current) return;
 
     const triggerBtn = e.currentTarget;
+    handlePreload();
     addingRef.current = true;
     try {
       const ok = await addItem(product, 1);
@@ -99,6 +113,7 @@ export function ProductCard({
       return;
     }
 
+    handlePreload();
     const nextQty = currentQty + 1;
     qtyRef.current = nextQty;
 
@@ -120,6 +135,7 @@ export function ProductCard({
     const currentQty = qtyRef.current;
     if (currentQty <= 0) return;
 
+    handlePreload();
     const nextQty = currentQty - 1;
     qtyRef.current = nextQty;
 
@@ -139,6 +155,7 @@ export function ProductCard({
   }
 
   function handleView() {
+    handlePreload();
     onView?.(product);
   }
 
@@ -162,7 +179,12 @@ export function ProductCard({
   /* ==================== MODE LIST (Ringkas Horizontal) ==================== */
   if (layout === 'list') {
     return (
-      <article className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition duration-200 hover:border-warung-green/45 hover:shadow-sm sm:p-3">
+      <article
+        onPointerEnter={handlePreload}
+        onTouchStart={handlePreload}
+        onFocus={handlePreload}
+        className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition duration-200 hover:border-warung-green/45 hover:shadow-sm sm:p-3"
+      >
         <button
           ref={mediaBoxRef}
           type="button"
@@ -288,7 +310,12 @@ export function ProductCard({
 
   /* ==================== MODE GRID (Ringkas Ala Tazaj Mart) ==================== */
   return (
-    <article className="group flex h-full flex-col rounded-2xl border border-line bg-surface p-2 transition duration-200 hover:border-warung-green/45 hover:shadow-md sm:p-2.5">
+    <article
+      onPointerEnter={handlePreload}
+      onTouchStart={handlePreload}
+      onFocus={handlePreload}
+      className="group flex h-full flex-col rounded-2xl border border-line bg-surface p-2 transition duration-200 hover:border-warung-green/45 hover:shadow-md sm:p-2.5"
+    >
       {/* Area Gambar Persegi Bersih */}
       <div className="relative">
         <button

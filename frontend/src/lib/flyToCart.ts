@@ -1,7 +1,13 @@
+import { getCachedCutout, resolveProductCutout, type CutoutResult } from './productCutout';
+
+export type RectLike = Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>;
+
 export interface FlyToCartOptions {
   /** Elemen gambar produk (<img>) sebagai titik awal animasi */
-  sourceEl: HTMLElement | null;
-  /** URL gambar produk untuk kloning visual */
+  sourceEl?: HTMLElement | null;
+  /** Snapshot rect awal (misalnya saat modal produk langsung ditutup setelah klik Tambah) */
+  sourceRect?: RectLike | null;
+  /** URL gambar produk untuk kloning cutout transparan */
   imageSrc?: string | null;
   /** Elemen cadangan jika sourceEl belum siap (misal tombol +) */
   fallbackEl?: HTMLElement | null;
@@ -11,10 +17,12 @@ export interface FlyToCartOptions {
 
 export interface FlyFromCartOptions {
   /** Elemen gambar produk (<img>) tujuan animasi kembali ke katalog */
-  destEl: HTMLElement | null;
+  destEl?: HTMLElement | null;
+  /** Snapshot rect tujuan jika destEl berpotensi ter-unmount */
+  destRect?: RectLike | null;
   /** Elemen kartu/frame gambar produk yang diberi efek bounce saat mendarat */
   pulseEl?: HTMLElement | null;
-  /** URL gambar produk untuk kloning visual */
+  /** URL gambar produk untuk kloning cutout transparan */
   imageSrc?: string | null;
   /** Elemen cadangan jika destEl belum siap (misal tombol -) */
   fallbackEl?: HTMLElement | null;
@@ -24,6 +32,38 @@ export interface FlyFromCartOptions {
 
 type CartBumpDirection = 'add' | 'remove';
 
+function isValidRect(rect: RectLike | null | undefined): rect is RectLike {
+  return Boolean(rect && rect.width > 0 && rect.height > 0);
+}
+
+function getElementRect(el: HTMLElement | null | undefined): RectLike | null {
+  if (!el || !el.isConnected) return null;
+  const rect = el.getBoundingClientRect();
+  return isValidRect(rect) ? rect : null;
+}
+
+function resolveRect(
+  primaryEl: HTMLElement | null | undefined,
+  snapshotRect: RectLike | null | undefined,
+  fallbackEl: HTMLElement | null | undefined,
+): RectLike | null {
+  return (
+    getElementRect(primaryEl) ??
+    (isValidRect(snapshotRect) ? snapshotRect : null) ??
+    getElementRect(fallbackEl)
+  );
+}
+
+function isElementVisible(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+    return true;
+  }
+  const style = window.getComputedStyle(el);
+  return style.display !== 'none' && style.visibility !== 'hidden';
+}
+
 function findVisibleCartTarget(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
 
@@ -31,16 +71,14 @@ function findVisibleCartTarget(): HTMLElement | null {
     document.querySelectorAll<HTMLElement>('[data-cart-target="true"]'),
   );
   for (const el of primary) {
-    const rect = el.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) return el;
+    if (isElementVisible(el)) return el;
   }
 
   const fallback = Array.from(
     document.querySelectorAll<HTMLElement>('[data-cart-target-fallback="true"]'),
   );
   for (const el of fallback) {
-    const rect = el.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) return el;
+    if (isElementVisible(el)) return el;
   }
 
   return null;
@@ -66,6 +104,7 @@ function spawnRipple(
 
   const ring = document.createElement('span');
   ring.setAttribute('aria-hidden', 'true');
+  ring.setAttribute('data-fly-ripple', 'true');
   Object.assign(ring.style, {
     position: 'fixed',
     left: `${rect.left + rect.width / 2 - baseSize / 2}px`,
@@ -74,6 +113,7 @@ function spawnRipple(
     height: `${baseSize}px`,
     borderRadius: '9999px',
     border: `2px solid ${color}`,
+    background: 'transparent',
     pointerEvents: 'none',
     zIndex: '9998',
     willChange: 'transform, opacity',
@@ -122,7 +162,7 @@ function bumpCartTarget(target: HTMLElement, direction: CartBumpDirection = 'add
       });
     }
 
-    // 2. Efek pop pada angka badge hijau
+    // 2. Efek pop pada angka badge
     const badge =
       target.querySelector<HTMLElement>('[data-cart-badge="true"]') ??
       target.parentElement?.querySelector<HTMLElement>('[data-cart-badge="true"]');
@@ -199,32 +239,132 @@ function pulseProductTarget(target: HTMLElement) {
   }
 }
 
+function computeBoxSize(baseSize: number, aspectRatio: number): { width: number; height: number } {
+  const safeAspect = Math.min(Math.max(Number.isFinite(aspectRatio) ? aspectRatio : 1, 0.35), 2.8);
+  if (safeAspect >= 1) {
+    return {
+      width: baseSize,
+      height: Math.max(24, Math.round(baseSize / safeAspect)),
+    };
+  }
+  return {
+    width: Math.max(24, Math.round(baseSize * safeAspect)),
+    height: baseSize,
+  };
+}
+
+function applyImageStyle(img: HTMLImageElement, result: CutoutResult, accent: CartBumpDirection) {
+  const isAdd = accent === 'add';
+  Object.assign(img.style, {
+    width: '100%',
+    height: '100%',
+    objectFit: 'contain',
+    display: 'block',
+    margin: '0',
+    padding: '0',
+    border: 'none',
+    outline: 'none',
+    background: 'transparent',
+    boxShadow: 'none',
+    borderRadius: result.isCutout ? '0' : '12px',
+    filter: result.isCutout
+      ? isAdd
+        ? 'drop-shadow(0 14px 20px rgba(15, 23, 42, 0.30))'
+        : 'drop-shadow(0 14px 20px rgba(245, 158, 11, 0.34))'
+      : 'drop-shadow(0 12px 18px rgba(15, 23, 42, 0.24))',
+    pointerEvents: 'none',
+    userSelect: 'none',
+  });
+}
+
+interface GhostInstance {
+  el: HTMLDivElement;
+  img: HTMLImageElement | null;
+}
+
 function createGhostElement(
   centerX: number,
   centerY: number,
-  size: number,
+  baseSize: number,
   imageSrc: string | null | undefined,
   accent: CartBumpDirection,
   initialScale: number,
   initialOpacity: number,
-): HTMLDivElement {
+): GhostInstance {
   const ghost = document.createElement('div');
   ghost.setAttribute('aria-hidden', 'true');
+  ghost.setAttribute('data-fly-ghost', 'true');
+
+  const trimmedSrc = imageSrc?.trim() || null;
+
+  if (trimmedSrc) {
+    const cached = getCachedCutout(trimmedSrc);
+    const activeResult: CutoutResult = cached ?? {
+      src: trimmedSrc,
+      isCutout: false,
+      aspectRatio: 1,
+    };
+    const { width, height } = computeBoxSize(baseSize, activeResult.aspectRatio);
+
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      left: `${centerX - width / 2}px`,
+      top: `${centerY - height / 2}px`,
+      width: `${width}px`,
+      height: `${height}px`,
+      margin: '0',
+      padding: '0',
+      border: 'none',
+      outline: 'none',
+      borderRadius: '0',
+      background: 'transparent',
+      boxShadow: 'none',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'visible',
+      pointerEvents: 'none',
+      zIndex: '9999',
+      willChange: 'transform, opacity',
+      transformOrigin: 'center center',
+      transform: `translate3d(0, 0, 0) scale(${initialScale})`,
+      opacity: `${initialOpacity}`,
+    });
+
+    const img = document.createElement('img');
+    img.alt = '';
+    img.draggable = false;
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = () => {
+      img.style.opacity = '0';
+    };
+    applyImageStyle(img, activeResult, accent);
+    img.src = activeResult.src;
+    ghost.appendChild(img);
+
+    return { el: ghost, img };
+  }
 
   const isAdd = accent === 'add';
-  const ringColor = isAdd ? 'rgba(16, 185, 129, 0.55)' : 'rgba(245, 158, 11, 0.65)';
   const fallbackBg = isAdd ? '#059669' : '#f59e0b';
+  const iconSize = Math.min(Math.max(baseSize * 0.62, 44), 56);
 
   Object.assign(ghost.style, {
     position: 'fixed',
-    left: `${centerX - size / 2}px`,
-    top: `${centerY - size / 2}px`,
-    width: `${size}px`,
-    height: `${size}px`,
-    borderRadius: '18px',
-    background: imageSrc ? '#ffffff' : fallbackBg,
-    padding: imageSrc ? '6px' : '0',
-    boxShadow: `0 16px 36px rgba(15, 23, 42, 0.28), 0 0 0 2px ${ringColor}`,
+    left: `${centerX - iconSize / 2}px`,
+    top: `${centerY - iconSize / 2}px`,
+    width: `${iconSize}px`,
+    height: `${iconSize}px`,
+    margin: '0',
+    padding: '0',
+    border: 'none',
+    outline: 'none',
+    borderRadius: '9999px',
+    background: fallbackBg,
+    boxShadow: isAdd
+      ? '0 12px 28px rgba(5, 150, 105, 0.38)'
+      : '0 12px 28px rgba(245, 158, 11, 0.42)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -237,32 +377,45 @@ function createGhostElement(
     opacity: `${initialOpacity}`,
   });
 
-  if (imageSrc) {
-    const img = document.createElement('img');
-    img.src = imageSrc;
-    img.alt = '';
-    img.decoding = 'async';
-    Object.assign(img.style, {
-      width: '100%',
-      height: '100%',
-      objectFit: 'contain',
-      borderRadius: '12px',
-      display: 'block',
-    });
-    ghost.appendChild(img);
-  } else {
-    ghost.innerHTML =
-      '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>';
-  }
+  ghost.innerHTML =
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>';
 
-  return ghost;
+  return { el: ghost, img: null };
+}
+
+function attachCutoutUpgrade(
+  ghost: GhostInstance,
+  imageSrc: string | null | undefined,
+  anchorX: number,
+  anchorY: number,
+  baseSize: number,
+  accent: CartBumpDirection,
+  isDone: () => boolean,
+) {
+  const trimmed = imageSrc?.trim();
+  if (!trimmed || !ghost.img) return;
+  if (getCachedCutout(trimmed)) return;
+
+  void resolveProductCutout(trimmed).then((resolved) => {
+    if (isDone() || !resolved || !ghost.el.isConnected || !ghost.img) return;
+    if (!resolved.isCutout) return;
+
+    const { width, height } = computeBoxSize(baseSize, resolved.aspectRatio);
+    ghost.el.style.left = `${anchorX - width / 2}px`;
+    ghost.el.style.top = `${anchorY - height / 2}px`;
+    ghost.el.style.width = `${width}px`;
+    ghost.el.style.height = `${height}px`;
+    applyImageStyle(ghost.img, resolved, accent);
+    ghost.img.src = resolved.src;
+  });
 }
 
 /**
- * Animasi gambar produk terbang melengkung dari katalog → ikon Keranjang di Navbar.
+ * Animasi siluet produk terbang melengkung dari katalog -> ikon Keranjang di Navbar.
  */
 export function flyToCart({
-  sourceEl,
+  sourceEl = null,
+  sourceRect = null,
   imageSrc,
   fallbackEl = null,
   duration = 640,
@@ -270,22 +423,26 @@ export function flyToCart({
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   const target = findVisibleCartTarget();
-  const origin = sourceEl ?? fallbackEl;
-  if (!target || !origin) return;
+  const from = resolveRect(sourceEl, sourceRect, fallbackEl);
+  if (!target || !from) return;
 
   if (prefersReducedMotion()) {
     bumpCartTarget(target, 'add');
     return;
   }
 
-  const from = origin.getBoundingClientRect();
   const to = target.getBoundingClientRect();
-  if (from.width === 0 || from.height === 0 || to.width === 0 || to.height === 0) {
+  if (to.width === 0 || to.height === 0) {
     bumpCartTarget(target, 'add');
     return;
   }
 
-  const startSize = Math.min(Math.max(Math.min(from.width, from.height) * 0.85, 52), 116);
+  const resolvedImageSrc =
+    imageSrc?.trim() ||
+    (sourceEl instanceof HTMLImageElement ? sourceEl.currentSrc || sourceEl.src : null) ||
+    null;
+
+  const startSize = Math.min(Math.max(Math.min(from.width, from.height) * 0.9, 58), 118);
   const x0 = from.left + from.width / 2;
   const y0 = from.top + from.height / 2;
   const x1 = to.left + to.width / 2;
@@ -299,8 +456,8 @@ export function flyToCart({
   const cx = x0 + dx * 0.46 + bowX;
   const cy = Math.max(24, Math.min(y0, y1) - arcLift);
 
-  const ghost = createGhostElement(x0, y0, startSize, imageSrc, 'add', 1, 1);
-  document.body.appendChild(ghost);
+  const ghost = createGhostElement(x0, y0, startSize, resolvedImageSrc, 'add', 1, 1);
+  document.body.appendChild(ghost.el);
 
   let finished = false;
   let rafId = 0;
@@ -310,10 +467,12 @@ export function flyToCart({
     finished = true;
     if (rafId) cancelAnimationFrame(rafId);
     window.clearTimeout(safetyTimer);
-    ghost.remove();
+    ghost.el.remove();
     const latestTarget = findVisibleCartTarget() ?? target;
     bumpCartTarget(latestTarget, 'add');
   };
+
+  attachCutoutUpgrade(ghost, resolvedImageSrc, x0, y0, startSize, 'add', () => finished);
 
   const safetyTimer = window.setTimeout(finish, duration + 260);
   const startTime = performance.now();
@@ -332,8 +491,8 @@ export function flyToCart({
     const rotate = tiltDir * 14 * Math.sin(e * Math.PI);
     const opacity = raw < 0.78 ? 1 : Math.max(0, 1 - (raw - 0.78) / 0.22);
 
-    ghost.style.transform = `translate3d(${x - x0}px, ${y - y0}px, 0) scale(${scale}) rotate(${rotate}deg)`;
-    ghost.style.opacity = `${opacity}`;
+    ghost.el.style.transform = `translate3d(${x - x0}px, ${y - y0}px, 0) scale(${scale}) rotate(${rotate}deg)`;
+    ghost.el.style.opacity = `${opacity}`;
 
     if (raw < 1) {
       rafId = requestAnimationFrame(step);
@@ -346,10 +505,11 @@ export function flyToCart({
 }
 
 /**
- * Animasi gambar produk terbang balik melengkung dari ikon Keranjang di Navbar → kartu produk di katalog.
+ * Animasi siluet produk terbang balik melengkung dari ikon Keranjang di Navbar -> kartu produk di katalog.
  */
 export function flyFromCart({
-  destEl,
+  destEl = null,
+  destRect = null,
   pulseEl = null,
   imageSrc,
   fallbackEl = null,
@@ -358,9 +518,9 @@ export function flyFromCart({
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   const originCart = findVisibleCartTarget();
-  const destination = destEl ?? fallbackEl;
+  const to = resolveRect(destEl, destRect, fallbackEl);
   const landingPulseTarget = pulseEl ?? destEl ?? fallbackEl;
-  if (!originCart || !destination) return;
+  if (!originCart || !to) return;
 
   // Picu animasi pop-out pada ikon keranjang & badge tepat saat item keluar
   bumpCartTarget(originCart, 'remove');
@@ -371,13 +531,17 @@ export function flyFromCart({
   }
 
   const from = originCart.getBoundingClientRect();
-  const to = destination.getBoundingClientRect();
-  if (from.width === 0 || from.height === 0 || to.width === 0 || to.height === 0) {
+  if (from.width === 0 || from.height === 0) {
     if (landingPulseTarget) pulseProductTarget(landingPulseTarget);
     return;
   }
 
-  const endSize = Math.min(Math.max(Math.min(to.width, to.height) * 0.85, 52), 116);
+  const resolvedImageSrc =
+    imageSrc?.trim() ||
+    (destEl instanceof HTMLImageElement ? destEl.currentSrc || destEl.src : null) ||
+    null;
+
+  const endSize = Math.min(Math.max(Math.min(to.width, to.height) * 0.9, 58), 118);
   const x0 = from.left + from.width / 2;
   const y0 = from.top + from.height / 2;
   const x1 = to.left + to.width / 2;
@@ -389,8 +553,8 @@ export function flyFromCart({
   const cx = dy >= 0 ? x0 + dx * 0.6 + bowX : x0 + dx * 0.5;
   const cy = dy >= 0 ? y0 + dy * 0.2 : Math.max(20, Math.min(y0, y1) - 48);
 
-  const ghost = createGhostElement(x0, y0, endSize, imageSrc, 'remove', 0.24, 0.4);
-  document.body.appendChild(ghost);
+  const ghost = createGhostElement(x0, y0, endSize, resolvedImageSrc, 'remove', 0.24, 0.4);
+  document.body.appendChild(ghost.el);
 
   let finished = false;
   let rafId = 0;
@@ -400,11 +564,13 @@ export function flyFromCart({
     finished = true;
     if (rafId) cancelAnimationFrame(rafId);
     window.clearTimeout(safetyTimer);
-    ghost.remove();
+    ghost.el.remove();
     if (landingPulseTarget && landingPulseTarget.isConnected) {
       pulseProductTarget(landingPulseTarget);
     }
   };
+
+  attachCutoutUpgrade(ghost, resolvedImageSrc, x0, y0, endSize, 'remove', () => finished);
 
   const safetyTimer = window.setTimeout(finish, duration + 260);
   const startTime = performance.now();
@@ -428,8 +594,8 @@ export function flyFromCart({
           ? Math.max(0, 1 - (raw - 0.84) / 0.16)
           : 1;
 
-    ghost.style.transform = `translate3d(${x - x0}px, ${y - y0}px, 0) scale(${scale}) rotate(${rotate}deg)`;
-    ghost.style.opacity = `${opacity}`;
+    ghost.el.style.transform = `translate3d(${x - x0}px, ${y - y0}px, 0) scale(${scale}) rotate(${rotate}deg)`;
+    ghost.el.style.opacity = `${opacity}`;
 
     if (raw < 1) {
       rafId = requestAnimationFrame(step);

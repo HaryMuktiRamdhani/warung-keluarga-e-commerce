@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -15,7 +15,9 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useCart } from "@/components/providers/CartProvider";
 import { useToast } from "@/components/providers/ToastProvider";
+import { flyToCart } from "@/lib/flyToCart";
 import { formatDate, formatRupiah } from "@/lib/format";
+import { preloadProductCutout } from "@/lib/productCutout";
 import type { Order, Product } from "@/lib/types";
 
 interface RepeatItem {
@@ -34,6 +36,10 @@ export default function BeliLagiPage() {
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<"sering" | "terbaru">("sering");
   const [addingId, setAddingId] = useState<string | null>(null);
+  const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
+
+  const imgRefs = useRef<Record<string, HTMLImageElement | null>>({});
+  const mediaRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const loadRepeatItems = useCallback(async () => {
     if (!user) {
@@ -147,10 +153,25 @@ export default function BeliLagiPage() {
     return list;
   }, [items, query, sortBy]);
 
-  async function handleAddToCart(product: Product) {
+  function handlePreload(product: Product) {
+    if (product.image_url && !imgErrors[product.id]) {
+      preloadProductCutout(product.image_url);
+    }
+  }
+
+  async function handleAddToCart(product: Product, triggerBtn: HTMLButtonElement) {
+    handlePreload(product);
     setAddingId(product.id);
     try {
-      await addItem(product, 1);
+      const ok = await addItem(product, 1);
+      if (ok) {
+        flyToCart({
+          sourceEl: imgRefs.current[product.id] ?? mediaRefs.current[product.id] ?? null,
+          fallbackEl: triggerBtn,
+          imageSrc: !imgErrors[product.id] ? product.image_url : null,
+          duration: 640,
+        });
+      }
     } finally {
       setAddingId(null);
     }
@@ -258,9 +279,13 @@ export default function BeliLagiPage() {
           {filtered.map((item, idx) => {
             const p = item.product;
             const outOfStock = p.stock <= 0;
+            const hasImage = Boolean(p.image_url && !imgErrors[p.id]);
             return (
               <motion.article
                 key={p.id}
+                onPointerEnter={() => handlePreload(p)}
+                onTouchStart={() => handlePreload(p)}
+                onFocus={() => handlePreload(p)}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{
@@ -269,12 +294,23 @@ export default function BeliLagiPage() {
                 }}
                 className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-soft transition hover:-translate-y-0.5 hover:border-warung-green/40"
               >
-                <div className="relative aspect-square w-full overflow-hidden bg-black/5 dark:bg-white/5">
-                  {p.image_url ? (
+                <div
+                  ref={(el) => {
+                    mediaRefs.current[p.id] = el;
+                  }}
+                  className="relative aspect-square w-full overflow-hidden bg-black/5 dark:bg-white/5"
+                >
+                  {hasImage ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={p.image_url}
+                      ref={(el) => {
+                        imgRefs.current[p.id] = el;
+                      }}
+                      src={p.image_url!}
                       alt={p.name}
+                      onError={() =>
+                        setImgErrors((prev) => ({ ...prev, [p.id]: true }))
+                      }
                       className="size-full object-cover transition duration-300 group-hover:scale-105"
                     />
                   ) : (
@@ -319,7 +355,7 @@ export default function BeliLagiPage() {
 
                     <button
                       type="button"
-                      onClick={() => handleAddToCart(p)}
+                      onClick={(e) => handleAddToCart(p, e.currentTarget)}
                       disabled={outOfStock || addingId === p.id}
                       className={`mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition sm:text-sm ${
                         outOfStock

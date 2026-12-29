@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -16,7 +16,9 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { useCart } from "@/components/providers/CartProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { apiFetch, errorMessage } from "@/lib/api";
+import { flyToCart } from "@/lib/flyToCart";
 import { formatRupiah } from "@/lib/format";
+import { preloadProductCutout } from "@/lib/productCutout";
 import type { Product } from "@/lib/types";
 
 export default function FavoritPage() {
@@ -29,6 +31,10 @@ export default function FavoritPage() {
   const [query, setQuery] = useState("");
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
+  const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
+
+  const imgRefs = useRef<Record<string, HTMLImageElement | null>>({});
+  const mediaRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const loadFavorites = useCallback(async () => {
     if (!user) {
@@ -79,6 +85,12 @@ export default function FavoritPage() {
     );
   }, [items, query]);
 
+  function handlePreload(product: Product) {
+    if (product.image_url && !imgErrors[product.id]) {
+      preloadProductCutout(product.image_url);
+    }
+  }
+
   async function handleRemove(productId: string) {
     setRemovingId(productId);
     try {
@@ -97,10 +109,19 @@ export default function FavoritPage() {
     }
   }
 
-  async function handleAddToCart(product: Product) {
+  async function handleAddToCart(product: Product, triggerBtn: HTMLButtonElement) {
+    handlePreload(product);
     setAddingId(product.id);
     try {
-      await addItem(product, 1);
+      const ok = await addItem(product, 1);
+      if (ok) {
+        flyToCart({
+          sourceEl: imgRefs.current[product.id] ?? mediaRefs.current[product.id] ?? null,
+          fallbackEl: triggerBtn,
+          imageSrc: !imgErrors[product.id] ? product.image_url : null,
+          duration: 640,
+        });
+      }
     } finally {
       setAddingId(null);
     }
@@ -187,21 +208,36 @@ export default function FavoritPage() {
           <AnimatePresence>
             {filtered.map((item) => {
               const outOfStock = item.stock <= 0;
+              const hasImage = Boolean(item.image_url && !imgErrors[item.id]);
               return (
                 <motion.article
                   key={item.id}
                   layout
+                  onPointerEnter={() => handlePreload(item)}
+                  onTouchStart={() => handlePreload(item)}
+                  onFocus={() => handlePreload(item)}
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95 }}
                   className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-soft transition hover:-translate-y-0.5 hover:border-warung-green/40"
                 >
-                  <div className="relative aspect-square w-full overflow-hidden bg-black/5 dark:bg-white/5">
-                    {item.image_url ? (
+                  <div
+                    ref={(el) => {
+                      mediaRefs.current[item.id] = el;
+                    }}
+                    className="relative aspect-square w-full overflow-hidden bg-black/5 dark:bg-white/5"
+                  >
+                    {hasImage ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={item.image_url}
+                        ref={(el) => {
+                          imgRefs.current[item.id] = el;
+                        }}
+                        src={item.image_url!}
                         alt={item.name}
+                        onError={() =>
+                          setImgErrors((prev) => ({ ...prev, [item.id]: true }))
+                        }
                         className="size-full object-cover transition duration-300 group-hover:scale-105"
                       />
                     ) : (
@@ -247,7 +283,7 @@ export default function FavoritPage() {
 
                       <button
                         type="button"
-                        onClick={() => handleAddToCart(item)}
+                        onClick={(e) => handleAddToCart(item, e.currentTarget)}
                         disabled={outOfStock || addingId === item.id}
                         className={`mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition sm:text-sm ${
                           outOfStock

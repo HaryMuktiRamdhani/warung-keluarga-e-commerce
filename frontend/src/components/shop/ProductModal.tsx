@@ -1,25 +1,42 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ImageOff, Loader2, Minus, Plus, ShoppingCart, Tag, X } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 import { useCart } from '@/components/providers/CartProvider';
+import { flyToCart, type RectLike } from '@/lib/flyToCart';
 import { formatRupiah } from '@/lib/format';
 import { BADGES, stockInfo } from '@/lib/product';
+import { preloadProductCutout } from '@/lib/productCutout';
 import { waLink } from '@/lib/site';
 import type { Product } from '@/lib/types';
 
 const BRAND_NAME = 'Reefite';
 
+function copyRect(el: HTMLElement | null): RectLike | null {
+  if (!el || !el.isConnected) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  return { left: r.left, top: r.top, width: r.width, height: r.height };
+}
+
 export function ProductModal({ product, onClose }: { product: Product | null; onClose: () => void }) {
   const { addItem } = useCart();
   const [busy, setBusy] = useState(false);
   const [qty, setQty] = useState(1);
+  const [imgError, setImgError] = useState(false);
+
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const mediaBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setQty(1);
-  }, [product?.id]);
+    setImgError(false);
+    if (product?.image_url) {
+      preloadProductCutout(product.image_url);
+    }
+  }, [product?.id, product?.image_url]);
 
   useEffect(() => {
     if (!product) return;
@@ -32,12 +49,31 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
     };
   }, [product, onClose]);
 
-  async function handleAdd() {
+  async function handleAdd(e: React.MouseEvent<HTMLButtonElement>) {
     if (!product || product.stock <= 0) return;
+
+    const triggerBtn = e.currentTarget;
+    const initialRect =
+      copyRect(imgRef.current ?? mediaBoxRef.current) ?? copyRect(triggerBtn);
+
+    if (product.image_url && !imgError) {
+      preloadProductCutout(product.image_url);
+    }
+
     setBusy(true);
     const ok = await addItem(product, qty);
     setBusy(false);
-    if (ok) onClose();
+
+    if (ok) {
+      const latestRect =
+        copyRect(imgRef.current ?? mediaBoxRef.current) ?? initialRect ?? copyRect(triggerBtn);
+      flyToCart({
+        sourceRect: latestRect,
+        imageSrc: !imgError ? product.image_url : null,
+        duration: 640,
+      });
+      onClose();
+    }
   }
 
   const badge = product?.badge ? BADGES[product.badge] : null;
@@ -74,13 +110,18 @@ export function ProductModal({ product, onClose }: { product: Product | null; on
               <X size={18} />
             </button>
 
-            <div className="relative aspect-square w-full bg-[#F7F8FA] dark:bg-[#111820] sm:aspect-auto">
-              {product.image_url ? (
+            <div
+              ref={mediaBoxRef}
+              className="relative aspect-square w-full bg-[#F7F8FA] dark:bg-[#111820] sm:aspect-auto"
+            >
+              {product.image_url && !imgError ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
+                  ref={imgRef}
                   src={product.image_url}
                   alt={product.name}
                   referrerPolicy="no-referrer"
+                  onError={() => setImgError(true)}
                   className="size-full object-cover"
                 />
               ) : (

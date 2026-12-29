@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FaClock, FaGasPump, FaShieldAlt, FaShoppingBasket, FaWhatsapp } from 'react-icons/fa';
@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   Droplets,
   Flame,
-  Fuel,
   Gauge,
   MapPin,
   Minus,
@@ -24,7 +23,9 @@ import { Reveal } from '@/components/ui/Reveal';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Faq } from '@/components/ui/Faq';
 import { useCart } from '@/components/providers/CartProvider';
+import { flyToCart } from '@/lib/flyToCart';
 import { formatRupiah } from '@/lib/format';
+import { preloadProductCutout } from '@/lib/productCutout';
 import { waLink } from '@/lib/site';
 import bbm from '@/content/bbm.json';
 import type { Product } from '@/lib/types';
@@ -276,6 +277,12 @@ export function BbmStation({ products }: { products: Product[] }) {
   const selectedFuel = fuels.find((f) => f.id === selectedId) ?? fuels[0];
   const selectedVehicle = VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0];
 
+  useEffect(() => {
+    if (selectedFuel?.product?.image_url) {
+      preloadProductCutout(selectedFuel.product.image_url);
+    }
+  }, [selectedFuel?.product?.image_url]);
+
   const safeLiter = Math.max(1, Math.floor(liter || 1));
   const totalBayar = selectedFuel ? selectedFuel.harga * safeLiter : 0;
 
@@ -293,11 +300,22 @@ export function BbmStation({ products }: { products: Product[] }) {
   const melebihiStok =
     selectedFuel?.stokAngka !== null && selectedFuel?.stokAngka !== undefined && safeLiter > selectedFuel.stokAngka;
 
-  async function handleAddToCart() {
+  async function handleAddToCart(e: React.MouseEvent<HTMLButtonElement>) {
     if (!selectedFuel?.product || isOutOfStock || melebihiStok) return;
+    const triggerBtn = e.currentTarget;
+    if (selectedFuel.product.image_url) {
+      preloadProductCutout(selectedFuel.product.image_url);
+    }
     setAdding(true);
     try {
-      await addItem(selectedFuel.product, safeLiter);
+      const ok = await addItem(selectedFuel.product, safeLiter);
+      if (ok) {
+        flyToCart({
+          sourceEl: triggerBtn,
+          imageSrc: selectedFuel.product.image_url ?? null,
+          duration: 640,
+        });
+      }
     } finally {
       setAdding(false);
     }
