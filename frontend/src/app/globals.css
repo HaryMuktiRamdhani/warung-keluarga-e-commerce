@@ -19,12 +19,14 @@
   --color-line: rgba(20, 26, 33, 0.08);
   --color-line-strong: rgba(20, 26, 33, 0.14);
 
-  --font-display: 'Poppins', system-ui, sans-serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-
   --shadow-soft: 0 4px 20px -4px rgba(15, 23, 42, 0.06), 0 1px 4px rgba(15, 23, 42, 0.04);
   --shadow-soft-lg: 0 16px 40px -12px rgba(15, 23, 42, 0.12);
+}
+
+@theme inline {
+  --font-display: var(--font-poppins), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
 .dark {
@@ -80,7 +82,6 @@
     outline-offset: 2px;
   }
 
-  /* Dropdown <select> tetap terbaca di kedua tema */
   select,
   select option {
     color: var(--color-warung-ink);
@@ -113,6 +114,13 @@ html.kf-theme-to-light::view-transition-old(root) {
 }
 html.kf-theme-to-light::view-transition-new(root) {
   z-index: 1;
+}
+
+/* ===== Glass GPU Ringan untuk Navbar (tanpa SVG displacement map) ===== */
+.kf-nav .kf-bar,
+.kf-dock-nav .kf-bar {
+  backdrop-filter: blur(var(--kf-blur, 18px)) saturate(165%);
+  -webkit-backdrop-filter: blur(var(--kf-blur, 18px)) saturate(165%);
 }
 
 /* ===== Ukuran & Kontras Logo Reefite di Navbar ===== */
@@ -148,7 +156,6 @@ html.kf-theme-to-light::view-transition-new(root) {
   height: 2rem;
 }
 
-/* Class legacy dipertahankan agar halaman lain tidak rusak */
 .receipt-edge-bottom {
   position: relative;
 }
@@ -200,7 +207,6 @@ html.kf-theme-to-light::view-transition-new(root) {
   background: #334155;
 }
 
-/* Carousel testimoni & strip horizontal */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

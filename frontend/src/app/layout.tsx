@@ -1,22 +1,33 @@
 import type { Metadata, Viewport } from 'next';
-import '@fontsource/poppins/500.css';
-import '@fontsource/poppins/600.css';
-import '@fontsource/poppins/700.css';
-import '@fontsource/inter/400.css';
-import '@fontsource/inter/500.css';
-import '@fontsource/inter/600.css';
-import '@fontsource/jetbrains-mono/500.css';
-import '@fontsource/jetbrains-mono/700.css';
+import { Inter, JetBrains_Mono, Poppins } from 'next/font/google';
 import './globals.css';
-import { createClient } from '@/lib/supabase/server';
 import { ToastProvider } from '@/components/providers/ToastProvider';
 import { AuthProvider } from '@/components/providers/AuthProvider';
 import { CartProvider } from '@/components/providers/CartProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { SITE_URL } from '@/lib/site';
-import type { Profile } from '@/lib/types';
 
-// Ditulis langsung di Server Component agar tidak melanggar batas 'use client' Next.js
+const poppins = Poppins({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-poppins',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['500', '700'],
+  variable: '--font-jetbrains-mono',
+  display: 'swap',
+});
+
 const THEME_INIT_SCRIPT = `(function(){try{var k="reefite-theme";var legacy=["theme","wmz-theme","wmz_theme","kostflow-theme"];var s=localStorage.getItem(k);if(s!=="dark"&&s!=="light"){for(var i=0;i<legacy.length;i++){var v=localStorage.getItem(legacy[i]);if(v==="dark"||v==="light"){s=v;break;}}}var d=s==="dark"?true:s==="light"?false:window.matchMedia("(prefers-color-scheme: dark)").matches;var r=document.documentElement;r.classList.toggle("dark",d);r.dataset.theme=d?"dark":"light";r.style.colorScheme=d?"dark":"light";}catch(e){}})();`;
 
 const BRAND_NAME = 'Reefite';
@@ -68,38 +79,24 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  let profile: Profile | null = null;
-  if (user) {
-    const { data } = await supabase
-      .from('profiles')
-      .select('id, full_name, email, phone, address, role, avatar_url')
-      .eq('id', user.id)
-      .maybeSingle();
-    profile = (data as Profile | null) ?? null;
-  }
-
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html
+      lang="id"
+      suppressHydrationWarning
+      className={`${poppins.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-dvh antialiased">
         <ThemeProvider>
           <ToastProvider>
-            <AuthProvider
-              initialUser={user ? { id: user.id, email: user.email ?? null } : null}
-              initialProfile={profile}
-            >
+            <AuthProvider initialUser={null} initialProfile={null}>
               <CartProvider>{children}</CartProvider>
             </AuthProvider>
           </ToastProvider>

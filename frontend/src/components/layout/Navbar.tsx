@@ -80,6 +80,38 @@ interface NotifItem {
 const BRAND_NAME = "Reefite";
 const LOGO_SRC = "/reefite-icon.png";
 
+const PROMO_CACHE_KEY = "reefite_promos_cache_v1";
+const PROMO_CACHE_TTL_MS = 5 * 60 * 1000;
+let memoryPromoCache: { items: NotifItem[]; ts: number } | null = null;
+
+function readPromoCache(): NotifItem[] | null {
+  if (memoryPromoCache && Date.now() - memoryPromoCache.ts < PROMO_CACHE_TTL_MS) {
+    return memoryPromoCache.items;
+  }
+  try {
+    const raw = sessionStorage.getItem(PROMO_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { items: NotifItem[]; ts: number };
+    if (Date.now() - parsed.ts > PROMO_CACHE_TTL_MS || !Array.isArray(parsed.items)) {
+      return null;
+    }
+    memoryPromoCache = parsed;
+    return parsed.items;
+  } catch {
+    return null;
+  }
+}
+
+function writePromoCache(items: NotifItem[]) {
+  const payload = { items, ts: Date.now() };
+  memoryPromoCache = payload;
+  try {
+    sessionStorage.setItem(PROMO_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Abaikan jika sessionStorage penuh atau diblokir
+  }
+}
+
 const PRODUCT_CATEGORIES = [
   "Sembako",
   "Kebutuhan Harian",
@@ -132,82 +164,6 @@ const DD_MOTION = {
   },
 };
 
-function buildLensMap(
-  bar: HTMLElement | null,
-  filterEl: SVGFilterElement | null,
-  imageEl: SVGFEImageElement | null,
-  cache: { w: number; h: number }
-) {
-  if (!bar || !filterEl || !imageEl) return;
-  const isChromium =
-    typeof navigator !== "undefined" &&
-    /Chrome\//.test(navigator.userAgent) &&
-    !/Firefox\//.test(navigator.userAgent);
-  if (!isChromium) return;
-
-  const w = Math.round(bar.offsetWidth);
-  const h = Math.round(bar.offsetHeight);
-  if (!w || !h) return;
-  if (cache.w === w && cache.h === h) return;
-
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const map = ctx.createImageData(w, h);
-    const r = Math.min(h / 2, w / 2);
-    const band = 24;
-
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const px = x + 0.5 - w / 2;
-        const py = y + 0.5 - h / 2;
-        const qx = Math.abs(px) - (w / 2 - r);
-        const qy = Math.abs(py) - (h / 2 - r);
-        let d = 0;
-        let nx = 0;
-        let ny = 0;
-
-        if (qx > 0 && qy > 0) {
-          const len = Math.hypot(qx, qy) || 1;
-          d = r - len;
-          nx = (qx / len) * Math.sign(px);
-          ny = (qy / len) * Math.sign(py);
-        } else if (qx > qy) {
-          d = r - qx;
-          nx = Math.sign(px);
-        } else {
-          d = r - qy;
-          ny = Math.sign(py);
-        }
-
-        const m = d < band ? (1 - Math.max(d, 0) / band) ** 2 : 0;
-        const i = (y * w + x) * 4;
-        map.data[i] = 128 - nx * m * 127;
-        map.data[i + 1] = 128 - ny * m * 127;
-        map.data[i + 2] = 128;
-        map.data[i + 3] = 255;
-      }
-    }
-
-    ctx.putImageData(map, 0, 0);
-    const filterId = filterEl.id;
-    for (const node of [filterEl, imageEl]) {
-      node.setAttribute("width", String(w));
-      node.setAttribute("height", String(h));
-    }
-    imageEl.setAttribute("href", canvas.toDataURL("image/png"));
-    bar.style.backdropFilter = `url(#${filterId}) blur(var(--kf-blur)) saturate(180%)`;
-    cache.w = w;
-    cache.h = h;
-  } catch {
-    // Fallback otomatis ke blur + saturate dari CSS
-  }
-}
-
 export function Navbar() {
   const pathname = usePathname();
   const { user, profile, signOut } = useAuth();
@@ -233,22 +189,11 @@ export function Navbar() {
   const [dockPillStyle, setDockPillStyle] = useState<CSSProperties>({ opacity: 0 });
 
   const desktopBarRef = useRef<HTMLDivElement>(null);
-  const mobileBarRef = useRef<HTMLDivElement>(null);
   const mobileShellRef = useRef<HTMLDivElement>(null);
   const dockBarRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLElement>(null);
   const dockMenuRef = useRef<HTMLElement>(null);
 
-  const desktopFilterRef = useRef<SVGFilterElement>(null);
-  const desktopFeImgRef = useRef<SVGFEImageElement>(null);
-  const mobileFilterRef = useRef<SVGFilterElement>(null);
-  const mobileFeImgRef = useRef<SVGFEImageElement>(null);
-  const dockFilterRef = useRef<SVGFilterElement>(null);
-  const dockFeImgRef = useRef<SVGFEImageElement>(null);
-
-  const desktopLensCacheRef = useRef({ w: 0, h: 0 });
-  const mobileLensCacheRef = useRef({ w: 0, h: 0 });
-  const dockLensCacheRef = useRef({ w: 0, h: 0 });
   const currentPillIndexRef = useRef<number>(-1);
   const currentDockIndexRef = useRef<number>(-1);
 
@@ -350,101 +295,40 @@ export function Navbar() {
 
   useEffect(() => {
     if (!mounted) return;
-    const raf = window.requestAnimationFrame(() => {
-      placePill(restingIndex);
-      placeDockPill(activeDockIndex);
-      buildLensMap(
-        desktopBarRef.current,
-        desktopFilterRef.current,
-        desktopFeImgRef.current,
-        desktopLensCacheRef.current
-      );
-      buildLensMap(
-        mobileBarRef.current,
-        mobileFilterRef.current,
-        mobileFeImgRef.current,
-        mobileLensCacheRef.current
-      );
-      buildLensMap(
-        dockBarRef.current,
-        dockFilterRef.current,
-        dockFeImgRef.current,
-        dockLensCacheRef.current
-      );
-    });
+    let rafId = 0;
+    const schedulePlace = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        placePill(currentPillIndexRef.current);
+        placeDockPill(currentDockIndexRef.current);
+      });
+    };
+
+    schedulePlace();
 
     const observers: ResizeObserver[] = [];
-
     if (typeof ResizeObserver !== "undefined") {
       if (desktopBarRef.current) {
-        const ro = new ResizeObserver(() => {
-          placePill(currentPillIndexRef.current);
-          buildLensMap(
-            desktopBarRef.current,
-            desktopFilterRef.current,
-            desktopFeImgRef.current,
-            desktopLensCacheRef.current
-          );
-        });
+        const ro = new ResizeObserver(schedulePlace);
         ro.observe(desktopBarRef.current, { box: "border-box" });
         observers.push(ro);
       }
-      if (mobileBarRef.current) {
-        const ro = new ResizeObserver(() => {
-          buildLensMap(
-            mobileBarRef.current,
-            mobileFilterRef.current,
-            mobileFeImgRef.current,
-            mobileLensCacheRef.current
-          );
-        });
-        ro.observe(mobileBarRef.current, { box: "border-box" });
-        observers.push(ro);
-      }
       if (dockBarRef.current) {
-        const ro = new ResizeObserver(() => {
-          placeDockPill(currentDockIndexRef.current);
-          buildLensMap(
-            dockBarRef.current,
-            dockFilterRef.current,
-            dockFeImgRef.current,
-            dockLensCacheRef.current
-          );
-        });
+        const ro = new ResizeObserver(schedulePlace);
         ro.observe(dockBarRef.current, { box: "border-box" });
         observers.push(ro);
       }
     }
 
     if (typeof document !== "undefined" && "fonts" in document) {
-      document.fonts.ready
-        .then(() => {
-          placePill(currentPillIndexRef.current);
-          placeDockPill(currentDockIndexRef.current);
-          desktopLensCacheRef.current = { w: 0, h: 0 };
-          dockLensCacheRef.current = { w: 0, h: 0 };
-          buildLensMap(
-            desktopBarRef.current,
-            desktopFilterRef.current,
-            desktopFeImgRef.current,
-            desktopLensCacheRef.current
-          );
-          buildLensMap(
-            dockBarRef.current,
-            dockFilterRef.current,
-            dockFeImgRef.current,
-            dockLensCacheRef.current
-          );
-        })
-        .catch(() => undefined);
+      document.fonts.ready.then(schedulePlace).catch(() => undefined);
     }
 
     return () => {
-      window.cancelAnimationFrame(raf);
+      if (rafId) window.cancelAnimationFrame(rafId);
       observers.forEach((ro) => ro.disconnect());
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted]);
+  }, [mounted, placePill, placeDockPill]);
 
   useEffect(() => {
     const syncPrefs = () => setPrefs(readUserPrefs(user?.id));
@@ -488,7 +372,7 @@ export function Navbar() {
   };
 
   const loadOrderNotifs = useCallback(async () => {
-    if (!user) {
+    if (!user || !prefs.notifOrders) {
       setOrderNotifs([]);
       return;
     }
@@ -528,70 +412,102 @@ export function Navbar() {
     } catch {
       // Abaikan jika gagal mengambil orders
     }
-  }, [user]);
+  }, [user, prefs.notifOrders]);
 
+  // Tunda fetch orders & koneksi WebSocket Realtime supaya tidak menghambat render awal
   useEffect(() => {
-    loadOrderNotifs();
-  }, [loadOrderNotifs]);
+    if (!user || !prefs.notifOrders) {
+      setOrderNotifs([]);
+      return;
+    }
 
-  useEffect(() => {
-    if (!user) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`navbar-orders-${user.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "orders",
-          filter: `user_id=eq.${user.id}`,
-        },
-        () => {
-          loadOrderNotifs();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user, loadOrderNotifs]);
-
-  useEffect(() => {
     let cancelled = false;
-    apiFetch<PromoCoupon[]>("/api/promos")
-      .then((promos) => {
-        if (cancelled) return;
-        const mapped: NotifItem[] = (promos ?? []).slice(0, 4).map((p) => {
-          const hasDiscount = Number(p.discount_value) > 0;
-          const discountText =
-            p.discount_type === "fixed"
-              ? `Hemat ${formatRupiah(p.discount_value)}`
-              : `Diskon ${p.discount_value}%`;
+    let channel: ReturnType<ReturnType<typeof createClient>["channel"]> | null = null;
+    const supabase = createClient();
 
-          return {
-            id: `promo-${p.id}`,
-            type: "promo",
-            title: p.title,
-            desc: hasDiscount
-              ? `${discountText}${p.code ? ` · Kode: ${p.code}` : ""}`
-              : p.description || "Cek penawaran terbaru di halaman Promo.",
-            time: p.expires_at ? `s/d ${formatDate(p.expires_at)}` : "Promo aktif",
-            href: hasDiscount && p.code ? "/voucher" : "/promo",
-            sortTime: p.created_at ? new Date(p.created_at).getTime() : 1,
-          };
-        });
-        setPromoNotifs(mapped);
-      })
-      .catch(() => {
-        if (!cancelled) setPromoNotifs([]);
-      });
+    const fetchTimer = window.setTimeout(() => {
+      if (!cancelled) void loadOrderNotifs();
+    }, 900);
+
+    const rtTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      channel = supabase
+        .channel(`navbar-orders-${user.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "orders",
+            filter: `user_id=eq.${user.id}`,
+          },
+          () => {
+            if (!cancelled) void loadOrderNotifs();
+          }
+        )
+        .subscribe();
+    }, 1800);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(fetchTimer);
+      window.clearTimeout(rtTimer);
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
     };
-  }, []);
+  }, [user, prefs.notifOrders, loadOrderNotifs]);
+
+  // Cache /api/promos selama 5 menit agar pindah halaman tidak menembak backend terus-menerus
+  useEffect(() => {
+    if (!prefs.notifPromos) {
+      setPromoNotifs([]);
+      return;
+    }
+
+    const cached = readPromoCache();
+    if (cached) {
+      setPromoNotifs(cached);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      apiFetch<PromoCoupon[]>("/api/promos")
+        .then((promos) => {
+          if (cancelled) return;
+          const mapped: NotifItem[] = (promos ?? []).slice(0, 4).map((p) => {
+            const hasDiscount = Number(p.discount_value) > 0;
+            const discountText =
+              p.discount_type === "fixed"
+                ? `Hemat ${formatRupiah(p.discount_value)}`
+                : `Diskon ${p.discount_value}%`;
+
+            return {
+              id: `promo-${p.id}`,
+              type: "promo",
+              title: p.title,
+              desc: hasDiscount
+                ? `${discountText}${p.code ? ` · Kode: ${p.code}` : ""}`
+                : p.description || "Cek penawaran terbaru di halaman Promo.",
+              time: p.expires_at ? `s/d ${formatDate(p.expires_at)}` : "Promo aktif",
+              href: hasDiscount && p.code ? "/voucher" : "/promo",
+              sortTime: p.created_at ? new Date(p.created_at).getTime() : 1,
+            };
+          });
+          writePromoCache(mapped);
+          setPromoNotifs(mapped);
+        })
+        .catch(() => {
+          if (!cancelled) setPromoNotifs([]);
+        });
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [prefs.notifPromos]);
 
   const notifs = useMemo(() => {
     const activeOrders = prefs.notifOrders ? orderNotifs : [];
@@ -792,83 +708,6 @@ export function Navbar() {
 
   return (
     <>
-      <svg
-        width="0"
-        height="0"
-        style={{ position: "absolute", pointerEvents: "none" }}
-        aria-hidden="true"
-      >
-        <filter
-          ref={desktopFilterRef}
-          id="kf-lens-desktop"
-          x="0"
-          y="0"
-          filterUnits="userSpaceOnUse"
-          colorInterpolationFilters="sRGB"
-        >
-          <feImage
-            ref={desktopFeImgRef}
-            x="0"
-            y="0"
-            result="map"
-            preserveAspectRatio="none"
-          />
-          <feDisplacementMap
-            in="SourceGraphic"
-            in2="map"
-            scale={56}
-            xChannelSelector="R"
-            yChannelSelector="G"
-          />
-        </filter>
-        <filter
-          ref={mobileFilterRef}
-          id="kf-lens-mobile"
-          x="0"
-          y="0"
-          filterUnits="userSpaceOnUse"
-          colorInterpolationFilters="sRGB"
-        >
-          <feImage
-            ref={mobileFeImgRef}
-            x="0"
-            y="0"
-            result="map"
-            preserveAspectRatio="none"
-          />
-          <feDisplacementMap
-            in="SourceGraphic"
-            in2="map"
-            scale={56}
-            xChannelSelector="R"
-            yChannelSelector="G"
-          />
-        </filter>
-        <filter
-          ref={dockFilterRef}
-          id="kf-lens-dock"
-          x="0"
-          y="0"
-          filterUnits="userSpaceOnUse"
-          colorInterpolationFilters="sRGB"
-        >
-          <feImage
-            ref={dockFeImgRef}
-            x="0"
-            y="0"
-            result="map"
-            preserveAspectRatio="none"
-          />
-          <feDisplacementMap
-            in="SourceGraphic"
-            in2="map"
-            scale={56}
-            xChannelSelector="R"
-            yChannelSelector="G"
-          />
-        </filter>
-      </svg>
-
       <AnimatePresence>
         {mobileOpen && (
           <motion.div
@@ -1409,7 +1248,7 @@ export function Navbar() {
                 <LogIn strokeWidth={1.8} />
                 <span>Masuk</span>
               </Link>
-              <Link href="/login" className="kf-item kf-register">
+              <Link href="/login?mode=register" className="kf-item kf-register">
                 <UserPlus strokeWidth={1.8} />
                 <span>Daftar</span>
               </Link>
@@ -1419,7 +1258,6 @@ export function Navbar() {
 
         <div ref={mobileShellRef} className="kf-mobile-shell">
           <div
-            ref={mobileBarRef}
             className={`kf-bar kf-bar-mobile ${scrolled ? "is-scrolled" : ""}`}
             onPointerMove={handleBarPointerMove}
             onPointerDown={handleBarPointerMove}
@@ -1786,7 +1624,7 @@ export function Navbar() {
                       <span>Masuk</span>
                     </Link>
                     <Link
-                      href="/login"
+                      href="/login?mode=register"
                       className="kf-dd-link kf-dd-register"
                       style={{ justifyContent: "center" }}
                       onClick={() => setMobileOpen(false)}
