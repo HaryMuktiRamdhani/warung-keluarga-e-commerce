@@ -1,22 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, PackageSearch, Search, ShoppingCart, X } from 'lucide-react';
+import { ArrowRight, PackageSearch, Search, X } from 'lucide-react';
 import { ProductCard } from '@/components/shop/ProductCard';
 import { ProductModal } from '@/components/shop/ProductModal';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { useCart } from '@/components/providers/CartProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch, errorMessage } from '@/lib/api';
-import { formatRupiah } from '@/lib/format';
 import { SORT_OPTIONS, sortProducts, type SortKey } from '@/lib/product';
 import type { Product } from '@/lib/types';
 
 export function HomeCatalogSection({ products }: { products: Product[] }) {
   const { user } = useAuth();
-  const { items, count, total } = useCart();
   const toast = useToast();
+  const pendingFavRef = useRef<Set<string>>(new Set());
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('semua');
@@ -45,13 +43,21 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
   }, []);
 
   useEffect(() => {
+    let active = true;
     if (!user) {
       setFavoriteIds(new Set());
       return;
     }
     apiFetch<Array<{ product_id: string }>>('/api/favorites')
-      .then((rows) => setFavoriteIds(new Set(rows.map((r) => r.product_id))))
+      .then((rows) => {
+        if (active) {
+          setFavoriteIds(new Set(rows.map((r) => r.product_id)));
+        }
+      })
       .catch(() => null);
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   const toggleFavorite = useCallback(
@@ -60,19 +66,40 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
         toast.error('Silakan masuk terlebih dahulu untuk menyimpan produk favorit');
         return;
       }
+      if (pendingFavRef.current.has(productId)) return;
+
+      pendingFavRef.current.add(productId);
       setFavoriteIds((prev) => {
         const next = new Set(prev);
         if (next.has(productId)) next.delete(productId);
         else next.add(productId);
         return next;
       });
+
       try {
-        const res = await apiFetch<{ product_id: string; is_favorite: boolean }>(`/api/favorites/${productId}`, {
-          method: 'POST',
+        const res = await apiFetch<{ product_id: string; is_favorite: boolean }>(
+          `/api/favorites/${productId}`,
+          { method: 'POST' },
+        );
+        setFavoriteIds((prev) => {
+          const next = new Set(prev);
+          if (res.is_favorite) next.add(productId);
+          else next.delete(productId);
+          return next;
         });
-        toast.success(res.is_favorite ? 'Ditambahkan ke Favorit' : 'Dihapus dari Favorit');
+        toast.success(
+          res.is_favorite ? 'Ditambahkan ke Favorit' : 'Dihapus dari Favorit',
+        );
       } catch (e) {
+        setFavoriteIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(productId)) next.delete(productId);
+          else next.add(productId);
+          return next;
+        });
         toast.error(errorMessage(e));
+      } finally {
+        pendingFavRef.current.delete(productId);
       }
     },
     [user, toast],
@@ -81,8 +108,10 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
   const categories = useMemo(
     () => [
       { value: 'semua', label: 'Semua' },
-      ...Array.from(new Set(products.map((p) => p.category)))
-        .sort()
+      ...Array.from(
+        new Set(products.map((p) => (p.category ?? '').trim() || 'Lainnya')),
+      )
+        .sort((a, b) => a.localeCompare(b, 'id'))
         .map((c) => ({ value: c, label: c })),
     ],
     [products],
@@ -90,11 +119,15 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = products.filter(
-      (p) =>
-        (category === 'semua' || p.category === category) &&
-        (!q || p.name.toLowerCase().includes(q) || (p.description ?? '').toLowerCase().includes(q)),
-    );
+    const list = products.filter((p) => {
+      const pCat = (p.category ?? '').trim() || 'Lainnya';
+      const matchCat = category === 'semua' || pCat === category;
+      const matchQuery =
+        !q ||
+        (p.name ?? '').toLowerCase().includes(q) ||
+        (p.description ?? '').toLowerCase().includes(q);
+      return matchCat && matchQuery;
+    });
     return sortProducts(list, sort);
   }, [products, query, category, sort]);
 
@@ -152,7 +185,10 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:pl-1">
-          <label htmlFor="home-sort" className="whitespace-nowrap pl-1 text-xs font-medium text-slate-500 dark:text-slate-400 sm:pl-0">
+          <label
+            htmlFor="home-sort"
+            className="whitespace-nowrap pl-1 text-xs font-medium text-slate-500 dark:text-slate-400 sm:pl-0"
+          >
             Urutkan:
           </label>
           <select
@@ -163,7 +199,11 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
             className="w-full cursor-pointer rounded-xl border border-black/[0.06] bg-white px-3 py-2.5 text-xs font-semibold text-[#141A21] transition-[border-color,box-shadow] duration-150 focus:border-[#F5C242] focus:ring-2 focus:ring-[#F5C242]/20 dark:border-white/[0.08] dark:bg-[#0F1419] dark:text-white sm:w-auto"
           >
             {SORT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
+              <option
+                key={o.value}
+                value={o.value}
+                className="bg-white text-[#141A21] dark:bg-[#0F1419] dark:text-white"
+              >
                 {o.label}
               </option>
             ))}
@@ -244,36 +284,14 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
         )}
       </div>
 
-      <ProductModal product={selectedProduct} onClose={() => setSelectedProduct(null)} />
-
-      {/* Floating Mini-Cart Glass Bar */}
-      {items.length > 0 && count > 0 && (
-        <div className="fixed inset-x-3 bottom-24 z-[45] lg:inset-x-0 lg:bottom-5 lg:px-4">
-          <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 rounded-2xl border border-slate-900/10 bg-white/88 px-4 py-3 shadow-[0_14px_40px_rgba(15,23,42,0.16)] backdrop-blur-xl transition-[background-color,border-color] duration-200 dark:border-white/15 dark:bg-slate-900/82 dark:shadow-[0_16px_44px_rgba(0,0,0,0.5)] sm:px-5 sm:py-3.5">
-            <div className="flex items-center gap-3">
-              <div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F5C242] text-[#141A21]">
-                <ShoppingCart className="size-5" />
-                <span className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-emerald-600 font-mono text-[10px] font-bold tabular-nums text-white">
-                  {count}
-                </span>
-              </div>
-              <div>
-                <p className="text-xs text-slate-600 dark:text-slate-400">{count} barang di keranjang</p>
-                <p className="font-mono text-base font-bold tabular-nums text-[#141A21] dark:text-white sm:text-lg">
-                  {formatRupiah(total)}
-                </p>
-              </div>
-            </div>
-
-            <Link
-              href="/cart"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#F5C242] px-5 py-2.5 text-xs font-bold text-[#141A21] shadow-xs transition-colors hover:bg-[#E8B32E] sm:text-sm"
-            >
-              Checkout <ArrowRight className="size-4" />
-            </Link>
-          </div>
-        </div>
-      )}
+      <ProductModal
+        product={selectedProduct}
+        onClose={() => setSelectedProduct(null)}
+        isFavorite={selectedProduct ? favoriteIds.has(selectedProduct.id) : false}
+        onToggleFavorite={
+          selectedProduct ? () => toggleFavorite(selectedProduct.id) : undefined
+        }
+      />
     </section>
   );
 }

@@ -1,11 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
-  ArrowRight,
   Check,
   Heart,
   LayoutGrid,
@@ -14,7 +12,6 @@ import {
   PackageSearch,
   RotateCcw,
   Search,
-  ShoppingCart,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -25,56 +22,13 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useCart } from '@/components/providers/CartProvider';
 import { useToast } from '@/components/providers/ToastProvider';
 import { apiFetch, errorMessage } from '@/lib/api';
-import { formatRupiah } from '@/lib/format';
 import { SORT_OPTIONS, sortProducts, type SortKey } from '@/lib/product';
 import { site } from '@/lib/site';
 import type { Product } from '@/lib/types';
 
-function MiniCartBar({ count, total }: { count: number; total: number }) {
-  return (
-    <div
-      role="region"
-      aria-label="Ringkasan keranjang belanja"
-      className="flex items-center justify-between gap-3 rounded-full border border-white/[0.12] bg-[#141A21]/95 p-2 pl-2.5 text-white shadow-[0_18px_50px_-14px_rgba(0,0,0,0.55)] backdrop-blur-md dark:bg-[#19212C]/95 sm:pl-3"
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <div
-          data-cart-target-fallback="true"
-          className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white"
-        >
-          <ShoppingCart className="size-4.5" />
-          <span
-            data-cart-badge="true"
-            className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#F5C242] px-1 font-mono text-[10px] font-bold leading-none text-[#141A21] ring-2 ring-[#141A21]"
-          >
-            {count > 99 ? '99+' : count}
-          </span>
-        </div>
-
-        <div className="min-w-0">
-          <p className="truncate text-[11px] font-medium text-slate-300">
-            {count} barang di keranjang
-          </p>
-          <p className="truncate font-mono text-sm font-bold leading-tight tabular-nums text-white sm:text-[15px]">
-            {formatRupiah(total)}
-          </p>
-        </div>
-      </div>
-
-      <Link
-        href="/cart"
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#F5C242] px-4 py-2.5 text-xs font-bold text-[#141A21] transition hover:bg-[#F7CE5B] active:scale-[0.97] sm:px-5 sm:text-sm"
-      >
-        Checkout
-        <ArrowRight className="size-4" />
-      </Link>
-    </div>
-  );
-}
-
 export function Catalog({ products }: { products: Product[] }) {
   const { user } = useAuth();
-  const { items, count, total } = useCart();
+  const { items, count } = useCart();
   const toast = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -289,7 +243,7 @@ export function Catalog({ products }: { products: Product[] }) {
         {/* Main Container — ruang atas lega agar tidak tertindih floating Navbar */}
         <div
           className={`container-page pt-24 sm:pt-28 lg:pt-32 ${
-            showMiniCart ? 'pb-44 lg:pb-32' : 'pb-28 lg:pb-20'
+            showMiniCart ? 'pb-56 lg:pb-32' : 'pb-40 lg:pb-20'
           }`}
         >
           {/* Header Bersih Selaras dengan Halaman Home */}
@@ -707,23 +661,6 @@ export function Catalog({ products }: { products: Product[] }) {
           initialName={query.trim()}
           onClose={() => setOpenRequestModal(false)}
         />
-
-        {/* Floating Mini-Cart Bar (aman di atas bottom dock mobile) */}
-        <AnimatePresence>
-          {showMiniCart && (
-            <motion.div
-              initial={{ opacity: 0, y: 24, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20, scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-              className="pointer-events-none fixed inset-x-0 bottom-[92px] z-40 px-4 lg:bottom-6"
-            >
-              <div className="pointer-events-auto mx-auto max-w-md lg:max-w-lg">
-                <MiniCartBar count={count} total={total} />
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     </MotionConfig>
   );

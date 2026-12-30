@@ -10,6 +10,11 @@ export const SITE_URL = (
 ).replace(/\/+$/, '');
 
 export const waLink = (text?: string) => {
-  const number = site.whatsapp.replace(/\D/g, '');
+  const digits = site.whatsapp.replace(/\D/g, '');
+  const number = digits.startsWith('0')
+    ? `62${digits.slice(1)}`
+    : digits.startsWith('8')
+      ? `62${digits}`
+      : digits;
   return `https://wa.me/${number}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 };

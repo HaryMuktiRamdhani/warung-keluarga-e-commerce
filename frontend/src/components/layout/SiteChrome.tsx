@@ -1,10 +1,10 @@
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
-import { FloatingWhatsApp } from '@/components/ui/FloatingWhatsApp';
+import { FloatingShopDock } from './FloatingShopDock';
 import { BackToTop } from '@/components/ui/BackToTop';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
 
-/** Kerangka halaman customer: splash, navbar, footer, tombol WhatsApp melayang & back-to-top. */
+/** Kerangka halaman customer: splash, navbar, footer, dock WhatsApp + checkout & back-to-top. */
 export function SiteChrome({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-warung-paper pb-24 text-warung-ink lg:pb-0">
@@ -20,7 +20,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <Footer />
-      <FloatingWhatsApp />
+      <FloatingShopDock />
       <BackToTop />
     </div>
   );
