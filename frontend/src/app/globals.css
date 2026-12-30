@@ -250,3 +250,96 @@ html.kf-theme-to-light::view-transition-new(root) {
 @utility eyebrow {
   @apply inline-flex w-fit items-center gap-2 rounded-full bg-warung-paper-dim px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-warung-gray ring-1 ring-inset ring-line;
 }
+
+/* Animasi langit untuk BbmDistanceSimulator (Reefite) */
+@keyframes reefite-twinkle {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes reefite-sun-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes reefite-cloud-drift {
+  from {
+    transform: translateX(-140px);
+  }
+  to {
+    transform: translateX(1150px);
+  }
+}
+
+@keyframes reefite-bird-glide {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(26px, -7px);
+  }
+}
+
+@keyframes reefite-shooting-star {
+  0%, 72% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(22deg) scaleX(0.3);
+  }
+  76% {
+    opacity: 0.95;
+  }
+  88%, 100% {
+    opacity: 0;
+    transform: translate(260px, 105px) rotate(22deg) scaleX(1.1);
+  }
+}
+
+.reefite-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: reefite-twinkle 3.2s ease-in-out infinite;
+}
+
+.reefite-sun-spin {
+  transform-origin: center;
+  animation: reefite-sun-spin 28s linear infinite;
+}
+
+.reefite-cloud-drift {
+  animation: reefite-cloud-drift 38s linear infinite;
+}
+
+.reefite-cloud-drift-slow {
+  animation: reefite-cloud-drift 54s linear infinite;
+  animation-delay: -18s;
+}
+
+.reefite-bird-glide {
+  animation: reefite-bird-glide 7s ease-in-out infinite;
+}
+
+.reefite-shooting-star {
+  opacity: 0;
+  animation: reefite-shooting-star 9s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reefite-twinkle,
+  .reefite-sun-spin,
+  .reefite-cloud-drift,
+  .reefite-cloud-drift-slow,
+  .reefite-bird-glide,
+  .reefite-shooting-star {
+    animation: none !important;
+  }
+}

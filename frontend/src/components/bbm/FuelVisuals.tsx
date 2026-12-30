@@ -362,6 +362,7 @@ function WheelSpokes({
 /**
  * Aset kendaraan inline SVG untuk peta jalur berkelok.
  * Titik asal (0, 0) berada tepat di garis kontak roda bawah agar menempel presisi di aspal.
+ * Sorot lampu depan otomatis mati saat siang (light mode) dan menyala saat malam (dark mode).
  */
 export function VehicleSvg({
   id,
@@ -408,19 +409,23 @@ export function VehicleSvg({
         </g>
       )}
 
-      {/* Bayangan kontak di aspal */}
+      {/* Bayangan kontak di aspal (adaptif siang/malam) */}
       <ellipse
         cx="0"
         cy="1"
         rx={id === 'mobil-mpv' ? 28 : id === 'mobil-lcgc' ? 24 : 18}
         ry="3"
-        fill="#000000"
-        opacity="0.5"
+        className="fill-slate-950/25 dark:fill-black/55"
       />
 
       {id === 'motor-matic' && (
         <g transform="translate(0, -1)">
-          <polygon points="15,-17 44,-23 44,-8" fill={`url(#beam-${uid})`} />
+          {/* Sorot lampu hanya menyala saat malam (dark mode) */}
+          <polygon
+            points="15,-17 44,-23 44,-8"
+            fill={`url(#beam-${uid})`}
+            className="hidden dark:block"
+          />
           <g>
             {isMoving && (
               <animateTransform
@@ -465,7 +470,13 @@ export function VehicleSvg({
             />
             <circle cx="0" cy="-30.5" r="4.6" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1" />
             <path d="M 1.2 -31.8 H 4.5 A 3 3 0 0 1 4.2 -29 H 1.2 Z" fill={accentHex} />
-            <circle cx="15.2" cy="-17" r="2" fill="#FEF08A" />
+            {/* Mika lampu depan: putih bening saat siang, kuning menyala saat malam */}
+            <circle
+              cx="15.2"
+              cy="-17"
+              r="2"
+              className="fill-[#E2E8F0] dark:fill-[#FEF08A]"
+            />
             <rect x="-18.8" y="-14.2" width="2.2" height="3.2" rx="1" fill="#EF4444" />
           </g>
           <WheelSpokes cx={-12} cy={-5.5} r={5.8} spinning={isMoving} />
@@ -475,7 +486,12 @@ export function VehicleSvg({
 
       {id === 'motor-sport' && (
         <g transform="translate(0, -1)">
-          <polygon points="18,-15 48,-22 48,-7" fill={`url(#beam-${uid})`} />
+          {/* Sorot lampu hanya menyala saat malam (dark mode) */}
+          <polygon
+            points="18,-15 48,-22 48,-7"
+            fill={`url(#beam-${uid})`}
+            className="hidden dark:block"
+          />
           <g>
             {isMoving && (
               <animateTransform
@@ -504,7 +520,13 @@ export function VehicleSvg({
             />
             <circle cx="5.2" cy="-27" r="4.5" fill="#0F172A" stroke="#F5C242" strokeWidth="1" />
             <path d="M 6.5 -28.2 H 9.5 A 2.5 2.5 0 0 1 9.2 -25.6 H 6.5 Z" fill="#38BDF8" />
-            <circle cx="18.2" cy="-14.5" r="1.9" fill="#FEF08A" />
+            {/* Mika lampu depan: putih bening saat siang, kuning menyala saat malam */}
+            <circle
+              cx="18.2"
+              cy="-14.5"
+              r="1.9"
+              className="fill-[#E2E8F0] dark:fill-[#FEF08A]"
+            />
             <rect x="-19.5" y="-17.5" width="2.5" height="2.4" rx="0.8" fill="#EF4444" />
           </g>
           <WheelSpokes cx={-13.5} cy={-6} r={6.3} spinning={isMoving} />
@@ -514,7 +536,12 @@ export function VehicleSvg({
 
       {id === 'mobil-lcgc' && (
         <g transform="translate(0, -1)">
-          <polygon points="24,-10 56,-18 56,-1" fill={`url(#beam-${uid})`} />
+          {/* Sorot lampu hanya menyala saat malam (dark mode) */}
+          <polygon
+            points="24,-10 56,-18 56,-1"
+            fill={`url(#beam-${uid})`}
+            className="hidden dark:block"
+          />
           <g>
             {isMoving && (
               <animateTransform
@@ -537,7 +564,15 @@ export function VehicleSvg({
               fill="#1E293B"
             />
             <path d="M 1.5 -21.2 L 5.8 -21.2 L 8.5 -16.8 H 4 Z" fill="#FFFFFF" opacity="0.22" />
-            <rect x="21.5" y="-12.5" width="3.2" height="2.8" rx="1" fill="#FEF08A" />
+            {/* Mika lampu depan: putih bening saat siang, kuning menyala saat malam */}
+            <rect
+              x="21.5"
+              y="-12.5"
+              width="3.2"
+              height="2.8"
+              rx="1"
+              className="fill-[#E2E8F0] dark:fill-[#FEF08A]"
+            />
             <rect x="-23.5" y="-13" width="2.6" height="3.8" rx="0.8" fill="#EF4444" />
           </g>
           <WheelSpokes cx={-13.5} cy={-5.8} r={6} spinning={isMoving} />
@@ -547,7 +582,12 @@ export function VehicleSvg({
 
       {id === 'mobil-mpv' && (
         <g transform="translate(0, -1)">
-          <polygon points="29,-11 62,-19 62,-1" fill={`url(#beam-${uid})`} />
+          {/* Sorot lampu hanya menyala saat malam (dark mode) */}
+          <polygon
+            points="29,-11 62,-19 62,-1"
+            fill={`url(#beam-${uid})`}
+            className="hidden dark:block"
+          />
           <g>
             {isMoving && (
               <animateTransform
@@ -581,7 +621,15 @@ export function VehicleSvg({
             <path d="M 4 -22.2 H 8.5 L 11.2 -17.5 H 6.5 Z" fill="#FFFFFF" opacity="0.22" />
             <rect x="-8" y="-13.6" width="3.2" height="1" rx="0.5" fill="#475569" />
             <rect x="3" y="-13.6" width="3.2" height="1" rx="0.5" fill="#475569" />
-            <rect x="25.5" y="-13.2" width="3.8" height="3.2" rx="1" fill="#FEF08A" />
+            {/* Mika lampu depan: putih bening saat siang, kuning menyala saat malam */}
+            <rect
+              x="25.5"
+              y="-13.2"
+              width="3.8"
+              height="3.2"
+              rx="1"
+              className="fill-[#E2E8F0] dark:fill-[#FEF08A]"
+            />
             <rect x="-28.5" y="-15.5" width="2.6" height="5" rx="0.8" fill="#EF4444" />
           </g>
           <WheelSpokes cx={-16.5} cy={-6} r={6.3} spinning={isMoving} />

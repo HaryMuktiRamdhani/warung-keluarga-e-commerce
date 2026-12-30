@@ -13,10 +13,12 @@ import {
   Info,
   MessageCircle,
   Minus,
+  Moon,
   Plus,
   RotateCcw,
   ShieldCheck,
   ShoppingBag,
+  Sun,
 } from 'lucide-react';
 import { Faq } from '@/components/ui/Faq';
 import { useCart } from '@/components/providers/CartProvider';
@@ -66,6 +68,48 @@ interface TrafficMode {
   avgSpeedKmh: number;
 }
 
+interface StarSpec {
+  nx: number;
+  ny: number;
+  r: number;
+  dur: string;
+  begin: string;
+  opacity: number;
+  tint: string;
+}
+
+interface SparkleSpec {
+  nx: number;
+  ny: number;
+  scale: number;
+  dur: string;
+  begin: string;
+}
+
+interface CloudSpec {
+  y: number;
+  scale: number;
+  dur: string;
+  begin: string;
+  staticNx: number;
+  opacity: number;
+}
+
+interface BirdSpec {
+  x: number;
+  y: number;
+  scale: number;
+  dur: string;
+  begin: string;
+}
+
+interface DistantLightSpec {
+  nx: number;
+  y: number;
+  r: number;
+  opacity: number;
+}
+
 const VEHICLES: VehicleProfile[] = [
   { id: 'motor-matic', label: 'Motor Matic', shortLabel: 'Matic', kmPerLiter: 45, isCar: false },
   { id: 'motor-sport', label: 'Motor Sport 150cc+', shortLabel: 'Sport', kmPerLiter: 35, isCar: false },
@@ -109,6 +153,65 @@ const MOBILE_ROAD = {
   d: 'M 38 178 C 94 178, 118 118, 176 118 C 234 118, 258 174, 314 174 C 344 174, 360 128, 382 128',
   vehicleScale: 0.92,
 };
+
+// Aset langit deterministik agar aman SSR & bebas hydration mismatch
+const NIGHT_STARS: StarSpec[] = [
+  { nx: 0.05, ny: 0.14, r: 1.4, dur: '3.2s', begin: '0s', opacity: 0.9, tint: '#FFFFFF' },
+  { nx: 0.11, ny: 0.28, r: 1.0, dur: '4.1s', begin: '0.8s', opacity: 0.72, tint: '#DBEAFE' },
+  { nx: 0.16, ny: 0.10, r: 1.6, dur: '2.9s', begin: '1.3s', opacity: 0.95, tint: '#FEF9C3' },
+  { nx: 0.22, ny: 0.36, r: 0.9, dur: '3.8s', begin: '0.4s', opacity: 0.65, tint: '#FFFFFF' },
+  { nx: 0.27, ny: 0.19, r: 1.3, dur: '3.5s', begin: '1.9s', opacity: 0.85, tint: '#E0F2FE' },
+  { nx: 0.33, ny: 0.44, r: 1.0, dur: '4.4s', begin: '1.1s', opacity: 0.55, tint: '#FFFFFF' },
+  { nx: 0.37, ny: 0.11, r: 1.5, dur: '3.0s', begin: '0.5s', opacity: 0.92, tint: '#FEF08A' },
+  { nx: 0.43, ny: 0.29, r: 1.1, dur: '4.2s', begin: '1.7s', opacity: 0.74, tint: '#FFFFFF' },
+  { nx: 0.48, ny: 0.08, r: 1.2, dur: '2.8s', begin: '0.6s', opacity: 0.82, tint: '#DBEAFE' },
+  { nx: 0.53, ny: 0.39, r: 0.9, dur: '3.9s', begin: '2.2s', opacity: 0.6, tint: '#FFFFFF' },
+  { nx: 0.58, ny: 0.16, r: 1.5, dur: '3.1s', begin: '1.0s', opacity: 0.9, tint: '#FFFFFF' },
+  { nx: 0.63, ny: 0.26, r: 1.0, dur: '4.0s', begin: '0.2s', opacity: 0.75, tint: '#FEF9C3' },
+  { nx: 0.69, ny: 0.12, r: 1.3, dur: '3.3s', begin: '1.5s', opacity: 0.85, tint: '#E0F2FE' },
+  { nx: 0.74, ny: 0.34, r: 0.9, dur: '4.5s', begin: '0.9s', opacity: 0.58, tint: '#FFFFFF' },
+  { nx: 0.78, ny: 0.19, r: 1.2, dur: '3.4s', begin: '2.0s', opacity: 0.82, tint: '#FFFFFF' },
+  { nx: 0.82, ny: 0.09, r: 1.0, dur: '3.7s', begin: '0.3s', opacity: 0.68, tint: '#DBEAFE' },
+  { nx: 0.08, ny: 0.45, r: 1.0, dur: '3.6s', begin: '1.8s', opacity: 0.52, tint: '#E0F2FE' },
+  { nx: 0.19, ny: 0.49, r: 1.1, dur: '4.0s', begin: '0.7s', opacity: 0.46, tint: '#FFFFFF' },
+  { nx: 0.40, ny: 0.48, r: 0.9, dur: '4.3s', begin: '2.1s', opacity: 0.5, tint: '#FEF9C3' },
+  { nx: 0.60, ny: 0.47, r: 1.0, dur: '3.5s', begin: '1.2s', opacity: 0.48, tint: '#FFFFFF' },
+  { nx: 0.96, ny: 0.35, r: 1.2, dur: '3.2s', begin: '1.0s', opacity: 0.78, tint: '#FFFFFF' },
+  { nx: 0.86, ny: 0.38, r: 1.0, dur: '3.9s', begin: '2.3s', opacity: 0.65, tint: '#FEF9C3' },
+];
+
+const NIGHT_SPARKLES: SparkleSpec[] = [
+  { nx: 0.14, ny: 0.22, scale: 0.95, dur: '3.6s', begin: '0.2s' },
+  { nx: 0.46, ny: 0.17, scale: 0.8, dur: '4.1s', begin: '1.4s' },
+  { nx: 0.66, ny: 0.22, scale: 0.9, dur: '3.4s', begin: '0.8s' },
+  { nx: 0.81, ny: 0.31, scale: 0.7, dur: '4.3s', begin: '2.0s' },
+];
+
+const DISTANT_LIGHTS: DistantLightSpec[] = [
+  { nx: 0.17, y: 170, r: 1.3, opacity: 0.55 },
+  { nx: 0.21, y: 174, r: 1.1, opacity: 0.4 },
+  { nx: 0.39, y: 186, r: 1.2, opacity: 0.48 },
+  { nx: 0.58, y: 176, r: 1.3, opacity: 0.5 },
+  { nx: 0.72, y: 174, r: 1.1, opacity: 0.42 },
+  { nx: 0.84, y: 181, r: 1.2, opacity: 0.46 },
+];
+
+const DAY_CLOUDS: CloudSpec[] = [
+  { y: 46, scale: 1.05, dur: '44s', begin: '-14s', staticNx: 0.22, opacity: 0.92 },
+  { y: 74, scale: 0.78, dur: '58s', begin: '-32s', staticNx: 0.56, opacity: 0.78 },
+  { y: 34, scale: 0.72, dur: '50s', begin: '-5s', staticNx: 0.76, opacity: 0.72 },
+];
+
+const DAY_BIRDS: BirdSpec[] = [
+  { x: 0.27, y: 44, scale: 0.95, dur: '7.5s', begin: '0s' },
+  { x: 0.31, y: 34, scale: 0.75, dur: '7.5s', begin: '0.4s' },
+  { x: 0.35, y: 50, scale: 0.68, dur: '7.5s', begin: '0.8s' },
+];
+
+const SUN_RAY_ANGLES = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
+
+const CLOUD_PATH =
+  'M -26 8 C -33 8 -36 3 -33 -3 C -31 -7 -26 -8 -22 -7 C -19 -15 -10 -19 -2 -15 C 3 -20 13 -19 17 -12 C 25 -12 31 -6 30 1 C 30 6 26 8 20 8 Z';
 
 function getDisplayUnit(rawUnit: string | null | undefined): string {
   const clean = (rawUnit ?? '').trim();
@@ -161,6 +264,7 @@ function FuelRouteCanvas({
   const uid = useId().replace(/:/g, '');
   const roadPathRef = useRef<SVGPathElement>(null);
   const [isDesktop, setIsDesktop] = useState(true);
+  const [prefersReduced, setPrefersReduced] = useState(false);
   const [totalLength, setTotalLength] = useState(0);
   const [animProgress, setAnimProgress] = useState(targetProgress);
   const [isMoving, setIsMoving] = useState(false);
@@ -178,7 +282,27 @@ function FuelRouteCanvas({
     return () => mq.removeEventListener('change', sync);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPrefersReduced(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
   const road = isDesktop ? DESKTOP_ROAD : MOBILE_ROAD;
+  const celestialX = isDesktop ? 740 : 368;
+  const celestialY = 36;
+  const celestialScale = isDesktop ? 1 : 0.82;
+
+  const backHillPath = isDesktop
+    ? 'M 0 162 Q 120 120 260 148 T 540 132 T 800 150 L 800 240 L 0 240 Z'
+    : 'M 0 166 Q 90 132 190 152 T 420 144 L 420 240 L 0 240 Z';
+
+  const frontHillPath = isDesktop
+    ? 'M 0 186 Q 170 148 340 176 T 660 160 T 800 178 L 800 240 L 0 240 Z'
+    : 'M 0 188 Q 110 156 230 180 T 420 166 L 420 240 L 0 240 Z';
 
   useEffect(() => {
     if (!roadPathRef.current) return;
@@ -191,7 +315,6 @@ function FuelRouteCanvas({
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isReplay = lastReplayRef.current !== replaySeed;
     lastReplayRef.current = replaySeed;
 
@@ -246,7 +369,7 @@ function FuelRouteCanvas({
       cancelAnimationFrame(rafId);
       setIsMoving(false);
     };
-  }, [targetProgress, replaySeed]);
+  }, [targetProgress, replaySeed, prefersReduced]);
 
   const samplePoint = useCallback(
     (progress: number): RoadGeometryPoint => {
@@ -278,19 +401,23 @@ function FuelRouteCanvas({
   const strokeDashoffset = totalLength > 0 ? totalLength * (1 - clamp(animProgress, 0, 1)) : 0;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0B0F14] text-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3 text-[11px] sm:px-5 sm:text-xs">
-        <div className="flex flex-wrap items-center gap-2 text-slate-300">
-          <span className="inline-flex items-center gap-1.5 font-medium text-white">
-            <span className="size-2 rounded-full bg-[#F5C242]" aria-hidden="true" />
+    <div className="relative overflow-hidden rounded-2xl border border-sky-200/90 bg-gradient-to-b from-[#BCE2FF] via-[#E1F3FF] to-[#EAF8F0] text-[#141A21] dark:border-white/[0.08] dark:from-[#040712] dark:via-[#081020] dark:to-[#0C1422] dark:text-white">
+      {/* Header bar HUD */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-sky-950/[0.08] bg-white/65 px-4 py-3 text-[11px] backdrop-blur-xs dark:border-white/[0.07] dark:bg-[#050912]/65 sm:px-5 sm:text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#141A21] dark:text-white">
+            <span className="size-2 rounded-full bg-[#F5C242] ring-1 ring-[#B8890D]/30 dark:ring-0" aria-hidden="true" />
             {startLabel}
           </span>
-          <span className="text-slate-600" aria-hidden="true">•</span>
+          <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">•</span>
           <span>
             Mode {traffic.label} ({Math.round(vehicle.kmPerLiter * traffic.factor * 10) / 10} km/L)
           </span>
         </div>
-        <span className="font-mono text-[11px] font-semibold tabular-nums text-[#F5C242]">
+
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums text-[#9A7208] dark:text-[#F5C242]">
+          <Sun className="block size-3.5 text-amber-500 dark:hidden" aria-hidden="true" />
+          <Moon className="hidden size-3.5 text-[#F5C242] dark:block" aria-hidden="true" />
           Skala 0 – {maxVisualKm} km
         </span>
       </div>
@@ -311,51 +438,365 @@ function FuelRouteCanvas({
             <stop offset="0%" stopColor="#F5C242" stopOpacity="0.18" />
             <stop offset="100%" stopColor={accentHex} stopOpacity="0.35" />
           </linearGradient>
+
+          {/* Gradien & Halo Siang (Light Mode) */}
+          <radialGradient id={`sun-halo-${uid}`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#FDE047" stopOpacity="0.48" />
+            <stop offset="52%" stopColor="#FDE68A" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="#FDE68A" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={`sun-disc-${uid}`} cx="38%" cy="35%" r="65%">
+            <stop offset="0%" stopColor="#FFFBEB" />
+            <stop offset="55%" stopColor="#FDE047" />
+            <stop offset="100%" stopColor="#F59E0B" />
+          </radialGradient>
+          <linearGradient id={`day-hill-back-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#B8E6D5" stopOpacity="0.72" />
+            <stop offset="100%" stopColor="#D8F3E5" stopOpacity="0.92" />
+          </linearGradient>
+          <linearGradient id={`day-hill-front-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#9EDCC2" stopOpacity="0.7" />
+            <stop offset="100%" stopColor="#D4F2E2" stopOpacity="0.95" />
+          </linearGradient>
+
+          {/* Gradien, Halo & Mask Malam (Dark Mode) */}
+          <radialGradient id={`moon-halo-${uid}`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.28" />
+            <stop offset="48%" stopColor="#93C5FD" stopOpacity="0.10" />
+            <stop offset="100%" stopColor="#93C5FD" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`moon-disc-${uid}`} x1="15%" y1="10%" x2="85%" y2="90%">
+            <stop offset="0%" stopColor="#FEFCE8" />
+            <stop offset="60%" stopColor="#FDE68A" />
+            <stop offset="100%" stopColor="#CBD5E1" />
+          </linearGradient>
+          <mask id={`moon-mask-${uid}`} maskUnits="userSpaceOnUse" x="-30" y="-30" width="60" height="60">
+            <rect x="-30" y="-30" width="60" height="60" fill="white" />
+            <circle cx="9" cy="-6" r="17" fill="black" />
+          </mask>
+          <linearGradient id={`shooting-grad-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+            <stop offset="68%" stopColor="#FEF9C3" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="1" />
+          </linearGradient>
+          <linearGradient id={`night-hill-back-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#17243A" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#0D1626" stopOpacity="0.9" />
+          </linearGradient>
+          <linearGradient id={`night-hill-front-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#0F192B" stopOpacity="0.82" />
+            <stop offset="100%" stopColor="#080E18" stopOpacity="0.98" />
+          </linearGradient>
         </defs>
 
-        <g stroke="rgba(255,255,255,0.04)" strokeWidth="1">
-          {Array.from({ length: isDesktop ? 7 : 3 }).map((_, idx) => {
-            const x = isDesktop ? (idx + 1) * 100 : (idx + 1) * 105;
-            return <line key={`vx-${x}`} x1={x} y1={0} x2={x} y2={road.vbH} />;
-          })}
-          <line x1={0} y1={60} x2={road.vbW} y2={60} />
-          <line x1={0} y1={120} x2={road.vbW} y2={120} />
-          <line x1={0} y1={180} x2={road.vbW} y2={180} />
+        {/* === SCENE SIANG (LIGHT MODE) === */}
+        <g className="block dark:hidden" aria-hidden="true">
+          {/* Grid telemetri halus */}
+          <g stroke="rgba(15,23,42,0.035)" strokeWidth="1">
+            {Array.from({ length: isDesktop ? 7 : 3 }).map((_, idx) => {
+              const x = isDesktop ? (idx + 1) * 100 : (idx + 1) * 105;
+              return <line key={`dvx-${x}`} x1={x} y1={0} x2={x} y2={road.vbH} />;
+            })}
+            <line x1={0} y1={60} x2={road.vbW} y2={60} />
+            <line x1={0} y1={120} x2={road.vbW} y2={120} />
+            <line x1={0} y1={180} x2={road.vbW} y2={180} />
+          </g>
+
+          {/* Awan putih melintas */}
+          {DAY_CLOUDS.map((cloud, idx) => (
+            <g
+              key={`day-cloud-${idx}`}
+              transform={`translate(${cloud.staticNx * road.vbW}, ${cloud.y})`}
+              opacity={cloud.opacity}
+            >
+              {!prefersReduced && (
+                <animateTransform
+                  attributeName="transform"
+                  type="translate"
+                  from={`-60 ${cloud.y}`}
+                  to={`${road.vbW + 60} ${cloud.y}`}
+                  dur={cloud.dur}
+                  begin={cloud.begin}
+                  repeatCount="indefinite"
+                />
+              )}
+              <g transform={`scale(${cloud.scale * (isDesktop ? 1 : 0.78)})`}>
+                <path d={CLOUD_PATH} fill="#FFFFFF" />
+              </g>
+            </g>
+          ))}
+
+          {/* Burung kecil melayang */}
+          {DAY_BIRDS.map((bird, idx) => (
+            <g
+              key={`day-bird-${idx}`}
+              transform={`translate(${bird.x * road.vbW}, ${bird.y}) scale(${bird.scale})`}
+              fill="none"
+              stroke="#475569"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              opacity="0.38"
+            >
+              {!prefersReduced && (
+                <animateTransform
+                  attributeName="transform"
+                  type="translate"
+                  values={`${bird.x * road.vbW} ${bird.y}; ${bird.x * road.vbW + 18} ${bird.y - 6}; ${bird.x * road.vbW} ${bird.y}`}
+                  dur={bird.dur}
+                  begin={bird.begin}
+                  repeatCount="indefinite"
+                />
+              )}
+              <path
+                transform={`scale(${bird.scale})`}
+                d="M -7 2 Q -3.5 -3.5 0 1.5 Q 3.5 -3.5 7 2"
+              />
+            </g>
+          ))}
+
+          {/* Matahari + sinar berputar */}
+          <g transform={`translate(${celestialX}, ${celestialY}) scale(${celestialScale})`}>
+            <circle cx={0} cy={0} r={68} fill={`url(#sun-halo-${uid})`} />
+            <circle cx={0} cy={0} r={24} fill="#FDE68A" opacity="0.35">
+              {!prefersReduced && (
+                <animate
+                  attributeName="r"
+                  values="22;27;22"
+                  dur="4s"
+                  repeatCount="indefinite"
+                />
+              )}
+            </circle>
+            <g stroke="#F59E0B" strokeWidth="2.4" strokeLinecap="round" opacity="0.62">
+              {!prefersReduced && (
+                <animateTransform
+                  attributeName="transform"
+                  type="rotate"
+                  from="0"
+                  to="360"
+                  dur="36s"
+                  repeatCount="indefinite"
+                />
+              )}
+              {SUN_RAY_ANGLES.map((angle, idx) => (
+                <line
+                  key={`ray-${angle}`}
+                  x1={0}
+                  y1={-21}
+                  x2={0}
+                  y2={idx % 2 === 0 ? -27 : -25}
+                  transform={`rotate(${angle})`}
+                />
+              ))}
+            </g>
+            <circle cx={0} cy={0} r={16.5} fill={`url(#sun-disc-${uid})`} />
+          </g>
+
+          {/* Perbukitan hijau lembut */}
+          <path d={backHillPath} fill={`url(#day-hill-back-${uid})`} />
+          <path d={frontHillPath} fill={`url(#day-hill-front-${uid})`} />
         </g>
+
+        {/* === SCENE MALAM (DARK MODE) === */}
+        <g className="hidden dark:block" aria-hidden="true">
+          {/* Grid telemetri halus */}
+          <g stroke="rgba(255,255,255,0.035)" strokeWidth="1">
+            {Array.from({ length: isDesktop ? 7 : 3 }).map((_, idx) => {
+              const x = isDesktop ? (idx + 1) * 100 : (idx + 1) * 105;
+              return <line key={`nvx-${x}`} x1={x} y1={0} x2={x} y2={road.vbH} />;
+            })}
+            <line x1={0} y1={60} x2={road.vbW} y2={60} />
+            <line x1={0} y1={120} x2={road.vbW} y2={120} />
+            <line x1={0} y1={180} x2={road.vbW} y2={180} />
+          </g>
+
+          {/* Hamparan bintang berkelip */}
+          {NIGHT_STARS.map((star, idx) => (
+            <circle
+              key={`star-${idx}`}
+              cx={star.nx * road.vbW}
+              cy={star.ny * road.vbH}
+              r={star.r}
+              fill={star.tint}
+              opacity={star.opacity}
+            >
+              {!prefersReduced && (
+                <animate
+                  attributeName="opacity"
+                  values={`${Math.max(0.18, star.opacity * 0.35)};${star.opacity};${Math.max(0.18, star.opacity * 0.35)}`}
+                  dur={star.dur}
+                  begin={star.begin}
+                  repeatCount="indefinite"
+                />
+              )}
+            </circle>
+          ))}
+
+          {/* Bintang kilau 4-sisi */}
+          {NIGHT_SPARKLES.map((spark, idx) => (
+            <g
+              key={`spark-${idx}`}
+              transform={`translate(${spark.nx * road.vbW}, ${spark.ny * road.vbH})`}
+            >
+              <path
+                d="M 0 -6 L 1.4 -1.4 L 6 0 L 1.4 1.4 L 0 6 L -1.4 1.4 L -6 0 L -1.4 -1.4 Z"
+                fill="#FEF9C3"
+                transform={`scale(${spark.scale * (isDesktop ? 1 : 0.8)})`}
+                opacity="0.85"
+              >
+                {!prefersReduced && (
+                  <animate
+                    attributeName="opacity"
+                    values="0.25;1;0.25"
+                    dur={spark.dur}
+                    begin={spark.begin}
+                    repeatCount="indefinite"
+                  />
+                )}
+              </path>
+            </g>
+          ))}
+
+          {/* Bintang jatuh tipis */}
+          {!prefersReduced && (
+            <g transform={`translate(${isDesktop ? 150 : 48}, 18)`}>
+              <g>
+                <animateTransform
+                  attributeName="transform"
+                  type="translate"
+                  values={isDesktop ? '0 0; 220 72; 220 72' : '0 0; 130 48; 130 48'}
+                  keyTimes="0; 0.13; 1"
+                  dur="9.5s"
+                  begin="1.6s"
+                  repeatCount="indefinite"
+                />
+                <line
+                  x1={0}
+                  y1={0}
+                  x2={isDesktop ? 56 : 38}
+                  y2={isDesktop ? 18 : 13}
+                  stroke={`url(#shooting-grad-${uid})`}
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  opacity="0"
+                >
+                  <animate
+                    attributeName="opacity"
+                    values="0; 0.9; 0; 0"
+                    keyTimes="0; 0.04; 0.13; 1"
+                    dur="9.5s"
+                    begin="1.6s"
+                    repeatCount="indefinite"
+                  />
+                </line>
+                <circle
+                  cx={isDesktop ? 56 : 38}
+                  cy={isDesktop ? 18 : 13}
+                  r="1.5"
+                  fill="#FEFCE8"
+                  opacity="0"
+                >
+                  <animate
+                    attributeName="opacity"
+                    values="0; 1; 0; 0"
+                    keyTimes="0; 0.04; 0.13; 1"
+                    dur="9.5s"
+                    begin="1.6s"
+                    repeatCount="indefinite"
+                  />
+                </circle>
+              </g>
+            </g>
+          )}
+
+          {/* Awan malam tipis */}
+          <g transform={`translate(${0.28 * road.vbW}, 68)`} opacity="0.11">
+            {!prefersReduced && (
+              <animateTransform
+                attributeName="transform"
+                type="translate"
+                from="-70 68"
+                to={`${road.vbW + 70} 68`}
+                dur="62s"
+                begin="-22s"
+                repeatCount="indefinite"
+              />
+            )}
+            <g transform={`scale(${isDesktop ? 1.15 : 0.85})`}>
+              <path d={CLOUD_PATH} fill="#CBD5E1" />
+            </g>
+          </g>
+
+          {/* Bulan sabit + halo */}
+          <g transform={`translate(${celestialX}, ${celestialY}) scale(${celestialScale})`}>
+            <circle cx={0} cy={0} r={66} fill={`url(#moon-halo-${uid})`} />
+            <g transform="rotate(-18)">
+              <circle
+                cx={0}
+                cy={0}
+                r={19}
+                fill={`url(#moon-disc-${uid})`}
+                mask={`url(#moon-mask-${uid})`}
+              />
+            </g>
+          </g>
+
+          {/* Siluet perbukitan malam + cahaya jauh */}
+          <path d={backHillPath} fill={`url(#night-hill-back-${uid})`} />
+          <path d={frontHillPath} fill={`url(#night-hill-front-${uid})`} />
+          {DISTANT_LIGHTS.map((light, idx) => (
+            <circle
+              key={`dlight-${idx}`}
+              cx={light.nx * road.vbW}
+              cy={light.y}
+              r={light.r}
+              fill="#FDE68A"
+              opacity={light.opacity}
+            />
+          ))}
+        </g>
+
+        {/* === JALAN UTAMA (Adaptif Light & Dark Mode) === */}
+        <path
+          d={road.d}
+          fill="none"
+          strokeWidth={isDesktop ? 36 : 31}
+          strokeLinecap="round"
+          className="stroke-slate-900/18 dark:stroke-black/50"
+        />
 
         <path
           d={road.d}
           fill="none"
-          stroke="rgba(0,0,0,0.45)"
-          strokeWidth={isDesktop ? 32 : 28}
+          strokeWidth={isDesktop ? 30 : 25}
           strokeLinecap="round"
+          className="stroke-white/90 dark:stroke-[#2A3546]"
         />
 
         <path
           ref={roadPathRef}
           d={road.d}
           fill="none"
-          stroke="#1E2630"
           strokeWidth={isDesktop ? 24 : 20}
           strokeLinecap="round"
+          className="stroke-[#334155] dark:stroke-[#1B2430]"
         />
 
         <path
           d={road.d}
           fill="none"
-          stroke="#334155"
           strokeWidth={isDesktop ? 24 : 20}
           strokeLinecap="round"
-          opacity="0.18"
+          className="stroke-slate-200/10 dark:stroke-slate-400/15"
         />
 
         <path
           d={road.d}
           fill="none"
-          stroke="rgba(255,255,255,0.2)"
           strokeWidth="1.8"
           strokeDasharray="7 8"
           strokeLinecap="round"
+          className="stroke-white/65 dark:stroke-white/25"
         />
 
         {totalLength > 0 && (
@@ -382,75 +823,100 @@ function FuelRouteCanvas({
           />
         )}
 
+        {/* Titik Awal 0 km */}
         <g transform={`translate(${startPt.x}, ${startPt.y})`}>
-          <circle r="7" fill="#F5C242" stroke="#0B0F14" strokeWidth="2.5" />
+          <circle
+            r="7"
+            strokeWidth="2.5"
+            className="fill-[#F5C242] stroke-white dark:stroke-[#070B14]"
+          />
           <text
             y="28"
             textAnchor="middle"
-            fill="#94A3B8"
             fontSize={isDesktop ? 10 : 9.5}
             fontFamily="monospace"
             fontWeight="700"
+            className="fill-[#141A21] dark:fill-slate-200"
           >
             0 km
           </text>
         </g>
 
+        {/* Titik Tengah */}
         {totalLength > 0 && (
           <g transform={`translate(${midPt.x}, ${midPt.y})`}>
             <circle
               r="4.5"
-              fill={animProgress >= 0.5 ? '#F5C242' : '#334155'}
-              stroke="#0B0F14"
               strokeWidth="2"
+              className={
+                animProgress >= 0.5
+                  ? 'fill-[#F5C242] stroke-white dark:stroke-[#070B14]'
+                  : 'fill-slate-300 stroke-white dark:fill-[#334155] dark:stroke-[#070B14]'
+              }
             />
             <text
               y={isDesktop ? 30 : 28}
               textAnchor="middle"
-              fill="#64748B"
               fontSize={isDesktop ? 10 : 9.5}
               fontFamily="monospace"
+              fontWeight="600"
+              className="fill-slate-700 dark:fill-slate-400"
             >
               {Math.round(maxVisualKm / 2)} km
             </text>
           </g>
         )}
 
+        {/* Titik Akhir */}
         {totalLength > 0 && (
           <g transform={`translate(${endPt.x}, ${endPt.y})`}>
             <circle
               r="7"
-              fill={animProgress >= 0.99 ? accentHex : '#1E293B'}
-              stroke={animProgress >= 0.99 ? '#F5C242' : '#64748B'}
               strokeWidth="2.5"
+              style={
+                animProgress >= 0.99
+                  ? { fill: accentHex, stroke: '#F5C242' }
+                  : undefined
+              }
+              className={
+                animProgress >= 0.99
+                  ? undefined
+                  : 'fill-white stroke-slate-500 dark:fill-[#1E293B] dark:stroke-[#64748B]'
+              }
             />
             <text
               y="28"
               textAnchor="middle"
-              fill="#94A3B8"
               fontSize={isDesktop ? 10 : 9.5}
               fontFamily="monospace"
               fontWeight="700"
+              className="fill-[#141A21] dark:fill-slate-200"
             >
               {maxVisualKm} km
             </text>
           </g>
         )}
 
+        {/* Pulse marker kendaraan */}
         {totalLength > 0 && (
           <g transform={`translate(${vehiclePt.x}, ${vehiclePt.y})`}>
-            <circle r="10" fill="#F5C242" opacity="0.22">
-              <animate attributeName="r" values="8;20;8" dur="2.2s" repeatCount="indefinite" />
-              <animate
-                attributeName="opacity"
-                values="0.32;0.04;0.32"
-                dur="2.2s"
-                repeatCount="indefinite"
-              />
+            <circle r="10" fill="#F5C242" opacity="0.24">
+              {!prefersReduced && (
+                <>
+                  <animate attributeName="r" values="8;20;8" dur="2.2s" repeatCount="indefinite" />
+                  <animate
+                    attributeName="opacity"
+                    values="0.34;0.05;0.34"
+                    dur="2.2s"
+                    repeatCount="indefinite"
+                  />
+                </>
+              )}
             </circle>
           </g>
         )}
 
+        {/* Kendaraan (bayangan kontak roda & sorot lampu malam sudah di dalam VehicleSvg) */}
         {totalLength > 0 && (
           <g
             transform={`translate(${vehiclePt.x}, ${vehiclePt.y}) rotate(${vehiclePt.angle}) scale(${road.vehicleScale})`}
@@ -459,6 +925,7 @@ function FuelRouteCanvas({
           </g>
         )}
 
+        {/* Badge Floating ± km */}
         {totalLength > 0 && (
           <g>
             <line
@@ -466,9 +933,9 @@ function FuelRouteCanvas({
               y1={vehiclePt.y - 32}
               x2={clampedPillX}
               y2={pillY + 12}
-              stroke="rgba(245, 194, 66, 0.35)"
               strokeWidth="1"
               strokeDasharray="2 2"
+              className="stroke-[#B8890D]/50 dark:stroke-[#F5C242]/35"
             />
             <rect
               x={clampedPillX - halfPill}
@@ -476,18 +943,17 @@ function FuelRouteCanvas({
               width={halfPill * 2}
               height="24"
               rx="12"
-              fill="#141A21"
-              stroke="#F5C242"
               strokeWidth="1.25"
+              className="fill-white/95 stroke-[#E5AC1F] dark:fill-[#141A21]/95 dark:stroke-[#F5C242]"
             />
             <text
               x={clampedPillX}
               y={pillY + 4}
               textAnchor="middle"
-              fill="#F5C242"
               fontSize={isDesktop ? 11 : 10}
               fontFamily="monospace"
               fontWeight="700"
+              className="fill-[#141A21] dark:fill-[#F5C242]"
             >
               ± {displayKm} km
             </text>
@@ -495,7 +961,8 @@ function FuelRouteCanvas({
         )}
       </svg>
 
-      <div className="border-t border-white/[0.06] px-4 py-2.5 text-center text-[11px] text-slate-400">
+      {/* Footer note */}
+      <div className="relative z-10 border-t border-emerald-950/[0.08] bg-white/70 px-4 py-2.5 text-center text-[11px] text-slate-600 backdrop-blur-xs dark:border-white/[0.07] dark:bg-[#050912]/65 dark:text-slate-400">
         Estimasi dihitung pada kondisi jalan {traffic.hint.toLowerCase()} dan bisa berbeda tergantung gaya berkendara.
       </div>
     </div>
