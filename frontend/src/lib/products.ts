@@ -1,10 +1,17 @@
 import { createClient } from '@/lib/supabase/server';
 import type { Product } from '@/lib/types';
 
-const isBbmProduct = (p: Product) =>
-  p.category.toLowerCase().includes('bbm') ||
-  p.name.toLowerCase().includes('pertalite') ||
-  p.name.toLowerCase().includes('pertamax');
+const isBbmProduct = (p: Product) => {
+  const category = (p.category ?? '').toLowerCase();
+  const name = (p.name ?? '').toLowerCase();
+  return (
+    category.includes('bbm') ||
+    name.includes('pertalite') ||
+    name.includes('pertamax') ||
+    name.includes('solar') ||
+    name.includes('dex')
+  );
+};
 
 /** Produk aktif untuk katalog umum (sembako & kebutuhan harian, tanpa BBM Eceran). */
 export async function getActiveProducts(): Promise<Product[]> {
