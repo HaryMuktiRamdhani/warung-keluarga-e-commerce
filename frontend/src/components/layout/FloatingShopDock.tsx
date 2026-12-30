@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { ArrowRight, ShoppingCart } from 'lucide-react';
+import { ArrowRight, ArrowUp, ShoppingCart } from 'lucide-react';
 import { useCart } from '@/components/providers/CartProvider';
 import { formatRupiah } from '@/lib/format';
 import { BRAND_NAME, site, waLink } from '@/lib/site';
@@ -14,9 +14,11 @@ export interface FloatingShopDockProps {
   whatsappHref?: string;
   /** Pesan awal saat user menekan tombol WhatsApp. */
   whatsappMessage?: string;
+  /** Jarak scroll (px) sebelum tombol kembali ke atas muncul. */
+  backToTopThreshold?: number;
   /** Prefiks route tempat bar checkout disembunyikan. */
   hideCartBarRoutes?: readonly string[];
-  /** Prefiks route tempat seluruh dock (WA + bar checkout) disembunyikan. */
+  /** Prefiks route tempat seluruh dock (Back-to-Top, WA, & bar checkout) disembunyikan. */
   hideDockRoutes?: readonly string[];
 }
 
@@ -59,26 +61,47 @@ function WhatsAppIcon({ className }: { className?: string }) {
 export function FloatingShopDock({
   whatsappHref,
   whatsappMessage = `Halo ${BRAND_NAME}, saya mau tanya atau pesan barang.`,
+  backToTopThreshold = 320,
   hideCartBarRoutes = DEFAULT_HIDE_CART_ROUTES,
   hideDockRoutes = DEFAULT_HIDE_DOCK_ROUTES,
 }: FloatingShopDockProps) {
   const pathname = usePathname() ?? '';
   const { items, count, total } = useCart();
   const [mounted, setMounted] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowBackToTop(window.scrollY > backToTopThreshold);
+    };
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [backToTopThreshold]);
+
   const waHref = useMemo(() => {
     const customHref = whatsappHref?.trim();
     if (customHref) return customHref;
 
-    const digits = site.whatsapp.replace(/\D/g, '');
+    const digits = (site.whatsapp ?? '').replace(/\D/g, '');
     if (digits.length < 8) return null;
 
     return waLink(whatsappMessage);
   }, [whatsappHref, whatsappMessage]);
+
+  const scrollToTop = () => {
+    const prefersReducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  };
 
   // Hindari hydration mismatch SSR & sembunyikan di route auth/admin
   if (!mounted || matchesRoutePrefix(pathname, hideDockRoutes)) {
@@ -88,39 +111,70 @@ export function FloatingShopDock({
   const showCartBar =
     items.length > 0 && count > 0 && !matchesRoutePrefix(pathname, hideCartBarRoutes);
   const showWhatsApp = Boolean(waHref);
+  const showRightActions = showWhatsApp || showBackToTop;
 
-  if (!showCartBar && !showWhatsApp) {
+  if (!showCartBar && !showRightActions) {
     return null;
   }
 
   return (
     <MotionConfig reducedMotion="user">
       {/*
-        Satu wadah fixed untuk logo WhatsApp dan bar checkout:
-        - Mobile & tablet (< lg): flex-col items-end gap-3 sehingga tombol WhatsApp
-          selalu tepat di atas bar checkout dan mustahil menutupi tombol Checkout.
-        - Desktop (>= lg): bar checkout terpusat (max-w-lg), tombol WhatsApp di
-          pojok kanan bawah tanpa tumpang tindih.
+        Satu wadah fixed untuk Back-to-Top, WhatsApp, dan bar checkout:
+        - Mobile & tablet (< lg): disusun vertikal sehingga urutannya selalu
+          Back-to-Top -> WhatsApp -> Bar Checkout dan tidak bisa saling menimpa.
+        - Desktop (>= lg): bar checkout terpusat (max-w-lg), tumpukan
+          Back-to-Top -> WhatsApp menempel rapi di pojok kanan bawah.
       */}
       <div className="pointer-events-none fixed inset-x-0 bottom-[max(92px,calc(76px+env(safe-area-inset-bottom)))] z-40 px-4 lg:bottom-6 lg:px-6">
         <div className="mx-auto flex w-full max-w-7xl flex-col items-end gap-3 lg:relative lg:block lg:min-h-[52px]">
-          {showWhatsApp && waHref && (
-            <motion.a
+          {showRightActions && (
+            <motion.div
               layout="position"
-              href={waHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Chat WhatsApp ${BRAND_NAME}`}
-              title={`Chat WhatsApp ${BRAND_NAME}`}
-              initial={{ opacity: 0, scale: 0.85 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-              className={`pointer-events-auto grid size-12 shrink-0 place-items-center rounded-full bg-[#25D366] text-white shadow-[0_10px_24px_-6px_rgba(37,211,102,0.55)] ring-2 ring-white/25 transition duration-200 hover:scale-105 hover:bg-[#22C35E] active:scale-95 lg:absolute lg:right-0 lg:size-13 ${
+              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+              className={`flex flex-col items-center gap-2.5 lg:absolute lg:right-0 ${
                 showCartBar ? 'lg:bottom-1' : 'lg:bottom-0'
               }`}
             >
-              <WhatsAppIcon className="size-6 lg:size-6.5" />
-            </motion.a>
+              <AnimatePresence>
+                {showBackToTop && (
+                  <motion.button
+                    key="global-back-to-top"
+                    type="button"
+                    onClick={scrollToTop}
+                    aria-label="Kembali ke atas"
+                    title="Kembali ke atas"
+                    initial={{ opacity: 0, scale: 0.75, y: 10 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.75, y: 10 }}
+                    whileHover={{ scale: 1.06 }}
+                    whileTap={{ scale: 0.94 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="pointer-events-auto grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border border-black/[0.1] bg-white/95 text-[#141A21] shadow-[0_8px_22px_-6px_rgba(0,0,0,0.22)] backdrop-blur-md transition-colors duration-200 hover:border-[#F5C242] hover:bg-[#F5C242] dark:border-white/[0.14] dark:bg-[#19212C]/95 dark:text-white dark:shadow-[0_10px_26px_-6px_rgba(0,0,0,0.55)] dark:hover:border-[#F5C242] dark:hover:bg-[#F5C242] dark:hover:text-[#141A21]"
+                  >
+                    <ArrowUp className="size-4.5" />
+                  </motion.button>
+                )}
+              </AnimatePresence>
+
+              {showWhatsApp && waHref && (
+                <motion.a
+                  href={waHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Chat WhatsApp ${BRAND_NAME}`}
+                  title={`Chat WhatsApp ${BRAND_NAME}`}
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  whileHover={{ scale: 1.06 }}
+                  whileTap={{ scale: 0.94 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="pointer-events-auto grid size-12 shrink-0 place-items-center rounded-full bg-[#25D366] text-white shadow-[0_10px_24px_-6px_rgba(37,211,102,0.55)] ring-2 ring-white/25 transition-colors duration-200 hover:bg-[#22C35E] lg:size-13"
+                >
+                  <WhatsAppIcon className="size-6 lg:size-6.5" />
+                </motion.a>
+              )}
+            </motion.div>
           )}
 
           <AnimatePresence>
