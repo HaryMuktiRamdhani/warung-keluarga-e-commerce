@@ -4,7 +4,7 @@ import { site } from '@/lib/site';
 
 export const metadata = pageMeta(
   'Lokasi & Jangkauan Antar',
-  `Alamat lengkap, peta interaktif, jam operasional, patokan jalan, dan cek estimasi jarak pengantaran ${site.namaWarung}.`,
+  `Peta lokasi, status operasional, koordinat, radius pengantaran, dan cek estimasi ongkir ${site.namaWarung}.`,
   '/lokasi',
 );
 
