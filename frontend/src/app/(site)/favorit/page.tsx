@@ -105,14 +105,7 @@ function formatBadgeLabel(badge: string | null | undefined): string | null {
 
 export default function FavoritPage() {
   const { user } = useAuth();
-  const {
-    items: cartItems,
-    count: cartCount,
-    total: cartTotal,
-    addItem,
-    setQuantity,
-    removeItem,
-  } = useCart();
+  const { items: cartItems, addItem, setQuantity, removeItem } = useCart();
   const toast = useToast();
 
   const [items, setItems] = useState<Product[]>([]);
@@ -127,9 +120,9 @@ export default function FavoritPage() {
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
-  // Mode seleksi eksplisit:
+  // Mode seleksi massal:
   // - 'checkout': sinkron 1:1 secara live dengan CartProvider (FloatingShopDock)
-  // - 'delete': memakai deleteSelectedIds terpisah agar tidak pernah menyentuh keranjang
+  // - 'delete': state terpisah agar tidak pernah menyentuh isi keranjang
   const [selectionIntent, setSelectionIntent] = useState<SelectionIntent | null>(null);
   const [deleteSelectedIds, setDeleteSelectedIds] = useState<string[]>([]);
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
@@ -142,7 +135,7 @@ export default function FavoritPage() {
   const [cartBusyIds, setCartBusyIds] = useState<Record<string, boolean>>({});
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
 
-  // Undo hapus favorit (satuan maupun massal)
+  // Notifikasi Undo sementara setelah menghapus favorit (satuan atau massal)
   const [undoBatch, setUndoBatch] = useState<UndoBatch | null>(null);
   const [restoringUndo, setRestoringUndo] = useState(false);
 
@@ -151,7 +144,7 @@ export default function FavoritPage() {
   const modalImgRef = useRef<HTMLImageElement | null>(null);
   const modalMediaRef = useRef<HTMLDivElement | null>(null);
 
-  // Lock sinkron untuk mencegah race condition akibat klik ganda cepat
+  // Lock sinkron untuk mencegah race condition dari klik ganda cepat
   const cartInFlightRef = useRef<Set<string>>(new Set());
   const removeInFlightRef = useRef<Set<string>>(new Set());
   const batchLockRef = useRef(false);
@@ -305,7 +298,7 @@ export default function FavoritPage() {
     };
   }, [selectedProduct]);
 
-  // Escape menutup mode seleksi bila modal tertutup dan tidak ada proses massal aktif
+  // Escape menutup mode seleksi bila modal tertutup dan tidak ada proses batch aktif
   useEffect(() => {
     if (!selectionIntent || selectedProduct) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -359,28 +352,10 @@ export default function FavoritPage() {
     ];
   }, [items]);
 
-  // Ringkasan favorit yang saat ini ada di keranjang (live)
-  const favCartStats = useMemo(() => {
-    let uniqueCount = 0;
-    let totalUnits = 0;
-    let subtotal = 0;
-
-    for (const item of items) {
-      const ci = cartByProductId.get(item.id);
-      if (ci && ci.quantity > 0) {
-        uniqueCount += 1;
-        totalUnits += ci.quantity;
-        subtotal += toSafeNumber(item.price) * ci.quantity;
-      }
-    }
-
-    return {
-      uniqueCount,
-      totalUnits,
-      subtotal,
-      otherCartUnits: Math.max(0, cartCount - totalUnits),
-    };
-  }, [items, cartByProductId, cartCount]);
+  const inCartFavoritesCount = useMemo(
+    () => items.filter((item) => cartByProductId.has(item.id)).length,
+    [items, cartByProductId],
+  );
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -420,15 +395,8 @@ export default function FavoritPage() {
 
   // Statistik filter untuk mode Hapus Massal
   const filteredIds = useMemo(() => filteredItems.map((i) => i.id), [filteredItems]);
-  const outOfStockFilteredIds = useMemo(
-    () => filteredItems.filter((item) => toSafeNumber(item.stock) <= 0).map((item) => item.id),
-    [filteredItems],
-  );
   const allFilteredSelectedForDelete =
     filteredIds.length > 0 && filteredIds.every((id) => deleteSelectedSet.has(id));
-  const allOutOfStockSelectedForDelete =
-    outOfStockFilteredIds.length > 0 &&
-    outOfStockFilteredIds.every((id) => deleteSelectedSet.has(id));
   const hiddenDeleteSelectedCount = useMemo(
     () => deleteSelectedIds.filter((id) => !filteredIdSet.has(id)).length,
     [deleteSelectedIds, filteredIdSet],
@@ -519,14 +487,6 @@ export default function FavoritPage() {
     }
     setDeleteSelectedIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
   }, [allFilteredSelectedForDelete, filteredIds]);
-
-  const selectOutOfStockForDelete = useCallback(() => {
-    if (batchLockRef.current) return;
-    setConfirmBatchDelete(false);
-    setDeleteSelectedIds((prev) =>
-      Array.from(new Set([...prev, ...outOfStockFilteredIds])),
-    );
-  }, [outOfStockFilteredIds]);
 
   const handleAddToCart = useCallback(
     async (product: Product, triggerEl: HTMLElement | null, fromModal = false) => {
@@ -697,7 +657,7 @@ export default function FavoritPage() {
     [cartByProductId, handleAddToCart, handleRemoveFromCart],
   );
 
-  // Pilih semua produk favorit tersedia (yang terfilter) -> masukkan ke keranjang berurutan
+  // Pilih semua produk tersedia di filter aktif -> masukkan berurutan ke keranjang
   const handleBulkSelectAvailableToCart = useCallback(async () => {
     if (batchLockRef.current || filteredAddableProducts.length === 0) return;
     batchLockRef.current = true;
@@ -712,11 +672,7 @@ export default function FavoritPage() {
       for (let i = 0; i < targets.length; i += 1) {
         if (!mountedRef.current) return;
         const product = targets[i];
-        if (
-          toSafeNumber(product.stock) <= 0 ||
-          cartByProductId.has(product.id) ||
-          cartInFlightRef.current.has(product.id)
-        ) {
+        if (toSafeNumber(product.stock) <= 0 || cartInFlightRef.current.has(product.id)) {
           setBatchProgress({ done: i + 1, total: targets.length });
           continue;
         }
@@ -751,14 +707,23 @@ export default function FavoritPage() {
         setBatchProgress(null);
       }
     }
-  }, [addItem, cartByProductId, filteredAddableProducts, setCartBusyState]);
+  }, [addItem, filteredAddableProducts, setCartBusyState]);
 
-  // Lepas semua produk favorit yang sedang tampil/terfilter dari keranjang (tidak menyentuh item lain)
+  // Lepas semua produk favorit di filter aktif dari keranjang (item non-favorit tidak disentuh)
   const handleBulkRemoveFilteredFromCart = useCallback(async () => {
     if (batchLockRef.current || filteredInCartProducts.length === 0) return;
+
+    const targets = filteredInCartProducts
+      .map((product) => {
+        const ci = cartByProductId.get(product.id);
+        return ci ? { product, cartItemId: ci.id } : null;
+      })
+      .filter((entry): entry is { product: Product; cartItemId: string } => entry !== null);
+
+    if (targets.length === 0) return;
+
     batchLockRef.current = true;
     setBatchBusy('remove-cart-all');
-    const targets = [...filteredInCartProducts];
     setBatchProgress({ done: 0, total: targets.length });
 
     let removed = 0;
@@ -767,9 +732,8 @@ export default function FavoritPage() {
     try {
       for (let i = 0; i < targets.length; i += 1) {
         if (!mountedRef.current) return;
-        const product = targets[i];
-        const ci = cartByProductId.get(product.id);
-        if (!ci || cartInFlightRef.current.has(product.id)) {
+        const { product, cartItemId } = targets[i];
+        if (cartInFlightRef.current.has(product.id)) {
           setBatchProgress({ done: i + 1, total: targets.length });
           continue;
         }
@@ -777,7 +741,7 @@ export default function FavoritPage() {
         cartInFlightRef.current.add(product.id);
         setCartBusyState(product.id, true);
         try {
-          const result: unknown = await removeItem(ci.id);
+          const result: unknown = await removeItem(cartItemId);
           if (result !== false) removed += 1;
           else failed += 1;
         } catch {
@@ -977,7 +941,7 @@ export default function FavoritPage() {
     }
   }, [clearUndoTimer, loadFavorites, restoringUndo, undoBatch]);
 
-  // Stepper / tombol tambah keranjang bersama (mode Normal & mode Beli Massal saat terpilih)
+  // Stepper / tombol tambah keranjang bersama (mode Normal & mode Beli Massal)
   function renderCartControl(
     product: Product,
     opts?: { compact?: boolean; fromModal?: boolean; unselectedLabel?: string },
@@ -988,7 +952,9 @@ export default function FavoritPage() {
     const outOfStock = stock <= 0;
     const cartItem = cartByProductId.get(product.id);
     const cartQty = cartItem?.quantity ?? 0;
-    const isBusy = Boolean(cartBusyIds[product.id]) || batchBusy === 'add-all' || batchBusy === 'remove-cart-all';
+    const isItemLoading = Boolean(cartBusyIds[product.id]);
+    const isDisabled =
+      isItemLoading || batchBusy === 'add-all' || batchBusy === 'remove-cart-all';
 
     if (cartQty > 0) {
       const atMax = cartQty >= stock;
@@ -1002,7 +968,7 @@ export default function FavoritPage() {
         >
           <button
             type="button"
-            disabled={isBusy}
+            disabled={isDisabled}
             onClick={(e) => {
               e.stopPropagation();
               void handleDecrementCart(product, e.currentTarget, fromModal);
@@ -1024,7 +990,7 @@ export default function FavoritPage() {
           </button>
 
           <span className="inline-flex min-w-[1.75rem] items-center justify-center font-mono text-xs font-bold tabular-nums text-[#141A21] dark:text-white sm:text-[13px]">
-            {cartBusyIds[product.id] ? (
+            {isItemLoading ? (
               <Loader2 className="size-3.5 animate-spin text-slate-400" />
             ) : (
               cartQty
@@ -1033,7 +999,7 @@ export default function FavoritPage() {
 
           <button
             type="button"
-            disabled={isBusy || atMax}
+            disabled={isDisabled || atMax}
             onClick={(e) => {
               e.stopPropagation();
               void handleIncrementCart(product, e.currentTarget, fromModal);
@@ -1067,7 +1033,7 @@ export default function FavoritPage() {
     return (
       <button
         type="button"
-        disabled={isBusy}
+        disabled={isDisabled}
         onClick={(e) => {
           e.stopPropagation();
           void handleAddToCart(product, e.currentTarget, fromModal);
@@ -1076,18 +1042,14 @@ export default function FavoritPage() {
           fromModal ? 'h-11 flex-1 text-sm' : compact ? 'h-9 shrink-0 px-3.5' : 'h-9 w-full'
         }`}
       >
-        {cartBusyIds[product.id] ? (
+        {isItemLoading ? (
           <Loader2 className="size-3.5 animate-spin" />
         ) : selectionIntent === 'checkout' ? (
           <Plus className="size-3.5" />
         ) : (
           <ShoppingCart className="size-3.5" />
         )}
-        <span>
-          {fromModal
-            ? 'Tambah ke Keranjang'
-            : opts?.unselectedLabel ?? 'Tambah'}
-        </span>
+        <span>{fromModal ? 'Tambah ke Keranjang' : opts?.unselectedLabel ?? 'Tambah'}</span>
       </button>
     );
   }
@@ -1138,7 +1100,7 @@ export default function FavoritPage() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#F7F8FA] pb-32 text-[#141A21] dark:bg-[#0F1419] dark:text-white lg:pb-24">
-        {/* Header & Filter Bar */}
+        {/* Header, Filter Bar, & Panel Mode Seleksi (Normal Flow — Tidak Ikut Scroll) */}
         <section className="border-b border-black/[0.06] bg-[#F7F8FA] pb-5 pt-24 dark:border-white/[0.08] dark:bg-[#0F1419] lg:pt-28">
           <div className="container-page">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -1153,12 +1115,12 @@ export default function FavoritPage() {
                         {items.length}
                       </span>{' '}
                       produk tersimpan
-                      {favCartStats.uniqueCount > 0 && (
+                      {inCartFavoritesCount > 0 && (
                         <>
                           {' '}
                           ·{' '}
                           <span className="font-mono font-semibold tabular-nums text-[#8E6A0A] dark:text-[#F5C242]">
-                            {favCartStats.uniqueCount}
+                            {inCartFavoritesCount}
                           </span>{' '}
                           di keranjang
                         </>
@@ -1377,377 +1339,202 @@ export default function FavoritPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Panel Konteks Inline (Diam di Atas — Tidak Mengikuti Scroll, Tanpa Harga/Checkout Duplikat) */}
+                <AnimatePresence initial={false} mode="wait">
+                  {selectionIntent === 'checkout' && (
+                    <motion.div
+                      key="inline-checkout-bar"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.18, ease: EASE_OUT }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#8E6A0A]/25 bg-[#FBF7EB] px-3.5 py-2.5 text-xs dark:border-[#F5C242]/25 dark:bg-[#1A2018] sm:px-4">
+                        <p className="text-[11.5px] leading-snug text-slate-700 dark:text-slate-300">
+                          {filteredAddableProducts.length > 0 || filteredInCartProducts.length > 0
+                            ? 'Centang produk untuk langsung menambah ke keranjang.'
+                            : 'Tidak ada produk tersedia pada filter ini.'}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-3">
+                          {filteredAddableProducts.length > 0 ? (
+                            <button
+                              type="button"
+                              disabled={isBatchWorking}
+                              onClick={() => void handleBulkSelectAvailableToCart()}
+                              className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-[#141A21] transition hover:opacity-75 disabled:cursor-not-allowed disabled:opacity-60 dark:text-white"
+                            >
+                              {batchBusy === 'add-all' && batchProgress ? (
+                                <>
+                                  <Loader2 className="size-3.5 animate-spin" />
+                                  <span className="font-mono tabular-nums">
+                                    Menambah {batchProgress.done}/{batchProgress.total}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <Square className="size-3.5 text-slate-400 dark:text-slate-500" />
+                                  <span>
+                                    Pilih tersedia ({filteredAddableProducts.length})
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          ) : (
+                            filteredInCartProducts.length > 0 && (
+                              <button
+                                type="button"
+                                disabled={isBatchWorking}
+                                onClick={() => void handleBulkRemoveFilteredFromCart()}
+                                className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-[#141A21] transition hover:opacity-75 disabled:cursor-not-allowed disabled:opacity-60 dark:text-white"
+                              >
+                                {batchBusy === 'remove-cart-all' && batchProgress ? (
+                                  <>
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                    <span className="font-mono tabular-nums">
+                                      Melepas {batchProgress.done}/{batchProgress.total}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <CheckSquare className="size-3.5 text-[#8E6A0A] dark:text-[#F5C242]" />
+                                    <span>
+                                      Batal semua ({filteredInCartProducts.length})
+                                    </span>
+                                  </>
+                                )}
+                              </button>
+                            )
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={isBatchWorking}
+                            onClick={exitSelectionMode}
+                            className="cursor-pointer text-[11.5px] font-semibold text-slate-500 transition hover:text-[#141A21] disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:text-white"
+                          >
+                            Tutup
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {selectionIntent === 'delete' && (
+                    <motion.div
+                      key="inline-delete-bar"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.18, ease: EASE_OUT }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-rose-500/25 bg-rose-50/80 px-3.5 py-2.5 text-xs dark:border-rose-400/25 dark:bg-rose-500/[0.08] sm:px-4">
+                        <div className="text-[11.5px] leading-snug">
+                          {confirmBatchDelete ? (
+                            <span className="font-semibold text-rose-600 dark:text-rose-400">
+                              Hapus {deleteSelectedIds.length} produk dari Favorit?
+                            </span>
+                          ) : (
+                            <span className="font-mono font-semibold tabular-nums text-[#141A21] dark:text-white">
+                              {deleteSelectedIds.length} dipilih
+                              {hiddenDeleteSelectedCount > 0 && (
+                                <span className="ml-1.5 font-sans font-normal text-slate-500 dark:text-slate-400">
+                                  ({hiddenDeleteSelectedCount} di filter lain)
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                          {confirmBatchDelete ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBatchWorking}
+                                onClick={() => setConfirmBatchDelete(false)}
+                                className="cursor-pointer rounded-full border border-black/[0.1] bg-white px-3 py-1 text-[11.5px] font-semibold text-slate-700 transition hover:bg-black/[0.04] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.12] dark:bg-[#141B22] dark:text-slate-200 dark:hover:bg-white/[0.08]"
+                              >
+                                Batal
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBatchWorking}
+                                onClick={() => void handleBatchDeleteFavorites()}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-600 px-3.5 py-1 text-[11.5px] font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-70"
+                              >
+                                {batchBusy === 'delete-fav' && batchProgress ? (
+                                  <>
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                    <span className="font-mono tabular-nums">
+                                      Menghapus {batchProgress.done}/{batchProgress.total}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Trash2 className="size-3.5" />
+                                    <span>Ya, Hapus ({deleteSelectedIds.length})</span>
+                                  </>
+                                )}
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              {filteredIds.length > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={isBatchWorking}
+                                  onClick={toggleSelectAllForDelete}
+                                  className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-[#141A21] transition hover:opacity-75 disabled:cursor-not-allowed disabled:opacity-60 dark:text-white"
+                                >
+                                  {allFilteredSelectedForDelete ? (
+                                    <CheckSquare className="size-3.5 text-rose-600 dark:text-rose-400" />
+                                  ) : (
+                                    <Square className="size-3.5 text-slate-400 dark:text-slate-500" />
+                                  )}
+                                  <span>
+                                    {allFilteredSelectedForDelete
+                                      ? 'Batal semua'
+                                      : `Pilih semua (${filteredIds.length})`}
+                                  </span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                disabled={isBatchWorking || deleteSelectedIds.length === 0}
+                                onClick={() => void handleBatchDeleteFavorites()}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-600 px-3 py-1 text-[11.5px] font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-rose-600/35 dark:disabled:bg-rose-500/25 dark:disabled:text-white/50"
+                              >
+                                <Trash2 className="size-3.5" />
+                                <span>Hapus ({deleteSelectedIds.length})</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isBatchWorking}
+                                onClick={exitSelectionMode}
+                                className="cursor-pointer text-[11.5px] font-semibold text-slate-500 transition hover:text-[#141A21] disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:text-white"
+                              >
+                                Tutup
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </>
             )}
           </div>
         </section>
 
-        {/* Slot Sticky Aksi Massal & Undo — Tepat di Bawah Navbar (.kf-nav z-50), Bebas Tabrakan dengan FloatingShopDock */}
-        {(selectionIntent || undoBatch) && (
-          <div className="pointer-events-none sticky top-[76px] z-30 pt-3 lg:top-[84px]">
-            <div className="container-page space-y-2">
-              <AnimatePresence mode="wait">
-                {selectionIntent === 'checkout' && (
-                  <motion.div
-                    key="sticky-checkout-bar"
-                    initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18, ease: EASE_OUT }}
-                    className="pointer-events-auto rounded-2xl border border-[#8E6A0A]/30 bg-white/95 px-3.5 py-2.5 shadow-[0_14px_34px_-16px_rgba(0,0,0,0.22)] backdrop-blur-md dark:border-[#F5C242]/35 dark:bg-[#141B22]/95 sm:px-4"
-                  >
-                    <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-                      {/* Kiri: Switcher Mode + Status Live Keranjang */}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                        <div
-                          role="tablist"
-                          aria-label="Mode seleksi massal"
-                          className="inline-flex shrink-0 rounded-full border border-black/[0.08] bg-[#F7F8FA] p-0.5 dark:border-white/[0.1] dark:bg-[#0F1419]"
-                        >
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={true}
-                            disabled={isBatchWorking}
-                            onClick={() => switchSelectionMode('checkout')}
-                            className="relative cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold text-[#141A21] disabled:cursor-not-allowed"
-                          >
-                            <motion.span
-                              layoutId="fav-select-intent"
-                              transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                              className="absolute inset-0 rounded-full bg-[#F5C242]"
-                            />
-                            <span className="relative z-10">Beli</span>
-                          </button>
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={false}
-                            disabled={isBatchWorking}
-                            onClick={() => switchSelectionMode('delete')}
-                            className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold text-slate-500 transition hover:text-[#141A21] disabled:cursor-not-allowed dark:text-slate-400 dark:hover:text-white"
-                          >
-                            Hapus
-                          </button>
-                        </div>
-
-                        <div className="text-xs leading-snug">
-                          <span className="font-mono font-bold tabular-nums text-[#141A21] dark:text-white">
-                            {favCartStats.uniqueCount} favorit di keranjang
-                          </span>
-                          {favCartStats.totalUnits > 0 && (
-                            <span className="ml-1.5 font-mono font-bold tabular-nums text-[#8E6A0A] dark:text-[#F5C242]">
-                              · {formatRupiah(favCartStats.subtotal)}
-                            </span>
-                          )}
-                          {favCartStats.otherCartUnits > 0 && (
-                            <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                              (+{favCartStats.otherCartUnits} item lain)
-                            </span>
-                          )}
-                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            Centang produk untuk langsung menambah ke keranjang & atur jumlah dengan − / +.
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Kanan: Pilih Semua / Batal Semua, Checkout, Tutup */}
-                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                        {filteredAddableProducts.length > 0 ? (
-                          <button
-                            type="button"
-                            disabled={isBatchWorking}
-                            onClick={() => void handleBulkSelectAvailableToCart()}
-                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.1] bg-[#F7F8FA] px-3 text-[11px] font-semibold text-[#141A21] transition hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.12] dark:bg-[#171F28] dark:text-white dark:hover:bg-white/[0.08] sm:text-xs"
-                          >
-                            {batchBusy === 'add-all' && batchProgress ? (
-                              <>
-                                <Loader2 className="size-3.5 animate-spin" />
-                                <span className="font-mono tabular-nums">
-                                  Menambah {batchProgress.done}/{batchProgress.total}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <Square className="size-3.5 text-slate-400" />
-                                <span>
-                                  Pilih tersedia ({filteredAddableProducts.length})
-                                </span>
-                              </>
-                            )}
-                          </button>
-                        ) : (
-                          filteredInCartProducts.length > 0 && (
-                            <button
-                              type="button"
-                              disabled={isBatchWorking}
-                              onClick={() => void handleBulkRemoveFilteredFromCart()}
-                              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.1] bg-[#F7F8FA] px-3 text-[11px] font-semibold text-[#141A21] transition hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.12] dark:bg-[#171F28] dark:text-white dark:hover:bg-white/[0.08] sm:text-xs"
-                            >
-                              {batchBusy === 'remove-cart-all' && batchProgress ? (
-                                <>
-                                  <Loader2 className="size-3.5 animate-spin" />
-                                  <span className="font-mono tabular-nums">
-                                    Melepas {batchProgress.done}/{batchProgress.total}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <CheckSquare className="size-3.5 text-[#8E6A0A] dark:text-[#F5C242]" />
-                                  <span>
-                                    Batal semua ({filteredInCartProducts.length})
-                                  </span>
-                                </>
-                              )}
-                            </button>
-                          )
-                        )}
-
-                        {cartCount > 0 ? (
-                          <Link
-                            href="/cart"
-                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-[#F5C242] px-3.5 text-[11px] font-semibold text-[#141A21] transition hover:bg-[#E8B32E] sm:text-xs"
-                          >
-                            <span>
-                              Checkout ({cartCount}) · {formatRupiah(cartTotal)}
-                            </span>
-                            <ArrowRight className="size-3.5" />
-                          </Link>
-                        ) : (
-                          <span className="inline-flex h-8 items-center rounded-full bg-[#F1F3F6] px-3 text-[11px] font-semibold text-slate-400 dark:bg-[#171F28] dark:text-slate-500 sm:text-xs">
-                            Checkout (0)
-                          </span>
-                        )}
-
-                        <button
-                          type="button"
-                          disabled={isBatchWorking}
-                          onClick={exitSelectionMode}
-                          className="cursor-pointer px-2 py-1 text-[11px] font-semibold text-slate-500 transition hover:text-[#141A21] disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:text-white sm:text-xs"
-                        >
-                          Tutup
-                        </button>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-
-                {selectionIntent === 'delete' && (
-                  <motion.div
-                    key="sticky-delete-bar"
-                    initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18, ease: EASE_OUT }}
-                    className="pointer-events-auto rounded-2xl border border-rose-500/35 bg-white/95 px-3.5 py-2.5 shadow-[0_14px_34px_-16px_rgba(0,0,0,0.22)] backdrop-blur-md dark:border-rose-400/35 dark:bg-[#141B22]/95 sm:px-4"
-                  >
-                    <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-                      {/* Kiri: Switcher Mode + Counter Item Hapus */}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                        <div
-                          role="tablist"
-                          aria-label="Mode seleksi massal"
-                          className="inline-flex shrink-0 rounded-full border border-black/[0.08] bg-[#F7F8FA] p-0.5 dark:border-white/[0.1] dark:bg-[#0F1419]"
-                        >
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={false}
-                            disabled={isBatchWorking}
-                            onClick={() => switchSelectionMode('checkout')}
-                            className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold text-slate-500 transition hover:text-[#141A21] disabled:cursor-not-allowed dark:text-slate-400 dark:hover:text-white"
-                          >
-                            Beli
-                          </button>
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={true}
-                            disabled={isBatchWorking}
-                            onClick={() => switchSelectionMode('delete')}
-                            className="relative cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold text-white disabled:cursor-not-allowed"
-                          >
-                            <motion.span
-                              layoutId="fav-select-intent"
-                              transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                              className="absolute inset-0 rounded-full bg-rose-600"
-                            />
-                            <span className="relative z-10">Hapus</span>
-                          </button>
-                        </div>
-
-                        <div className="text-xs leading-snug">
-                          {confirmBatchDelete ? (
-                            <span className="font-bold text-rose-600 dark:text-rose-400">
-                              Hapus {deleteSelectedIds.length} produk dari Favorit?
-                            </span>
-                          ) : (
-                            <>
-                              <span className="font-mono font-bold tabular-nums text-[#141A21] dark:text-white">
-                                {deleteSelectedIds.length} dipilih untuk dihapus
-                              </span>
-                              {hiddenDeleteSelectedCount > 0 && (
-                                <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                  ({hiddenDeleteSelectedCount} di filter lain)
-                                </span>
-                              )}
-                            </>
-                          )}
-                          {!confirmBatchDelete && (
-                            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                              Isi keranjang tidak terpengaruh saat menghapus favorit.
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Kanan: Kontrol Seleksi Cepat + Tombol Hapus Selalu Terlihat */}
-                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                        {confirmBatchDelete ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={isBatchWorking}
-                              onClick={() => setConfirmBatchDelete(false)}
-                              className="inline-flex h-8 cursor-pointer items-center rounded-full border border-black/[0.1] bg-[#F7F8FA] px-3.5 text-[11px] font-semibold text-slate-700 transition hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.12] dark:bg-[#171F28] dark:text-slate-200 dark:hover:bg-white/[0.08] sm:text-xs"
-                            >
-                              Batal
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBatchWorking}
-                              onClick={() => void handleBatchDeleteFavorites()}
-                              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-rose-600 px-4 text-[11px] font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-70 sm:text-xs"
-                            >
-                              {batchBusy === 'delete-fav' && batchProgress ? (
-                                <>
-                                  <Loader2 className="size-3.5 animate-spin" />
-                                  <span className="font-mono tabular-nums">
-                                    Menghapus {batchProgress.done}/{batchProgress.total}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <Trash2 className="size-3.5" />
-                                  <span>Ya, Hapus ({deleteSelectedIds.length})</span>
-                                </>
-                              )}
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            {filteredIds.length > 0 && (
-                              <button
-                                type="button"
-                                disabled={isBatchWorking}
-                                onClick={toggleSelectAllForDelete}
-                                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-black/[0.1] bg-[#F7F8FA] px-3 text-[11px] font-semibold text-[#141A21] transition hover:bg-black/[0.05] disabled:opacity-60 dark:border-white/[0.12] dark:bg-[#171F28] dark:text-white dark:hover:bg-white/[0.08] sm:text-xs"
-                              >
-                                {allFilteredSelectedForDelete ? (
-                                  <CheckSquare className="size-3.5 text-rose-600 dark:text-rose-400" />
-                                ) : (
-                                  <Square className="size-3.5 text-slate-400" />
-                                )}
-                                <span>
-                                  {allFilteredSelectedForDelete
-                                    ? 'Batal semua'
-                                    : `Pilih semua (${filteredIds.length})`}
-                                </span>
-                              </button>
-                            )}
-
-                            {outOfStockFilteredIds.length > 0 && !allOutOfStockSelectedForDelete && (
-                              <button
-                                type="button"
-                                disabled={isBatchWorking}
-                                onClick={selectOutOfStockForDelete}
-                                className="inline-flex h-8 cursor-pointer items-center rounded-full border border-rose-500/30 bg-rose-50 px-3 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20 sm:text-xs"
-                              >
-                                Stok habis ({outOfStockFilteredIds.length})
-                              </button>
-                            )}
-
-                            {deleteSelectedIds.length > 0 && (
-                              <button
-                                type="button"
-                                disabled={isBatchWorking}
-                                onClick={() => setDeleteSelectedIds([])}
-                                className="cursor-pointer px-2 py-1 text-[11px] font-semibold text-slate-500 transition hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white sm:text-xs"
-                              >
-                                Reset
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              disabled={isBatchWorking || deleteSelectedIds.length === 0}
-                              onClick={() => void handleBatchDeleteFavorites()}
-                              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-rose-600 px-3.5 text-[11px] font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-rose-600/35 dark:disabled:bg-rose-500/25 dark:disabled:text-white/50 sm:text-xs"
-                            >
-                              <Trash2 className="size-3.5" />
-                              <span>Hapus ({deleteSelectedIds.length})</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={isBatchWorking}
-                              onClick={exitSelectionMode}
-                              className="cursor-pointer px-2 py-1 text-[11px] font-semibold text-slate-500 transition hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white sm:text-xs"
-                            >
-                              Tutup
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Bilah Undo Hapus Favorit (Selalu Terlihat di Bawah Navbar, Tidak Ketutup FloatingShopDock) */}
-              <AnimatePresence>
-                {undoBatch && (
-                  <motion.div
-                    key={`fav-undo-${undoBatch.label}-${undoBatch.entries.length}`}
-                    initial={{ opacity: 0, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18, ease: EASE_OUT }}
-                    className="pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 rounded-full border border-white/[0.12] bg-[#141A21] px-4 py-2 text-xs text-white shadow-xl dark:border-white/[0.14] dark:bg-[#1E2732]"
-                  >
-                    <span className="truncate font-medium">{undoBatch.label}</span>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={restoringUndo}
-                        onClick={() => void handleUndoRemove()}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#F5C242] px-3 py-1 font-semibold text-[#141A21] transition hover:bg-[#E8B32E] disabled:opacity-60"
-                      >
-                        {restoringUndo ? (
-                          <Loader2 className="size-3 animate-spin" />
-                        ) : (
-                          <Undo2 className="size-3" />
-                        )}
-                        Urungkan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={dismissUndo}
-                        aria-label="Tutup pemberitahuan"
-                        className="flex size-6 cursor-pointer items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-        )}
-
         {/* Konten Utama */}
-        <div className="container-page pt-5 sm:pt-6">
+        <div className="container-page pt-6 sm:pt-7">
           {!user ? (
             <div className="mx-auto mt-6 max-w-sm rounded-3xl border border-black/[0.06] bg-white px-6 py-12 text-center dark:border-white/[0.08] dark:bg-[#141B22]">
               <div className="mx-auto flex size-11 items-center justify-center rounded-2xl bg-[#F7F8FA] text-slate-400 dark:bg-[#171F28] dark:text-slate-500">
@@ -1864,7 +1651,7 @@ export default function FavoritPage() {
                           ? deleteSelectedSet.has(item.id)
                           : false;
 
-                      // Hanya terkunci jika mode checkout, stok habis, DAN belum ada di keranjang
+                      // Hanya terkunci bila mode checkout, stok habis, dan belum ada di keranjang
                       const blockedInCheckout =
                         isCheckoutMode && outOfStock && cartQty === 0;
 
@@ -1908,7 +1695,7 @@ export default function FavoritPage() {
                             selectionIntent && !blockedInCheckout ? 'cursor-pointer' : ''
                           } ${cardBorderClass}`}
                         >
-                          {/* Area Media — proporsional 5 kolom */}
+                          {/* Area Media — Proporsional 5 Kolom */}
                           <div
                             ref={(el) => {
                               mediaRefs.current[item.id] = el;
@@ -1919,7 +1706,10 @@ export default function FavoritPage() {
                           >
                             <button
                               type="button"
-                              disabled={blockedInCheckout || (Boolean(selectionIntent) && isBatchWorking)}
+                              disabled={
+                                blockedInCheckout ||
+                                (Boolean(selectionIntent) && isBatchWorking)
+                              }
                               onClick={(e) => {
                                 e.stopPropagation();
                                 onPrimaryCardClick(e.currentTarget);
@@ -1988,7 +1778,9 @@ export default function FavoritPage() {
                                   }}
                                   aria-label={
                                     isCheckoutMode
-                                      ? `${isSelected ? 'Keluarkan' : 'Pilih'} ${item.name} ${isSelected ? 'dari keranjang' : 'ke keranjang'}`
+                                      ? `${isSelected ? 'Keluarkan' : 'Pilih'} ${item.name} ${
+                                          isSelected ? 'dari keranjang' : 'ke keranjang'
+                                        }`
                                       : `${isSelected ? 'Batal pilih' : 'Pilih'} ${item.name} untuk dihapus`
                                   }
                                   className={`absolute right-2 top-2 flex size-6 cursor-pointer items-center justify-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-70 ${
@@ -2041,7 +1833,10 @@ export default function FavoritPage() {
 
                             <button
                               type="button"
-                              disabled={blockedInCheckout || (Boolean(selectionIntent) && isBatchWorking)}
+                              disabled={
+                                blockedInCheckout ||
+                                (Boolean(selectionIntent) && isBatchWorking)
+                              }
                               onClick={(e) => {
                                 e.stopPropagation();
                                 onPrimaryCardClick(e.currentTarget);
@@ -2065,11 +1860,8 @@ export default function FavoritPage() {
                                 )}
                               </p>
 
-                              {/* stopPropagation agar klik area stepper / tombol tidak memicu toggle kartu */}
-                              <div
-                                className="mt-2.5"
-                                onClick={(e) => e.stopPropagation()}
-                              >
+                              {/* stopPropagation agar klik di sekitar stepper tidak memicu toggle kartu */}
+                              <div className="mt-2.5" onClick={(e) => e.stopPropagation()}>
                                 {isDeleteMode
                                   ? renderDeleteModeFooter(item)
                                   : renderCartControl(item, {
@@ -2167,7 +1959,9 @@ export default function FavoritPage() {
                                 }}
                                 aria-label={
                                   isCheckoutMode
-                                    ? `${isSelected ? 'Keluarkan' : 'Pilih'} ${item.name} ${isSelected ? 'dari keranjang' : 'ke keranjang'}`
+                                    ? `${isSelected ? 'Keluarkan' : 'Pilih'} ${item.name} ${
+                                        isSelected ? 'dari keranjang' : 'ke keranjang'
+                                      }`
                                     : `${isSelected ? 'Batal pilih' : 'Pilih'} ${item.name} untuk dihapus`
                                 }
                                 className={`flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border transition disabled:cursor-not-allowed ${
@@ -2198,7 +1992,10 @@ export default function FavoritPage() {
                             >
                               <button
                                 type="button"
-                                disabled={blockedInCheckout || (Boolean(selectionIntent) && isBatchWorking)}
+                                disabled={
+                                  blockedInCheckout ||
+                                  (Boolean(selectionIntent) && isBatchWorking)
+                                }
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   onPrimaryRowClick(e.currentTarget);
@@ -2258,7 +2055,10 @@ export default function FavoritPage() {
 
                               <button
                                 type="button"
-                                disabled={blockedInCheckout || (Boolean(selectionIntent) && isBatchWorking)}
+                                disabled={
+                                  blockedInCheckout ||
+                                  (Boolean(selectionIntent) && isBatchWorking)
+                                }
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   onPrimaryRowClick(e.currentTarget);
@@ -2327,6 +2127,45 @@ export default function FavoritPage() {
             </AnimatePresence>
           )}
         </div>
+
+        {/* Snackbar Undo Sementara (Muncul 6,5 detik setelah hapus favorit, bebas tabrakan dengan FloatingShopDock) */}
+        <AnimatePresence>
+          {undoBatch && (
+            <motion.div
+              key={`fav-undo-${undoBatch.label}-${undoBatch.entries.length}`}
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18, ease: EASE_OUT }}
+              className="fixed left-1/2 top-[84px] z-40 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-3 rounded-full border border-white/[0.14] bg-[#141A21] px-4 py-2 text-xs text-white shadow-xl dark:bg-[#1E2732]"
+            >
+              <span className="truncate font-medium">{undoBatch.label}</span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={restoringUndo}
+                  onClick={() => void handleUndoRemove()}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#F5C242] px-3 py-1 font-semibold text-[#141A21] transition hover:bg-[#E8B32E] disabled:opacity-60"
+                >
+                  {restoringUndo ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Undo2 className="size-3" />
+                  )}
+                  Urungkan
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissUndo}
+                  aria-label="Tutup pemberitahuan"
+                  className="flex size-6 cursor-pointer items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Modal Detail Produk — Horizontal Split Kompak */}
         <AnimatePresence>
