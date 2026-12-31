@@ -190,27 +190,27 @@ export function FloatingShopDock({
                 <div
                   role="region"
                   aria-label="Ringkasan keranjang belanja"
-                  className="flex items-center justify-between gap-3 rounded-full border border-white/[0.12] bg-[#141A21]/95 p-2 pl-2.5 text-white shadow-[0_18px_50px_-14px_rgba(0,0,0,0.55)] backdrop-blur-md dark:bg-[#19212C]/95 sm:pl-3"
+                  className="flex items-center justify-between gap-3 rounded-full border border-black/[0.1] bg-white/95 p-2 pl-2.5 text-[#141A21] shadow-[0_14px_34px_-10px_rgba(20,26,33,0.18),0_2px_8px_-2px_rgba(20,26,33,0.08)] backdrop-blur-md transition-colors duration-200 dark:border-white/[0.14] dark:bg-[#19212C]/95 dark:text-white dark:shadow-[0_18px_50px_-14px_rgba(0,0,0,0.55)] sm:pl-3"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       data-cart-target-fallback="true"
-                      className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white"
+                      className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-[#141A21] transition-colors duration-200 dark:bg-white/10 dark:text-white"
                     >
                       <ShoppingCart className="size-4.5" />
                       <span
                         data-cart-badge="true"
-                        className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#F5C242] px-1 font-mono text-[10px] font-bold leading-none text-[#141A21] ring-2 ring-[#141A21] dark:ring-[#19212C]"
+                        className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#F5C242] px-1 font-mono text-[10px] font-bold leading-none tabular-nums text-[#141A21] ring-2 ring-white transition-colors duration-200 dark:ring-[#19212C]"
                       >
                         {count > 99 ? '99+' : count}
                       </span>
                     </div>
 
                     <div className="min-w-0">
-                      <p className="truncate text-[11px] font-medium text-slate-300">
+                      <p className="truncate text-[11px] font-medium text-slate-600 transition-colors duration-200 dark:text-slate-300">
                         {count} barang di keranjang
                       </p>
-                      <p className="truncate font-mono text-sm font-bold leading-tight tabular-nums text-white sm:text-[15px]">
+                      <p className="truncate font-mono text-sm font-bold leading-tight tabular-nums text-[#141A21] transition-colors duration-200 dark:text-white sm:text-[15px]">
                         {formatRupiah(total)}
                       </p>
                     </div>
@@ -218,7 +218,7 @@ export function FloatingShopDock({
 
                   <Link
                     href="/cart"
-                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#F5C242] px-4 py-2.5 text-xs font-bold text-[#141A21] transition hover:bg-[#F7CE5B] active:scale-[0.97] sm:px-5 sm:text-sm"
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#F5C242] px-4 py-2.5 text-xs font-bold text-[#141A21] shadow-xs transition duration-200 hover:bg-[#E8B32E] active:scale-[0.97] sm:px-5 sm:text-sm"
                   >
                     Checkout
                     <ArrowRight className="size-4" />
