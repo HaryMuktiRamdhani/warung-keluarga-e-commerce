@@ -11,16 +11,27 @@ import { apiFetch, errorMessage } from '@/lib/api';
 import { SORT_OPTIONS, sortProducts, type SortKey } from '@/lib/product';
 import type { Product } from '@/lib/types';
 
+// 2 baris × 5 kolom di desktop (xl), 5 baris × 2 kolom di mobile
+const DISPLAY_LIMIT = 10;
+
 export function HomeCatalogSection({ products }: { products: Product[] }) {
   const { user } = useAuth();
   const toast = useToast();
   const pendingFavRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('semua');
   const [sort, setSort] = useState<SortKey>('terlaris');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Dengarkan pencarian dari Hero
   useEffect(() => {
@@ -50,7 +61,7 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
     }
     apiFetch<Array<{ product_id: string }>>('/api/favorites')
       .then((rows) => {
-        if (active) {
+        if (active && Array.isArray(rows)) {
           setFavoriteIds(new Set(rows.map((r) => r.product_id)));
         }
       })
@@ -81,6 +92,7 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
           `/api/favorites/${productId}`,
           { method: 'POST' },
         );
+        if (!mountedRef.current) return;
         setFavoriteIds((prev) => {
           const next = new Set(prev);
           if (res.is_favorite) next.add(productId);
@@ -91,6 +103,7 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
           res.is_favorite ? 'Ditambahkan ke Favorit' : 'Dihapus dari Favorit',
         );
       } catch (e) {
+        if (!mountedRef.current) return;
         setFavoriteIds((prev) => {
           const next = new Set(prev);
           if (next.has(productId)) next.delete(productId);
@@ -131,16 +144,18 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
     return sortProducts(list, sort);
   }, [products, query, category, sort]);
 
-  // Tampilkan maksimal 8 produk di beranda agar halaman tetap ringkas dan nyaman discroll
-  const displayedProducts = filtered.slice(0, 8);
+  const displayedProducts = useMemo(
+    () => filtered.slice(0, DISPLAY_LIMIT),
+    [filtered],
+  );
 
   return (
     <section id="produk" className="container-page scroll-mt-24 py-14 sm:py-20">
-      {/* Header Section Clean */}
+      {/* Header Section */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">
-            <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+            <span className="size-1.5 rounded-full bg-[#F5C242]" aria-hidden="true" />
             KATALOG ONLINE
           </p>
           <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#141A21] dark:text-white sm:text-3xl">
@@ -161,7 +176,7 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
       </div>
 
       {/* Unified Clean Toolbar: Search + Sort */}
-      <div className="mt-6 flex flex-col gap-2 rounded-2xl border border-line bg-[#F7F8FA] p-2 dark:bg-[#141B22] sm:flex-row sm:items-center sm:p-2.5">
+      <div className="mt-6 flex flex-col gap-2 rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-2 dark:border-white/[0.08] dark:bg-[#141B22] sm:flex-row sm:items-center sm:p-2.5">
         <div className="relative flex flex-1 items-center rounded-xl border border-black/[0.06] bg-white transition-[border-color,box-shadow] duration-150 focus-within:border-[#F5C242] focus-within:ring-2 focus-within:ring-[#F5C242]/20 dark:border-white/[0.08] dark:bg-[#0F1419]">
           <Search className="pointer-events-none ml-3.5 size-4 shrink-0 text-slate-400 dark:text-slate-500" />
           <input
@@ -169,6 +184,7 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari beras, minyak, mie, atau minuman…"
+            aria-label="Cari produk"
             style={{ outline: 'none', boxShadow: 'none' }}
             className="w-full min-w-0 border-0! bg-transparent px-3 py-2.5 text-sm text-[#141A21] outline-none! ring-0! placeholder:text-slate-400 focus:border-0! focus:outline-none! focus:ring-0! focus-visible:outline-none! dark:text-white dark:placeholder:text-slate-500"
           />
@@ -211,7 +227,7 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
         </div>
       </div>
 
-      {/* Category Filter Pills (1 baris scrollable di mobile) */}
+      {/* Category Filter Pills */}
       <div className="no-scrollbar mt-4 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
         {categories.map((cat) => {
           const active = category === cat.value;
@@ -233,10 +249,10 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
         })}
       </div>
 
-      {/* Grid Produk */}
+      {/* Grid Produk 5 Kolom — Seragam dengan Halaman /produk */}
       {displayedProducts.length === 0 ? (
-        <div className="mx-auto mt-10 max-w-md rounded-2xl border border-line bg-surface px-6 py-14 text-center shadow-soft">
-          <PackageSearch className="mx-auto size-10 text-slate-400" />
+        <div className="mx-auto mt-10 max-w-md rounded-2xl border border-black/[0.07] bg-white px-6 py-14 text-center shadow-soft dark:border-white/[0.08] dark:bg-[#141B22]">
+          <PackageSearch className="mx-auto size-10 text-slate-400 dark:text-slate-500" />
           <p className="mt-3 font-display text-base font-bold text-[#141A21] dark:text-white">
             Produk tidak ditemukan
           </p>
@@ -255,7 +271,7 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
           </button>
         </div>
       ) : (
-        <div className="mt-7 grid grid-cols-2 gap-3.5 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+        <div className="mt-7 grid grid-cols-2 gap-3 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {displayedProducts.map((product, idx) => (
             <ProductCard
               key={product.id}
@@ -263,7 +279,7 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
               index={idx}
               onView={setSelectedProduct}
               isFavorite={favoriteIds.has(product.id)}
-              onToggleFavorite={() => toggleFavorite(product.id)}
+              onToggleFavorite={() => void toggleFavorite(product.id)}
             />
           ))}
         </div>
@@ -275,11 +291,13 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
           href="/produk"
           className="inline-flex items-center gap-2 rounded-full border border-black/12 bg-white px-7 py-3 text-sm font-semibold text-[#141A21] shadow-xs transition-[background-color,border-color,color] duration-200 hover:border-[#F5C242] hover:bg-[#F5C242] dark:border-white/15 dark:bg-[#171F28] dark:text-white dark:hover:border-[#F5C242] dark:hover:bg-[#F5C242] dark:hover:text-[#141A21]"
         >
-          Lihat Semua Produk ({products.length}) <ArrowRight className="size-4" />
+          Lihat Semua Produk (<span className="font-mono tabular-nums">{products.length}</span>)
+          <ArrowRight className="size-4" />
         </Link>
-        {filtered.length > 8 && (
+        {filtered.length > DISPLAY_LIMIT && (
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Menampilkan 8 dari {filtered.length} produk yang cocok.
+            Menampilkan <span className="font-mono tabular-nums">{DISPLAY_LIMIT}</span> dari{' '}
+            <span className="font-mono tabular-nums">{filtered.length}</span> produk yang cocok.
           </p>
         )}
       </div>
@@ -289,7 +307,7 @@ export function HomeCatalogSection({ products }: { products: Product[] }) {
         onClose={() => setSelectedProduct(null)}
         isFavorite={selectedProduct ? favoriteIds.has(selectedProduct.id) : false}
         onToggleFavorite={
-          selectedProduct ? () => toggleFavorite(selectedProduct.id) : undefined
+          selectedProduct ? () => void toggleFavorite(selectedProduct.id) : undefined
         }
       />
     </section>
