@@ -18,8 +18,8 @@ const TRUST_ITEMS = [
 export function Hero() {
   return (
     <section className="relative flex w-full flex-col overflow-x-clip overflow-y-hidden border-b border-black/[0.06] bg-[#FFFFFF] transition-[background-color,border-color] duration-200 dark:border-white/[0.08] dark:bg-[#0F1419] lg:min-h-[680px] xl:min-h-[720px]">
-      {/* Kolom Kiri: Konten Teks */}
       <div className="container-page relative z-10 flex flex-1 flex-col">
+        {/* Kolom Kiri: Konten Teks */}
         <div className="flex flex-1 flex-col justify-between pt-24 pb-4 text-left sm:pt-28 lg:w-[48%] lg:pt-32 lg:pb-12 xl:pt-36 xl:pb-14">
           <div className="lg:my-auto">
             {/* Kicker */}
@@ -95,24 +95,24 @@ export function Hero() {
             ))}
           </motion.div>
         </div>
-      </div>
 
-      {/* Kolom Kanan: Ilustrasi Kurir Reefite (Flush Kanan & Bawah) */}
-      <motion.div
-        initial={{ opacity: 0, x: 18 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.55, delay: 0.1, ease: FADE_EASE }}
-        className="pointer-events-none relative mt-6 flex w-full select-none justify-end lg:absolute lg:bottom-0 lg:right-0 lg:mt-0 lg:h-[76%] lg:max-h-[600px] lg:w-[50%] lg:items-end xl:h-[84%] xl:w-[56%]"
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/hero-reefite.webp"
-          alt={`Kurir belanja harian ${BRAND_NAME}`}
-          loading="eager"
-          decoding="async"
-          className="block h-auto w-[96%] max-w-[520px] object-contain object-right-bottom opacity-100 filter-none sm:w-[82%] lg:h-full lg:w-auto lg:max-w-full"
-        />
-      </motion.div>
+        {/* Kolom Kanan: Ilustrasi Kurir Reefite (Terkunci di dalam container-page) */}
+        <motion.div
+          initial={{ opacity: 0, x: 18 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.55, delay: 0.1, ease: FADE_EASE }}
+          className="pointer-events-none relative mt-6 flex w-full select-none justify-end lg:absolute lg:bottom-0 lg:right-0 lg:mt-0 lg:h-[76%] lg:max-h-[600px] lg:w-[50%] lg:items-end xl:h-[84%] xl:w-[56%]"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/hero-reefite.webp"
+            alt={`Kurir belanja harian ${BRAND_NAME}`}
+            loading="eager"
+            decoding="async"
+            className="block h-auto w-[96%] max-w-[520px] object-contain object-right-bottom opacity-100 filter-none sm:w-[82%] lg:h-full lg:w-auto lg:max-w-full"
+          />
+        </motion.div>
+      </div>
     </section>
   );
 }
