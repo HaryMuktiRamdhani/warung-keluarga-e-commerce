@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
-  ArrowLeft,
   ArrowRight,
   Banknote,
   Building2,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   Download,
@@ -21,13 +21,16 @@ import {
   Minus,
   Plus,
   QrCode,
+  ReceiptText,
   ShieldCheck,
   ShoppingBag,
+  ShoppingBasket,
   Store,
   Tag,
   Trash2,
   Truck,
   Upload,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useCart } from '@/components/providers/CartProvider';
@@ -52,7 +55,7 @@ import type {
   StoreSettings,
 } from '@/lib/types';
 
-type CartStep = 'items' | 'checkout';
+type CartStep = 'items' | 'delivery' | 'payment';
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
@@ -94,6 +97,41 @@ function BankLogo({ provider }: { provider: PaymentProvider }) {
 
 function formatSavedAddress(addr: SavedAddress) {
   return addr.note ? `${addr.address} (Patokan: ${addr.note})` : addr.address;
+}
+
+function Section({
+  title, summary, icon: Icon, open, done, onOpen, children,
+}: {
+  title: string; summary: string; icon: typeof Truck; open: boolean; done: boolean;
+  onOpen: () => void; children: React.ReactNode;
+}) {
+  return (
+    <section className={`overflow-hidden rounded-2xl border bg-white transition-colors dark:bg-[#141B22] ${open ? 'border-[#F5C242]' : 'border-black/[0.08] dark:border-white/[0.08]'}`}>
+      <h2>
+        <button type="button" onClick={onOpen} aria-expanded={open} className="flex w-full cursor-pointer items-center gap-3 p-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#F5C242]">
+          <span className={`grid size-10 shrink-0 place-items-center rounded-xl transition-colors ${open ? 'bg-[#F5C242] text-[#141A21]' : done ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300' : 'bg-black/[0.05] text-slate-500 dark:bg-white/[0.07] dark:text-slate-400'}`}>
+            {done && !open ? (
+              <motion.span initial={{ scale: 0.4 }} animate={{ scale: 1 }}><Check className="size-5" /></motion.span>
+            ) : (
+              <Icon className="size-5" />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-base font-bold text-[#141A21] dark:text-white">{title}</span>
+            <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{summary}</span>
+          </span>
+          <ChevronDown className={`size-5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h2>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: EASE_OUT }} className="overflow-hidden">
+            <div className="border-t border-black/[0.06] p-4 dark:border-white/[0.08]">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
 }
 
 export function CartView() {
@@ -375,18 +413,18 @@ export function CartView() {
   async function handleCheckout() {
     if (deliveryMethod === 'delivery') {
       if (!shippingEstimate.allowed) {
-        setStep('checkout');
+        setStep('delivery');
         toast.error(shippingEstimate.reason || 'Lokasi berada di luar jangkauan pengantaran');
         return;
       }
       if (address.trim().length < 10) {
-        setStep('checkout');
+        setStep('delivery');
         toast.error('Alamat pengiriman minimal 10 karakter');
         return;
       }
     }
     if ((payment === 'bank_transfer' || payment === 'qris') && !proofUrl) {
-      setStep('checkout');
+      setStep('payment');
       toast.error('Silakan unggah bukti pembayaran terlebih dahulu');
       return;
     }
@@ -467,254 +505,80 @@ export function CartView() {
     provider === 'seabank' ? settings?.seabank_account_name : settings?.jago_account_name;
   const activeQrUrl = provider === 'dana' ? settings?.dana_qr_url : settings?.gopay_qr_url;
 
+  const deliveryDone = deliveryMethod === 'pickup' || (address.trim().length >= 10 && shippingEstimate.allowed);
+  const paymentDone = payment === 'cod' || Boolean(proofUrl);
+  const providerName = { seabank: 'SeaBank', jago: 'Bank Jago', dana: 'DANA', gopay: 'GoPay' }[provider as 'seabank' | 'jago' | 'dana' | 'gopay'];
+  const cta =
+    step === 'items'
+      ? { label: 'Lanjut ke pengiriman', run: () => setStep('delivery') }
+      : step === 'delivery'
+        ? { label: 'Lanjut ke pembayaran', run: () => setStep('payment') }
+        : { label: 'Buat pesanan', run: () => void handleCheckout() };
+  const ctaDisabled = step === 'payment' && (submitting || !shippingEstimate.allowed);
+
+  const ctaButton = (extra: string) => (
+    <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={cta.run} disabled={ctaDisabled} className={`group flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F5C242] text-sm font-bold text-[#141A21] transition-colors hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-55 ${extra}`}>
+      {submitting && <Loader2 className="size-4 animate-spin" />}
+      {cta.label}
+      <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+    </motion.button>
+  );
+
+  const qtyButton = 'grid size-9 cursor-pointer place-items-center rounded-lg transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-35';
+
   return (
     <MotionConfig reducedMotion="user">
-      <div className="space-y-5">
-        {/* Step Switcher Ringkas — Hanya 1 area fokus aktif sehingga tidak perlu scroll jauh */}
-        <div
-          role="tablist"
-          aria-label="Langkah checkout"
-          className="inline-flex w-full items-center gap-1 rounded-2xl border border-black/[0.06] bg-white p-1 dark:border-white/[0.08] dark:bg-[#141B22] sm:w-auto"
-        >
-          {(
-            [
-              { key: 'items' as const, label: 'Pesanan', badge: `${totalQty}` },
-              { key: 'checkout' as const, label: 'Pengiriman & Bayar', badge: '2' },
-            ] as const
-          ).map((tab) => {
-            const active = step === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setStep(tab.key)}
-                className={`relative flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors sm:flex-initial sm:px-5 sm:text-[13px] ${
-                  active
-                    ? 'text-[#141A21]'
-                    : 'text-slate-500 hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="cart-step-pill"
-                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    className="absolute inset-0 rounded-xl bg-[#F5C242]"
-                  />
-                )}
-                <span className="relative z-10 inline-flex items-center gap-2 whitespace-nowrap">
-                  <span>{tab.label}</span>
-                  <span
-                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 font-mono text-[10px] font-bold tabular-nums ${
-                      active
-                        ? 'bg-[#141A21]/12 text-[#141A21]'
-                        : 'bg-black/[0.05] text-slate-500 dark:bg-white/[0.08] dark:text-slate-400'
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Grid Utama: Konten Kiri (8 col) + Ringkasan Kanan (4 col) */}
-        <div className="grid items-start gap-5 lg:grid-cols-12">
-          {/* Kolom Kiri */}
-          <div className="lg:col-span-8">
-            <AnimatePresence mode="wait" initial={false}>
-              {step === 'items' ? (
-                <motion.div
-                  key="step-items"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.2, ease: EASE_OUT }}
-                  className="overflow-hidden rounded-3xl border border-black/[0.07] bg-white dark:border-white/[0.08] dark:bg-[#141B22]"
-                >
-                  <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-3.5 dark:border-white/[0.08] sm:px-5">
-                    <h2 className="font-display text-sm font-bold tracking-tight text-[#141A21] dark:text-white sm:text-base">
-                      Daftar Barang ({items.length} jenis)
-                    </h2>
-                    <Link
-                      href="/produk"
-                      className="text-xs font-semibold text-[#B8890D] transition hover:text-[#141A21] dark:text-[#F5C242] dark:hover:text-white"
-                    >
-                      + Tambah Produk
-                    </Link>
-                  </div>
-
-                  <ul className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
-                    <AnimatePresence initial={false}>
-                      {items.map((item) => {
-                        const p = item.product;
-                        const max = Number(p.stock) || 0;
-                        const lineTotal = item.quantity * Number(p.price);
-
-                        return (
-                          <motion.li
-                            key={item.id}
-                            layout="position"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0, height: 0 }}
-                            transition={{ duration: 0.18, ease: EASE_OUT }}
-                            className="flex items-center gap-3 p-3.5 sm:gap-4 sm:px-5 sm:py-4"
-                          >
-                            {/* Thumbnail Produk — Proporsional & Tidak Terpotong */}
-                            <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-black/[0.06] bg-white p-1.5 dark:border-white/[0.08] sm:size-20">
-                              {p.image_url ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={p.image_url}
-                                  alt={p.name}
-                                  loading="lazy"
-                                  decoding="async"
-                                  referrerPolicy="no-referrer"
-                                  className="h-full w-full object-contain"
-                                />
-                              ) : (
-                                <ImageOff className="size-5 text-slate-300 dark:text-slate-600" />
-                              )}
-                            </div>
-
-                            {/* Info Produk */}
-                            <div className="min-w-0 flex-1">
-                              <h3 className="line-clamp-1 font-display text-sm font-bold tracking-tight text-[#141A21] dark:text-white sm:text-[15px]">
-                                {p.name}
-                              </h3>
-                              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                <span className="font-mono tabular-nums">
-                                  {formatRupiah(p.price)}
-                                </span>{' '}
-                                / {p.unit}
-                              </p>
-
-                              {/* Kontrol Mobile */}
-                              <div className="mt-2.5 flex items-center justify-between gap-2 sm:hidden">
-                                <div className="inline-flex h-8 items-center rounded-full border border-black/[0.09] bg-[#F7F8FA] p-0.5 dark:border-white/[0.1] dark:bg-[#171F28]">
-                                  <button
-                                    type="button"
-                                    onClick={() => setQuantity(item.id, item.quantity - 1)}
-                                    disabled={item.quantity <= 1}
-                                    aria-label={`Kurangi ${p.name}`}
-                                    className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-white text-[#141A21] transition hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#141B22] dark:text-white"
-                                  >
-                                    <Minus className="size-3.5" />
-                                  </button>
-                                  <span className="w-8 text-center font-mono text-xs font-bold tabular-nums text-[#141A21] dark:text-white">
-                                    {item.quantity}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setQuantity(item.id, item.quantity + 1)}
-                                    disabled={item.quantity >= max}
-                                    aria-label={`Tambah ${p.name}`}
-                                    className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-[#F5C242] text-[#141A21] transition hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-40"
-                                  >
-                                    <Plus className="size-3.5" />
-                                  </button>
-                                </div>
-
-                                <p className="font-mono text-sm font-bold tabular-nums text-[#141A21] dark:text-white">
-                                  {formatRupiah(lineTotal)}
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Kontrol Desktop Sejajar 1 Baris (Sangat Hemat Ruang) */}
-                            <div className="hidden shrink-0 items-center gap-4 sm:flex">
-                              <div className="inline-flex h-9 items-center rounded-full border border-black/[0.09] bg-[#F7F8FA] p-1 dark:border-white/[0.1] dark:bg-[#171F28]">
-                                <button
-                                  type="button"
-                                  onClick={() => setQuantity(item.id, item.quantity - 1)}
-                                  disabled={item.quantity <= 1}
-                                  aria-label={`Kurangi ${p.name}`}
-                                  className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-white text-[#141A21] transition hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#141B22] dark:text-white"
-                                >
-                                  <Minus className="size-3.5" />
-                                </button>
-                                <span className="w-9 text-center font-mono text-xs font-bold tabular-nums text-[#141A21] dark:text-white">
-                                  {item.quantity}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setQuantity(item.id, item.quantity + 1)}
-                                  disabled={item.quantity >= max}
-                                  aria-label={`Tambah ${p.name}`}
-                                  className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-[#F5C242] text-[#141A21] transition hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  <Plus className="size-3.5" />
-                                </button>
-                              </div>
-
-                              <p className="w-24 text-right font-mono text-sm font-bold tabular-nums text-[#141A21] dark:text-white">
-                                {formatRupiah(lineTotal)}
-                              </p>
-                            </div>
-
-                            {/* Tombol Hapus */}
-                            <button
-                              type="button"
-                              onClick={() => removeItem(item.id)}
-                              aria-label={`Hapus ${p.name}`}
-                              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                            >
-                              <Trash2 className="size-4" />
-                            </button>
-                          </motion.li>
-                        );
-                      })}
-                    </AnimatePresence>
-                  </ul>
-
-                  {/* Footer Lanjut Cepat di Dalam Card Barang */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] bg-[#F7F8FA]/70 px-4 py-3 dark:border-white/[0.08] dark:bg-[#171F28]/60 sm:px-5">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Pastikan jumlah produk sudah sesuai sebelum memilih pengiriman.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setStep('checkout')}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#141A21] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#232D38] dark:bg-white dark:text-[#141A21] dark:hover:bg-slate-200"
-                    >
-                      Atur Pengiriman & Bayar
-                      <ArrowRight className="size-3.5" />
-                    </button>
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="step-checkout"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.2, ease: EASE_OUT }}
-                  className="space-y-4"
-                >
-                  {/* Panel 1: Pengiriman */}
-                  <section className="rounded-3xl border border-black/[0.07] bg-white p-4 dark:border-white/[0.08] dark:bg-[#141B22] sm:p-5">
-                    <div className="mb-3.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="flex size-8 items-center justify-center rounded-xl bg-[#F5C242]/15 text-[#B8890D] dark:text-[#F5C242]">
-                          <Truck className="size-4" />
-                        </div>
-                        <h2 className="font-display text-sm font-bold tracking-tight text-[#141A21] dark:text-white sm:text-base">
-                          Metode Pengiriman
-                        </h2>
+      <div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-6">
+        <div className="min-w-0 space-y-3 lg:col-span-7 xl:col-span-8">
+          <Section title="Barang belanjaan" summary={`${totalQty} barang, ${formatRupiah(total)}`} icon={ShoppingBasket} open={step === 'items'} done={step !== 'items'} onOpen={() => setStep('items')}>
+            <ul className={`grid gap-3 ${items.length > 1 ? 'xl:grid-cols-2' : ''}`}>
+              <AnimatePresence initial={false}>
+                {items.map((item) => {
+                  const p = item.product;
+                  const max = Number(p.stock) || 0;
+                  return (
+                    <motion.li key={item.id} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.92 }} className="flex gap-3 rounded-xl bg-[#F7F8FA] p-2.5 dark:bg-[#171F28]">
+                      <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-lg bg-white p-2">
+                        {p.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={p.image_url} alt={p.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
+                        ) : (
+                          <ImageOff className="size-6 text-slate-300" />
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setStep('items')}
-                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-500 transition hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white"
-                      >
-                        <ArrowLeft className="size-3.5" />
-                        Ubah Barang
-                      </button>
-                    </div>
+                      <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
+                        <div className="flex items-start gap-1">
+                          <div className="min-w-0 flex-1">
+                            <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-[#141A21] dark:text-white">{p.name}</h3>
+                            <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400">{formatRupiah(p.price)} / {p.unit}</p>
+                            {item.quantity >= max && <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">Stok maksimal</p>}
+                          </div>
+                          <button type="button" onClick={() => removeItem(item.id)} aria-label={`Hapus ${p.name}`} className={`${qtyButton} text-slate-400 hover:bg-rose-500/10 hover:text-rose-500`}>
+                            <Trash2 className="size-4" />
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <div className="inline-flex items-center rounded-xl border border-black/[0.08] bg-white text-[#141A21] dark:border-white/[0.1] dark:bg-[#0F1419] dark:text-white">
+                            <button type="button" onClick={() => setQuantity(item.id, item.quantity - 1)} disabled={item.quantity <= 1} aria-label={`Kurangi ${p.name}`} className={qtyButton}><Minus className="size-3.5" /></button>
+                            <span className="w-7 overflow-hidden text-center text-sm font-bold tabular-nums">
+                              <motion.span key={item.quantity} initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="block">{item.quantity}</motion.span>
+                            </span>
+                            <button type="button" onClick={() => setQuantity(item.id, item.quantity + 1)} disabled={item.quantity >= max} aria-label={`Tambah ${p.name}`} className={qtyButton}><Plus className="size-3.5" /></button>
+                          </div>
+                          <p className="text-sm font-bold tabular-nums text-[#141A21] dark:text-white">{formatRupiah(item.quantity * Number(p.price))}</p>
+                        </div>
+                      </div>
+                    </motion.li>
+                  );
+                })}
+              </AnimatePresence>
+            </ul>
+            <Link href="/produk" className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-black/[0.15] py-2.5 text-xs font-semibold text-slate-600 transition hover:border-[#F5C242] dark:border-white/[0.15] dark:text-slate-300">
+              <Plus className="size-4" /> Tambah produk lain
+            </Link>
+          </Section>
 
+          <Section title="Pengiriman" summary={deliveryMethod === 'pickup' ? 'Ambil di warung, gratis' : address.trim() || 'Alamat belum diisi'} icon={Truck} open={step === 'delivery'} done={deliveryDone} onOpen={() => setStep('delivery')}>
                     <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
@@ -768,7 +632,7 @@ export function CartView() {
                             <div>
                               <label
                                 htmlFor="slot"
-                                className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
+                                className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400"
                               >
                                 Jadwal Antar
                               </label>
@@ -843,7 +707,7 @@ export function CartView() {
                           <div>
                             <label
                               htmlFor="address"
-                              className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
+                              className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400"
                             >
                               Alamat Lengkap *
                             </label>
@@ -925,19 +789,9 @@ export function CartView() {
                         </div>
                       )}
                     </div>
-                  </section>
+          </Section>
 
-                  {/* Panel 2: Pembayaran (Segmented Tabs — Jauh Lebih Ringkas) */}
-                  <section className="rounded-3xl border border-black/[0.07] bg-white p-4 dark:border-white/[0.08] dark:bg-[#141B22] sm:p-5">
-                    <div className="mb-3.5 flex items-center gap-2">
-                      <div className="flex size-8 items-center justify-center rounded-xl bg-[#F5C242]/15 text-[#B8890D] dark:text-[#F5C242]">
-                        <ShieldCheck className="size-4" />
-                      </div>
-                      <h2 className="font-display text-sm font-bold tracking-tight text-[#141A21] dark:text-white sm:text-base">
-                        Metode Pembayaran
-                      </h2>
-                    </div>
-
+          <Section title="Pembayaran" summary={payment === 'cod' ? 'Bayar di tempat (COD)' : `${providerName}, ${proofUrl ? 'bukti sudah diunggah' : 'bukti belum diunggah'}`} icon={Wallet} open={step === 'payment'} done={paymentDone} onOpen={() => setStep('payment')}>
                     <div className="grid grid-cols-3 gap-2">
                       {(
                         [
@@ -1181,7 +1035,7 @@ export function CartView() {
                     <div className="mt-4">
                       <label
                         htmlFor="notes"
-                        className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
+                        className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400"
                       >
                         Catatan{' '}
                         <span className="font-normal normal-case opacity-80">(opsional)</span>
@@ -1195,23 +1049,27 @@ export function CartView() {
                         className="w-full rounded-xl border border-black/[0.08] bg-[#F7F8FA] px-3 py-2 text-sm text-[#141A21] outline-none transition placeholder:text-slate-400 focus:border-[#F5C242] focus:bg-white dark:border-white/[0.08] dark:bg-[#171F28] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#0F1419]"
                       />
                     </div>
-                  </section>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          </Section>
+        </div>
 
-          {/* Kolom Kanan: Ringkasan Belanja Super Ringkas & Sticky */}
-          <aside className="space-y-4 rounded-3xl border border-black/[0.07] bg-white p-4 dark:border-white/[0.08] dark:bg-[#141B22] sm:p-5 lg:sticky lg:top-24 lg:col-span-4">
-            <h2 className="font-display text-base font-bold tracking-tight text-[#141A21] dark:text-white">
-              Ringkasan Belanja
+        <aside className="lg:sticky lg:top-24 lg:col-span-5 xl:col-span-4">
+          <div className="space-y-4 rounded-t-2xl bg-white p-4 dark:bg-[#171F28] sm:p-5">
+            <h2 className="flex items-center gap-2 font-display text-base font-bold text-[#141A21] dark:text-white">
+              <ReceiptText className="size-5 text-[#B8890D] dark:text-[#F5C242]" /> Struk belanja
             </h2>
-
+            <ul className="max-h-32 space-y-1 overflow-y-auto font-mono text-xs text-slate-600 dark:text-slate-300">
+              {items.map((item) => (
+                <li key={item.id} className="flex justify-between gap-3">
+                  <span className="truncate">{item.quantity}x {item.product.name}</span>
+                  <span className="shrink-0 tabular-nums">{formatRupiah(item.quantity * Number(item.product.price))}</span>
+                </li>
+              ))}
+            </ul>
             {/* Kode Promo */}
             <div className="rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3 dark:border-white/[0.08] dark:bg-[#171F28]">
               <label
                 htmlFor="promo"
-                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#B8890D] dark:text-[#F5C242]"
+                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#B8890D] dark:text-[#F5C242]"
               >
                 <Tag className="size-3.5" />
                 Kode Promo / Voucher
@@ -1269,7 +1127,6 @@ export function CartView() {
                 </div>
               )}
             </div>
-
             {/* Rincian Angka */}
             <div className="space-y-2 border-t border-dashed border-black/[0.1] pt-3.5 text-sm dark:border-white/[0.12]">
               <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -1296,67 +1153,26 @@ export function CartView() {
                 <span className="text-sm font-semibold text-[#141A21] dark:text-white">
                   Total Bayar
                 </span>
-                <span className="font-mono text-xl font-bold tabular-nums text-[#B8890D] dark:text-[#F5C242]">
+                <motion.span key={finalTotal} initial={{ scale: 1.12 }} animate={{ scale: 1 }} className="font-mono text-xl font-bold tabular-nums text-[#B8890D] dark:text-[#F5C242]">
                   {formatRupiah(finalTotal)}
-                </span>
+                </motion.span>
               </div>
             </div>
+            {ctaButton('hidden w-full lg:flex')}
+            <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <ShieldCheck className="size-3.5 text-teal-600 dark:text-teal-400" /> Cek lagi pesananmu sebelum dikirim
+            </p>
+          </div>
+          <div aria-hidden="true" className="h-3 bg-white [mask:conic-gradient(from_-45deg_at_bottom,#0000,#000_1deg_89deg,#0000_90deg)_50%/16px_100%] dark:bg-[#171F28]" />
+        </aside>
 
-            {/* Tombol Aksi Utama (Desktop & Tablet) */}
-            {step === 'items' ? (
-              <button
-                type="button"
-                onClick={() => setStep('checkout')}
-                className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#F5C242] text-sm font-bold text-[#141A21] shadow-[0_8px_20px_-6px_rgba(245,194,66,0.5)] transition hover:bg-[#E8B32E]"
-              >
-                Lanjut ke Pengiriman
-                <ArrowRight className="size-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void handleCheckout()}
-                disabled={submitting || !shippingEstimate.allowed}
-                className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#F5C242] text-sm font-bold text-[#141A21] shadow-[0_8px_20px_-6px_rgba(245,194,66,0.5)] transition hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-55"
-              >
-                {submitting && <Loader2 className="size-4 animate-spin" />}
-                <span>Checkout Sekarang</span>
-              </button>
-            )}
-          </aside>
-        </div>
-
-        {/* Sticky Bottom Bar Khusus Mobile */}
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.08] bg-white/95 px-4 py-3 backdrop-blur-md dark:border-white/[0.1] dark:bg-[#0F1419]/95 lg:hidden">
-          <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Total ({totalQty} barang)
-              </p>
-              <p className="truncate font-mono text-base font-bold tabular-nums text-[#141A21] dark:text-white">
-                {formatRupiah(finalTotal)}
-              </p>
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.08] bg-white px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/[0.1] dark:bg-[#0F1419] lg:hidden">
+          <div className="mx-auto flex max-w-lg items-center gap-3">
+            <div className="min-w-0 shrink-0">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Total bayar</p>
+              <motion.p key={finalTotal} initial={{ y: 6, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="text-base font-bold tabular-nums text-[#141A21] dark:text-white">{formatRupiah(finalTotal)}</motion.p>
             </div>
-            {step === 'items' ? (
-              <button
-                type="button"
-                onClick={() => setStep('checkout')}
-                className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#F5C242] px-5 text-xs font-bold text-[#141A21] transition hover:bg-[#E8B32E]"
-              >
-                Lanjut
-                <ArrowRight className="size-3.5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void handleCheckout()}
-                disabled={submitting || !shippingEstimate.allowed}
-                className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#F5C242] px-5 text-xs font-bold text-[#141A21] transition hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-55"
-              >
-                {submitting && <Loader2 className="size-3.5 animate-spin" />}
-                <span>Checkout</span>
-              </button>
-            )}
+            {ctaButton('min-w-0 flex-1 px-3')}
           </div>
         </div>
       </div>
