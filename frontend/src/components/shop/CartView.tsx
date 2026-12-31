@@ -20,8 +20,6 @@ import {
   Minus,
   Plus,
   QrCode,
-  ReceiptText,
-  ShieldCheck,
   ShoppingBag,
   ShoppingBasket,
   Store,
@@ -240,11 +238,6 @@ export function CartView() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total]);
-
-  const totalQty = useMemo(
-    () => items.reduce((sum, item) => sum + item.quantity, 0),
-    [items],
-  );
 
   const usablePromos = useMemo(
     () => availablePromos.filter((c) => c.discount_value > 0),
@@ -481,9 +474,9 @@ export function CartView() {
   );
 
   const tabs = [
-    { key: 'items' as const, label: 'Keranjang', icon: ShoppingBasket, done: true, hint: `${totalQty} barang` },
-    { key: 'delivery' as const, label: 'Pengiriman', icon: Truck, done: deliveryDone, hint: deliveryMethod === 'pickup' ? 'Ambil di toko' : address.trim() || 'Isi alamat' },
-    { key: 'payment' as const, label: 'Pembayaran', icon: Wallet, done: paymentDone, hint: payment === 'cod' ? 'COD' : providerName },
+    { key: 'items' as const, label: 'Keranjang', icon: ShoppingBasket, done: true },
+    { key: 'delivery' as const, label: 'Pengiriman', icon: Truck, done: deliveryDone },
+    { key: 'payment' as const, label: 'Pembayaran', icon: Wallet, done: paymentDone },
   ];
 
   const zigzag = (deg: number, at: string) => {
@@ -501,15 +494,12 @@ export function CartView() {
         <div className="relative min-w-0 lg:col-span-7 xl:col-span-8">
           <div className="flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-[#141B22] lg:absolute lg:inset-0">
             <nav aria-label="Langkah checkout" className="grid shrink-0 grid-cols-3 gap-1 p-2">
-              {tabs.map(({ key, label, icon: Icon, done, hint }) => (
-                <button key={key} type="button" onClick={() => setStep(key)} aria-current={step === key ? 'step' : undefined} className={`relative min-w-0 cursor-pointer rounded-xl px-2 py-2.5 ${step === key ? 'text-white dark:text-[#141A21]' : 'text-slate-500 dark:text-slate-400'}`}>
-                  {step === key && <motion.span layoutId="step-bg" className="absolute inset-0 rounded-xl bg-[#141A21] dark:bg-white" />}
-                  <span className="relative flex flex-col items-center gap-1 sm:flex-row sm:gap-2.5">
+              {tabs.map(({ key, label, icon: Icon, done }) => (
+                <button key={key} type="button" onClick={() => setStep(key)} aria-current={step === key ? 'step' : undefined} className={`relative min-w-0 cursor-pointer rounded-xl px-2 py-2.5 ${step === key ? 'text-[#141A21]' : 'text-slate-500 dark:text-slate-400'}`}>
+                  {step === key && <motion.span layoutId="step-bg" className="absolute inset-0 rounded-xl bg-[#F5C242]" />}
+                  <span className="relative flex flex-col items-center gap-1 sm:flex-row sm:justify-center sm:gap-2.5">
                     {done && step !== key && key !== 'items' ? <Check className="size-5 shrink-0 text-teal-500" /> : <Icon className="size-5 shrink-0" />}
-                    <span className="min-w-0 max-w-full text-center sm:text-left">
-                      <span className="block text-xs font-bold sm:text-sm">{label}</span>
-                      <span className="hidden truncate text-[11px] opacity-70 sm:block">{hint}</span>
-                    </span>
+                    <span className="text-xs font-bold sm:text-sm">{label}</span>
                   </span>
                 </button>
               ))}
