@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -41,13 +42,29 @@ type SortOption =
   | 'name_asc'
   | 'stock_desc';
 type ViewMode = 'grid' | 'list';
+type SelectionIntent = 'checkout' | 'delete';
 
 interface UndoEntry {
   product: Product;
   index: number;
 }
 
+interface UndoBatch {
+  entries: UndoEntry[];
+  label: string;
+}
+
+interface AddBatchResult {
+  added: number;
+  alreadyInCart: number;
+  skippedOutOfStock: number;
+  failedIds: string[];
+}
+
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+
+const PRODUCT_GRID_CLASS =
+  'grid grid-cols-2 gap-3 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
 
 const SORT_OPTIONS: readonly { value: SortOption; label: string }[] = [
   { value: 'newest', label: 'Terbaru disimpan' },
@@ -89,6 +106,7 @@ function formatBadgeLabel(badge: string | null | undefined): string | null {
 }
 
 export default function FavoritPage() {
+  const router = useRouter();
   const { user } = useAuth();
   const { items: cartItems, addItem, setQuantity, removeItem } = useCart();
   const toast = useToast();
@@ -105,11 +123,12 @@ export default function FavoritPage() {
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
-  // Mode pilih banyak (batch actions)
-  const [selectionMode, setSelectionMode] = useState(false);
+  // Mode pilih massal dengan tujuan aksi eksplisit ('checkout' | 'delete' | null)
+  const [selectionIntent, setSelectionIntent] = useState<SelectionIntent | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
-  const [batchBusy, setBatchBusy] = useState<'cart' | 'remove' | null>(null);
+  const [batchBusy, setBatchBusy] = useState<'add' | 'checkout' | 'remove' | null>(null);
 
   // Modal detail produk & status aksi per item
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
@@ -117,8 +136,8 @@ export default function FavoritPage() {
   const [cartBusyIds, setCartBusyIds] = useState<Record<string, boolean>>({});
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
 
-  // Undo hapus favorit
-  const [undoEntry, setUndoEntry] = useState<UndoEntry | null>(null);
+  // Undo hapus favorit (mendukung 1 item maupun hapus massal)
+  const [undoBatch, setUndoBatch] = useState<UndoBatch | null>(null);
   const [restoringUndo, setRestoringUndo] = useState(false);
 
   const imgRefs = useRef<Record<string, HTMLImageElement | null>>({});
@@ -150,6 +169,18 @@ export default function FavoritPage() {
     }
   }, []);
 
+  const scheduleUndo = useCallback(
+    (entries: UndoEntry[], label: string) => {
+      if (entries.length === 0) return;
+      clearUndoTimer();
+      setUndoBatch({ entries, label });
+      undoTimerRef.current = setTimeout(() => {
+        if (mountedRef.current) setUndoBatch(null);
+      }, 6000);
+    },
+    [clearUndoTimer],
+  );
+
   const loadFavorites = useCallback(async () => {
     const reqId = loadReqIdRef.current + 1;
     loadReqIdRef.current = reqId;
@@ -158,12 +189,13 @@ export default function FavoritPage() {
       setItems([]);
       setLoadError(null);
       setLoading(false);
-      setSelectionMode(false);
+      setSelectionIntent(null);
       setSelectedIds([]);
+      setSelectionNotice(null);
       setConfirmBatchDelete(false);
       setActiveCategory('all');
       setSelectedProductId(null);
-      setUndoEntry(null);
+      setUndoBatch(null);
       setImgErrors({});
       clearUndoTimer();
       return;
@@ -188,6 +220,8 @@ export default function FavoritPage() {
 
       if (ids.length === 0) {
         setItems([]);
+        setSelectionIntent(null);
+        setSelectedIds([]);
         return;
       }
 
@@ -201,7 +235,9 @@ export default function FavoritPage() {
       ids.forEach((id, idx) => orderMap.set(id, idx));
 
       const ordered = ((data ?? []) as Product[]).sort(
-        (a, b) => (orderMap.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (orderMap.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+        (a, b) =>
+          (orderMap.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+          (orderMap.get(b.id) ?? Number.MAX_SAFE_INTEGER),
       );
       setItems(ordered);
     } catch (e) {
@@ -221,10 +257,11 @@ export default function FavoritPage() {
     void loadFavorites();
   }, [loadFavorites]);
 
-  // Sinkronkan produk terpilih jika keluar dari daftar favorit
+  const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+
   const selectedProduct = useMemo(
-    () => (selectedProductId ? items.find((item) => item.id === selectedProductId) ?? null : null),
-    [items, selectedProductId],
+    () => (selectedProductId ? itemById.get(selectedProductId) ?? null : null),
+    [itemById, selectedProductId],
   );
 
   // Kunci scroll & dukung tombol Escape untuk modal detail
@@ -244,7 +281,22 @@ export default function FavoritPage() {
     };
   }, [selectedProduct]);
 
-  // Reset kategori aktif bila seluruh item pada kategori tersebut dihapus
+  // Escape juga bisa menutup mode pilih massal bila modal sedang tertutup
+  useEffect(() => {
+    if (!selectionIntent || selectedProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectionIntent(null);
+        setSelectedIds([]);
+        setSelectionNotice(null);
+        setConfirmBatchDelete(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectionIntent, selectedProduct]);
+
+  // Reset kategori aktif bila seluruh item di kategori tersebut dihapus
   useEffect(() => {
     if (
       activeCategory !== 'all' &&
@@ -253,6 +305,31 @@ export default function FavoritPage() {
       setActiveCategory('all');
     }
   }, [items, activeCategory]);
+
+  // Keluar dari mode pilih bila daftar favorit kosong
+  useEffect(() => {
+    if (items.length === 0 && selectionIntent !== null) {
+      setSelectionIntent(null);
+      setSelectedIds([]);
+      setSelectionNotice(null);
+      setConfirmBatchDelete(false);
+    }
+  }, [items.length, selectionIntent]);
+
+  // Bersihkan ID yang sudah tidak valid / habis saat mode checkout
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => {
+        const product = itemById.get(id);
+        if (!product) return false;
+        if (selectionIntent === 'checkout' && toSafeNumber(product.stock) <= 0) {
+          return false;
+        }
+        return true;
+      });
+      return next.length === prev.length ? prev : next;
+    });
+  }, [itemById, selectionIntent]);
 
   // Peta keranjang berdasarkan product_id -> CartItem (memiliki cartItem.id & quantity)
   const cartByProductId = useMemo(() => {
@@ -316,8 +393,63 @@ export default function FavoritPage() {
     sortBy !== 'newest';
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const allFilteredSelected =
-    filteredItems.length > 0 && filteredItems.every((item) => selectedSet.has(item.id));
+  const filteredIdSet = useMemo(() => new Set(filteredItems.map((i) => i.id)), [filteredItems]);
+
+  // Item yang boleh dipilih di mode aktif
+  const selectableFilteredIds = useMemo(
+    () =>
+      filteredItems
+        .filter((item) =>
+          selectionIntent === 'checkout' ? toSafeNumber(item.stock) > 0 : true,
+        )
+        .map((item) => item.id),
+    [filteredItems, selectionIntent],
+  );
+
+  const outOfStockFilteredIds = useMemo(
+    () => filteredItems.filter((item) => toSafeNumber(item.stock) <= 0).map((item) => item.id),
+    [filteredItems],
+  );
+
+  const allSelectableSelected =
+    selectableFilteredIds.length > 0 &&
+    selectableFilteredIds.every((id) => selectedSet.has(id));
+
+  const hiddenSelectedCount = useMemo(
+    () => selectedIds.filter((id) => !filteredIdSet.has(id)).length,
+    [selectedIds, filteredIdSet],
+  );
+
+  // Statistik nyata untuk aksi Checkout Massal
+  const checkoutStats = useMemo(() => {
+    let eligibleCount = 0;
+    let newToCartCount = 0;
+    let alreadyInCartCount = 0;
+    let estimatedTotal = 0;
+
+    for (const id of selectedIds) {
+      const product = itemById.get(id);
+      if (!product || toSafeNumber(product.stock) <= 0) continue;
+
+      eligibleCount += 1;
+      const price = toSafeNumber(product.price);
+      const existing = cartByProductId.get(id);
+      if (existing && existing.quantity > 0) {
+        alreadyInCartCount += 1;
+        estimatedTotal += price * existing.quantity;
+      } else {
+        newToCartCount += 1;
+        estimatedTotal += price;
+      }
+    }
+
+    return {
+      eligibleCount,
+      newToCartCount,
+      alreadyInCartCount,
+      estimatedTotal,
+    };
+  }, [selectedIds, itemById, cartByProductId]);
 
   const setCartBusy = useCallback((productId: string, busy: boolean) => {
     setCartBusyIds((prev) => {
@@ -354,29 +486,78 @@ export default function FavoritPage() {
     setSortBy('newest');
   }, []);
 
-  const toggleSelect = useCallback((productId: string) => {
+  const openSelectionMode = useCallback((intent: SelectionIntent) => {
     setConfirmBatchDelete(false);
-    setSelectedIds((prev) =>
-      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId],
-    );
+    setSelectionNotice(null);
+
+    if (selectionIntent === intent) {
+      setSelectionIntent(null);
+      setSelectedIds([]);
+      return;
+    }
+
+    if (intent === 'checkout') {
+      const removedOutOfStock = selectedIds.filter((id) => {
+        const product = itemById.get(id);
+        return !product || toSafeNumber(product.stock) <= 0;
+      });
+      if (removedOutOfStock.length > 0) {
+        const pruned = selectedIds.filter((id) => {
+          const product = itemById.get(id);
+          return Boolean(product && toSafeNumber(product.stock) > 0);
+        });
+        setSelectedIds(pruned);
+        setSelectionNotice(
+          `${removedOutOfStock.length} produk stok habis dilepas karena tidak dapat di-checkout.`,
+        );
+      }
+    }
+
+    setSelectionIntent(intent);
+  }, [itemById, selectedIds, selectionIntent]);
+
+  const exitSelectionMode = useCallback(() => {
+    setSelectionIntent(null);
+    setSelectedIds([]);
+    setSelectionNotice(null);
+    setConfirmBatchDelete(false);
   }, []);
 
-  const toggleSelectAllFiltered = useCallback(() => {
+  const toggleSelect = useCallback(
+    (product: Product) => {
+      if (!selectionIntent) return;
+      if (selectionIntent === 'checkout' && toSafeNumber(product.stock) <= 0) {
+        setSelectionNotice('Produk stok habis tidak dapat dipilih untuk checkout.');
+        return;
+      }
+
+      setSelectionNotice(null);
+      setConfirmBatchDelete(false);
+      setSelectedIds((prev) =>
+        prev.includes(product.id)
+          ? prev.filter((id) => id !== product.id)
+          : [...prev, product.id],
+      );
+    },
+    [selectionIntent],
+  );
+
+  const toggleSelectAllEligible = useCallback(() => {
+    setSelectionNotice(null);
     setConfirmBatchDelete(false);
-    const filteredIds = filteredItems.map((item) => item.id);
-    if (allFilteredSelected) {
-      const removeSet = new Set(filteredIds);
+    if (allSelectableSelected) {
+      const removeSet = new Set(selectableFilteredIds);
       setSelectedIds((prev) => prev.filter((id) => !removeSet.has(id)));
       return;
     }
-    setSelectedIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
-  }, [filteredItems, allFilteredSelected]);
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...selectableFilteredIds])));
+  }, [allSelectableSelected, selectableFilteredIds]);
 
-  const exitSelectionMode = useCallback(() => {
-    setSelectionMode(false);
-    setSelectedIds([]);
+  const selectOutOfStock = useCallback(() => {
+    setSelectionNotice(null);
     setConfirmBatchDelete(false);
-  }, []);
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...outOfStockFilteredIds])));
+  }, [outOfStockFilteredIds]);
 
   const handleAddToCart = useCallback(
     async (product: Product, triggerEl: HTMLElement | null, fromModal = false) => {
@@ -510,11 +691,10 @@ export default function FavoritPage() {
           setSelectedIds((prev) => prev.filter((id) => id !== product.id));
           if (selectedProductId === product.id) setSelectedProductId(null);
 
-          clearUndoTimer();
-          setUndoEntry({ product, index: prevIndex >= 0 ? prevIndex : 0 });
-          undoTimerRef.current = setTimeout(() => {
-            if (mountedRef.current) setUndoEntry(null);
-          }, 5500);
+          scheduleUndo(
+            [{ product, index: prevIndex >= 0 ? prevIndex : 0 }],
+            `${product.name} dihapus`,
+          );
         }
       } catch (e) {
         if (mountedRef.current) toastRef.current.error(errorMessage(e));
@@ -522,85 +702,152 @@ export default function FavoritPage() {
         if (mountedRef.current) setRemoving(product.id, false);
       }
     },
-    [clearUndoTimer, items, removingIds, selectedProductId, setRemoving],
+    [items, removingIds, scheduleUndo, selectedProductId, setRemoving],
   );
 
   const handleUndoRemove = useCallback(async () => {
-    if (!undoEntry || restoringUndo) return;
+    if (!undoBatch || restoringUndo) return;
     setRestoringUndo(true);
     clearUndoTimer();
 
     try {
-      const res = await apiFetch<{ product_id: string; is_favorite: boolean }>(
-        `/api/favorites/${undoEntry.product.id}`,
-        { method: 'POST' },
-      );
+      const restoredEntries: UndoEntry[] = [];
+      for (const entry of undoBatch.entries) {
+        const res = await apiFetch<{ product_id: string; is_favorite: boolean }>(
+          `/api/favorites/${entry.product.id}`,
+          { method: 'POST' },
+        );
+        if (res.is_favorite) restoredEntries.push(entry);
+      }
 
       if (!mountedRef.current) return;
 
-      if (res.is_favorite) {
+      if (restoredEntries.length > 0) {
+        const sortedRestore = [...restoredEntries].sort((a, b) => a.index - b.index);
         setItems((prev) => {
-          if (prev.some((item) => item.id === undoEntry.product.id)) return prev;
           const next = [...prev];
-          const insertAt = Math.min(Math.max(undoEntry.index, 0), next.length);
-          next.splice(insertAt, 0, undoEntry.product);
+          for (const entry of sortedRestore) {
+            if (next.some((item) => item.id === entry.product.id)) continue;
+            const insertAt = Math.min(Math.max(entry.index, 0), next.length);
+            next.splice(insertAt, 0, entry.product);
+          }
           return next;
         });
-        toastRef.current.success(`${undoEntry.product.name} dikembalikan ke Favorit`);
+
+        toastRef.current.success(
+          restoredEntries.length === 1
+            ? `${restoredEntries[0].product.name} dikembalikan ke Favorit`
+            : `${restoredEntries.length} produk dikembalikan ke Favorit`,
+        );
       }
-      setUndoEntry(null);
+
+      if (restoredEntries.length < undoBatch.entries.length) {
+        toastRef.current.error('Sebagian produk gagal dikembalikan ke Favorit');
+      }
+
+      setUndoBatch(null);
     } catch (e) {
       if (mountedRef.current) toastRef.current.error(errorMessage(e));
     } finally {
       if (mountedRef.current) setRestoringUndo(false);
     }
-  }, [clearUndoTimer, restoringUndo, undoEntry]);
+  }, [clearUndoTimer, restoringUndo, undoBatch]);
 
-  const handleBatchAddToCart = useCallback(async () => {
-    if (batchBusy || selectedIds.length === 0) return;
-    setBatchBusy('cart');
-    setConfirmBatchDelete(false);
-
-    const itemById = new Map(items.map((item) => [item.id, item]));
+  const addSelectedNewItemsToCart = useCallback(async (): Promise<AddBatchResult> => {
     let added = 0;
+    let alreadyInCart = 0;
     let skippedOutOfStock = 0;
-    let skippedAlreadyInCart = 0;
+    const failedIds: string[] = [];
 
-    try {
-      for (const id of selectedIds) {
-        const product = itemById.get(id);
-        if (!product) continue;
-        if (toSafeNumber(product.stock) <= 0) {
-          skippedOutOfStock += 1;
-          continue;
-        }
-        if (cartByProductId.has(id)) {
-          skippedAlreadyInCart += 1;
-          continue;
-        }
+    for (const id of selectedIds) {
+      const product = itemById.get(id);
+      if (!product) continue;
+      if (toSafeNumber(product.stock) <= 0) {
+        skippedOutOfStock += 1;
+        continue;
+      }
+      if (cartByProductId.has(id)) {
+        alreadyInCart += 1;
+        continue;
+      }
+
+      try {
         const ok = await addItem(product, 1);
         if (ok) added += 1;
+        else failedIds.push(id);
+      } catch {
+        failedIds.push(id);
       }
+    }
 
+    return { added, alreadyInCart, skippedOutOfStock, failedIds };
+  }, [addItem, cartByProductId, itemById, selectedIds]);
+
+  const handleBatchAddOnly = useCallback(async () => {
+    if (batchBusy || checkoutStats.newToCartCount === 0) return;
+    setBatchBusy('add');
+    try {
+      const res = await addSelectedNewItemsToCart();
       if (!mountedRef.current) return;
 
-      const notes: string[] = [];
-      if (skippedAlreadyInCart > 0) notes.push(`${skippedAlreadyInCart} sudah ada`);
-      if (skippedOutOfStock > 0) notes.push(`${skippedOutOfStock} stok habis`);
-
-      if (added > 0) {
-        const suffix = notes.length > 0 ? ` (${notes.join(', ')})` : '';
-        toastRef.current.success(`${added} produk ditambahkan ke keranjang${suffix}`);
-        exitSelectionMode();
-      } else if (notes.length > 0) {
-        toastRef.current.error(`Tidak ada produk baru ditambahkan (${notes.join(', ')})`);
+      if (res.added > 0) {
+        const note =
+          res.alreadyInCart > 0 ? ` (${res.alreadyInCart} sudah di keranjang)` : '';
+        toastRef.current.success(`${res.added} produk masuk ke keranjang${note}`);
       }
-    } catch (e) {
-      if (mountedRef.current) toastRef.current.error(errorMessage(e));
+
+      if (res.failedIds.length > 0) {
+        setSelectedIds(res.failedIds);
+        toastRef.current.error(`${res.failedIds.length} produk gagal masuk ke keranjang`);
+        return;
+      }
+
+      exitSelectionMode();
     } finally {
       if (mountedRef.current) setBatchBusy(null);
     }
-  }, [addItem, batchBusy, cartByProductId, exitSelectionMode, items, selectedIds]);
+  }, [addSelectedNewItemsToCart, batchBusy, checkoutStats.newToCartCount, exitSelectionMode]);
+
+  const handleBatchCheckout = useCallback(async () => {
+    if (batchBusy || checkoutStats.eligibleCount === 0) return;
+    setBatchBusy('checkout');
+    try {
+      if (checkoutStats.newToCartCount === 0) {
+        exitSelectionMode();
+        router.push('/cart');
+        return;
+      }
+
+      const res = await addSelectedNewItemsToCart();
+      if (!mountedRef.current) return;
+
+      if (res.failedIds.length > 0) {
+        setSelectedIds(res.failedIds);
+        toastRef.current.error(
+          `${res.failedIds.length} produk gagal ditambahkan. Periksa kembali sebelum checkout.`,
+        );
+        return;
+      }
+
+      if (res.added > 0) {
+        const extra = res.alreadyInCart > 0 ? `, ${res.alreadyInCart} sudah ada` : '';
+        toastRef.current.success(
+          `${res.added} produk baru ditambahkan${extra}. Membuka keranjang…`,
+        );
+      }
+      exitSelectionMode();
+      router.push('/cart');
+    } finally {
+      if (mountedRef.current) setBatchBusy(null);
+    }
+  }, [
+    addSelectedNewItemsToCart,
+    batchBusy,
+    checkoutStats.eligibleCount,
+    checkoutStats.newToCartCount,
+    exitSelectionMode,
+    router,
+  ]);
 
   const handleBatchRemove = useCallback(async () => {
     if (batchBusy || selectedIds.length === 0) return;
@@ -611,6 +858,10 @@ export default function FavoritPage() {
 
     setBatchBusy('remove');
     try {
+      const snapshot = new Map(
+        items.map((product, index) => [product.id, { product, index }]),
+      );
+
       const results = await Promise.allSettled(
         selectedIds.map((id) =>
           apiFetch<{ product_id: string; is_favorite: boolean }>(`/api/favorites/${id}`, {
@@ -622,9 +873,13 @@ export default function FavoritPage() {
       if (!mountedRef.current) return;
 
       const removedIds = new Set<string>();
+      const removedEntries: UndoEntry[] = [];
+
       results.forEach((res) => {
         if (res.status === 'fulfilled' && !res.value.is_favorite) {
           removedIds.add(res.value.product_id);
+          const snap = snapshot.get(res.value.product_id);
+          if (snap) removedEntries.push(snap);
         }
       });
 
@@ -633,7 +888,10 @@ export default function FavoritPage() {
         if (selectedProductId && removedIds.has(selectedProductId)) {
           setSelectedProductId(null);
         }
-        toastRef.current.success(`${removedIds.size} produk dihapus dari Favorit`);
+        scheduleUndo(
+          removedEntries,
+          `${removedEntries.length} produk dihapus dari Favorit`,
+        );
       }
 
       const remainingSelected = selectedIds.filter((id) => !removedIds.has(id));
@@ -647,7 +905,7 @@ export default function FavoritPage() {
     } finally {
       if (mountedRef.current) setBatchBusy(null);
     }
-  }, [batchBusy, confirmBatchDelete, exitSelectionMode, selectedIds, selectedProductId]);
+  }, [batchBusy, confirmBatchDelete, exitSelectionMode, items, scheduleUndo, selectedIds, selectedProductId]);
 
   function renderCartControl(
     product: Product,
@@ -668,7 +926,7 @@ export default function FavoritPage() {
           role="group"
           aria-label={`Atur jumlah ${product.name} di keranjang`}
           className={`flex items-center justify-between rounded-full border border-black/[0.09] bg-[#F7F8FA] p-1 dark:border-white/[0.1] dark:bg-[#171F28] ${
-            fromModal ? 'h-11 flex-1' : compact ? 'h-9 min-w-[108px]' : 'h-9 w-full'
+            fromModal ? 'h-11 flex-1' : compact ? 'h-9 min-w-[104px]' : 'h-9 w-full'
           }`}
         >
           <button
@@ -691,7 +949,7 @@ export default function FavoritPage() {
             )}
           </button>
 
-          <span className="inline-flex min-w-[2.25rem] items-center justify-center font-mono text-xs font-bold tabular-nums text-[#141A21] dark:text-white sm:text-[13px]">
+          <span className="inline-flex min-w-[1.75rem] items-center justify-center font-mono text-xs font-bold tabular-nums text-[#141A21] dark:text-white sm:text-[13px]">
             {isBusy ? <Loader2 className="size-3.5 animate-spin text-slate-400" /> : cartQty}
           </span>
 
@@ -716,8 +974,8 @@ export default function FavoritPage() {
         <button
           type="button"
           disabled
-          className={`inline-flex cursor-not-allowed items-center justify-center rounded-full border border-black/[0.07] bg-[#F1F3F6] px-3 text-xs font-semibold text-slate-400 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-500 ${
-            fromModal ? 'h-11 flex-1' : compact ? 'h-9 px-3.5' : 'h-9 w-full'
+          className={`inline-flex cursor-not-allowed items-center justify-center rounded-full border border-black/[0.07] bg-[#F1F3F6] px-3 text-[11.5px] font-semibold text-slate-400 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-500 sm:text-xs ${
+            fromModal ? 'h-11 flex-1 text-sm' : compact ? 'h-9 px-3.5' : 'h-9 w-full'
           }`}
         >
           Stok habis
@@ -730,8 +988,8 @@ export default function FavoritPage() {
         type="button"
         disabled={isBusy}
         onClick={(e) => void handleAddToCart(product, e.currentTarget, fromModal)}
-        className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F5C242] px-3.5 text-xs font-semibold text-[#141A21] transition hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-65 ${
-          fromModal ? 'h-11 flex-1 text-sm' : compact ? 'h-9 shrink-0' : 'h-9 w-full'
+        className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F5C242] px-3 text-[11.5px] font-semibold text-[#141A21] transition hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-65 sm:text-xs ${
+          fromModal ? 'h-11 flex-1 text-sm' : compact ? 'h-9 shrink-0 px-3.5' : 'h-9 w-full'
         }`}
       >
         {isBusy ? (
@@ -739,10 +997,72 @@ export default function FavoritPage() {
         ) : (
           <ShoppingCart className="size-3.5" />
         )}
-        <span>{compact ? 'Tambah' : 'Tambah Keranjang'}</span>
+        <span>{fromModal ? 'Tambah ke Keranjang' : 'Tambah'}</span>
       </button>
     );
   }
+
+  function renderSelectionFooterStatus(product: Product) {
+    const stock = toSafeNumber(product.stock);
+    const outOfStock = stock <= 0;
+    const isSelected = selectedSet.has(product.id);
+    const cartQty = cartByProductId.get(product.id)?.quantity ?? 0;
+
+    if (selectionIntent === 'checkout') {
+      if (outOfStock) {
+        return (
+          <div className="flex h-9 w-full items-center justify-center rounded-full border border-black/[0.06] bg-[#F1F3F6] px-2.5 text-[11px] font-medium text-slate-400 dark:border-white/[0.07] dark:bg-[#171F28] dark:text-slate-500">
+            Tidak tersedia
+          </div>
+        );
+      }
+
+      return (
+        <div
+          className={`flex h-9 w-full items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+            isSelected
+              ? 'border-[#8E6A0A]/45 bg-[#F5C242]/20 text-[#8E6A0A] dark:border-[#F5C242]/50 dark:bg-[#F5C242]/15 dark:text-[#F5C242]'
+              : 'border-black/[0.08] bg-[#F7F8FA] text-slate-500 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-400'
+          }`}
+        >
+          {isSelected ? (
+            <>
+              <Check className="size-3.5 shrink-0 stroke-[2.5]" />
+              <span className="truncate">
+                {cartQty > 0 ? `Ikut · ×${cartQty}` : 'Ikut · ×1'}
+              </span>
+            </>
+          ) : (
+            <span className="truncate">
+              {cartQty > 0 ? `Di keranjang (×${cartQty})` : 'Pilih untuk beli'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={`flex h-9 w-full items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+          isSelected
+            ? 'border-rose-500/45 bg-rose-500/10 text-rose-600 dark:border-rose-400/50 dark:bg-rose-500/15 dark:text-rose-400'
+            : 'border-black/[0.08] bg-[#F7F8FA] text-slate-500 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-400'
+        }`}
+      >
+        {isSelected ? (
+          <>
+            <Trash2 className="size-3 shrink-0" />
+            <span>Akan dihapus</span>
+          </>
+        ) : (
+          <span>Pilih untuk hapus</span>
+        )}
+      </div>
+    );
+  }
+
+  const isCheckoutMode = selectionIntent === 'checkout';
+  const isDeleteMode = selectionIntent === 'delete';
 
   const modalCartQty = selectedProduct
     ? cartByProductId.get(selectedProduct.id)?.quantity ?? 0
@@ -756,7 +1076,7 @@ export default function FavoritPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#F7F8FA] pb-28 text-[#141A21] dark:bg-[#0F1419] dark:text-white lg:pb-20">
+      <div className="min-h-screen bg-[#F7F8FA] pb-32 text-[#141A21] dark:bg-[#0F1419] dark:text-white lg:pb-24">
         {/* Header & Filter Bar */}
         <section className="border-b border-black/[0.06] bg-[#F7F8FA] pb-5 pt-24 dark:border-white/[0.08] dark:bg-[#0F1419] lg:pt-28">
           <div className="container-page">
@@ -814,10 +1134,10 @@ export default function FavoritPage() {
               )}
             </div>
 
-            {/* Filter Kategori Dinamis */}
             {user && !loading && items.length > 0 && (
               <>
-                <div className="mt-5 -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+                {/* Filter Kategori Dinamis */}
+                <div className="-mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
                   {categories.map((cat) => {
                     const active = activeCategory === cat.key;
                     return (
@@ -860,7 +1180,7 @@ export default function FavoritPage() {
                   })}
                 </div>
 
-                {/* Toolbar Sekunder: Filter Status, Sort, Pilih Banyak, View Mode */}
+                {/* Toolbar Sekunder: Filter Status, Aksi Pilih Massal Eksplisit, Sort, View */}
                 <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
@@ -900,7 +1220,36 @@ export default function FavoritPage() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    {/* Dua Pintu Masuk Eksplisit — Tanpa Ambiguitas */}
+                    <button
+                      type="button"
+                      onClick={() => openSelectionMode('checkout')}
+                      aria-pressed={isCheckoutMode}
+                      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold transition sm:text-xs ${
+                        isCheckoutMode
+                          ? 'bg-[#F5C242] text-[#141A21]'
+                          : 'border border-black/[0.08] bg-white text-[#141A21] hover:border-[#8E6A0A]/45 hover:bg-[#FBF7EB] dark:border-white/[0.08] dark:bg-[#141B22] dark:text-slate-200 dark:hover:border-[#F5C242]/50 dark:hover:bg-[#171F28]'
+                      }`}
+                    >
+                      <ShoppingCart className="size-3.5" />
+                      <span>Beli Massal</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openSelectionMode('delete')}
+                      aria-pressed={isDeleteMode}
+                      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold transition sm:text-xs ${
+                        isDeleteMode
+                          ? 'bg-rose-600 text-white'
+                          : 'border border-black/[0.08] bg-white text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-white/[0.08] dark:bg-[#141B22] dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/10 dark:hover:text-rose-400'
+                      }`}
+                    >
+                      <Trash2 className="size-3.5" />
+                      <span>Hapus Massal</span>
+                    </button>
+
                     <div className="relative">
                       <select
                         value={sortBy}
@@ -920,21 +1269,6 @@ export default function FavoritPage() {
                       </select>
                       <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        selectionMode ? exitSelectionMode() : setSelectionMode(true)
-                      }
-                      aria-pressed={selectionMode}
-                      className={`h-8 cursor-pointer rounded-full px-3 text-[11px] font-semibold transition sm:text-xs ${
-                        selectionMode
-                          ? 'bg-[#141A21] text-white dark:bg-white dark:text-[#141A21]'
-                          : 'border border-black/[0.08] bg-white text-slate-600 hover:border-black/[0.16] hover:text-[#141A21] dark:border-white/[0.08] dark:bg-[#141B22] dark:text-slate-400 dark:hover:border-white/[0.18] dark:hover:text-white'
-                      }`}
-                    >
-                      {selectionMode ? 'Selesai' : 'Pilih'}
-                    </button>
 
                     <div
                       role="group"
@@ -994,36 +1328,144 @@ export default function FavoritPage() {
                   </div>
                 </div>
 
-                {/* Bar Seleksi Cepat saat Mode Pilih Aktif */}
+                {/* Panel Konteks Mode Pilih Massal */}
                 <AnimatePresence initial={false}>
-                  {selectionMode && filteredItems.length > 0 && (
+                  {selectionIntent && (
                     <motion.div
+                      key="fav-selection-banner"
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.18, ease: EASE_OUT }}
+                      transition={{ duration: 0.2, ease: EASE_OUT }}
                       className="overflow-hidden"
                     >
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.07] bg-white px-3.5 py-2 text-xs dark:border-white/[0.08] dark:bg-[#141B22]">
-                        <button
-                          type="button"
-                          onClick={toggleSelectAllFiltered}
-                          className="inline-flex cursor-pointer items-center gap-2 font-semibold text-[#141A21] transition hover:text-[#8E6A0A] dark:text-white dark:hover:text-[#F5C242]"
-                        >
-                          {allFilteredSelected ? (
-                            <CheckSquare className="size-4 text-[#8E6A0A] dark:text-[#F5C242]" />
-                          ) : (
-                            <Square className="size-4 text-slate-400 dark:text-slate-500" />
-                          )}
-                          <span>
-                            {allFilteredSelected
-                              ? 'Batalkan pilih semua'
-                              : `Pilih semua (${filteredItems.length})`}
-                          </span>
-                        </button>
-                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          {selectedIds.length} dipilih
-                        </span>
+                      <div
+                        className={`mt-3 rounded-2xl border px-3.5 py-2.5 text-xs sm:px-4 ${
+                          isCheckoutMode
+                            ? 'border-[#8E6A0A]/25 bg-[#FBF7EB] dark:border-[#F5C242]/25 dark:bg-[#1A2018]'
+                            : 'border-rose-500/25 bg-rose-50/80 dark:border-rose-400/25 dark:bg-rose-500/[0.08]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
+                          {/* Kiri: Switcher Tujuan Aksi + Penjelasan Singkat */}
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <div
+                              role="tablist"
+                              aria-label="Tujuan pilihan massal"
+                              className="inline-flex rounded-full border border-black/[0.08] bg-white p-0.5 dark:border-white/[0.1] dark:bg-[#0F1419]"
+                            >
+                              <button
+                                type="button"
+                                role="tab"
+                                aria-selected={isCheckoutMode}
+                                onClick={() => openSelectionMode('checkout')}
+                                className={`relative cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                  isCheckoutMode
+                                    ? 'text-[#141A21]'
+                                    : 'text-slate-500 hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white'
+                                }`}
+                              >
+                                {isCheckoutMode && (
+                                  <motion.span
+                                    layoutId="fav-select-intent"
+                                    transition={{
+                                      type: 'spring',
+                                      stiffness: 460,
+                                      damping: 36,
+                                    }}
+                                    className="absolute inset-0 rounded-full bg-[#F5C242]"
+                                  />
+                                )}
+                                <span className="relative z-10">Checkout</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                role="tab"
+                                aria-selected={isDeleteMode}
+                                onClick={() => openSelectionMode('delete')}
+                                className={`relative cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                  isDeleteMode
+                                    ? 'text-white'
+                                    : 'text-slate-500 hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white'
+                                }`}
+                              >
+                                {isDeleteMode && (
+                                  <motion.span
+                                    layoutId="fav-select-intent"
+                                    transition={{
+                                      type: 'spring',
+                                      stiffness: 460,
+                                      damping: 36,
+                                    }}
+                                    className="absolute inset-0 rounded-full bg-rose-600"
+                                  />
+                                )}
+                                <span className="relative z-10">Hapus</span>
+                              </button>
+                            </div>
+
+                            <p className="text-[11.5px] leading-snug text-slate-600 dark:text-slate-300">
+                              {isCheckoutMode
+                                ? 'Pilih produk tersedia untuk dimasukkan ke keranjang & lanjut checkout.'
+                                : 'Pilih produk yang ingin dihapus dari daftar Favorit.'}
+                            </p>
+                          </div>
+
+                          {/* Kanan: Aksi Seleksi Cepat & Selesai */}
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {selectableFilteredIds.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={toggleSelectAllEligible}
+                                className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-[#141A21] transition hover:opacity-75 dark:text-white"
+                              >
+                                {allSelectableSelected ? (
+                                  <CheckSquare
+                                    className={`size-3.5 ${
+                                      isCheckoutMode
+                                        ? 'text-[#8E6A0A] dark:text-[#F5C242]'
+                                        : 'text-rose-600 dark:text-rose-400'
+                                    }`}
+                                  />
+                                ) : (
+                                  <Square className="size-3.5 text-slate-400 dark:text-slate-500" />
+                                )}
+                                <span>
+                                  {allSelectableSelected
+                                    ? 'Batal semua'
+                                    : isCheckoutMode
+                                      ? `Pilih tersedia (${selectableFilteredIds.length})`
+                                      : `Pilih semua (${selectableFilteredIds.length})`}
+                                </span>
+                              </button>
+                            )}
+
+                            {isDeleteMode && outOfStockFilteredIds.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={selectOutOfStock}
+                                className="cursor-pointer text-[11.5px] font-semibold text-rose-600 transition hover:underline dark:text-rose-400"
+                              >
+                                Pilih stok habis ({outOfStockFilteredIds.length})
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={exitSelectionMode}
+                              className="cursor-pointer text-[11.5px] font-semibold text-slate-500 transition hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white"
+                            >
+                              Tutup
+                            </button>
+                          </div>
+                        </div>
+
+                        {selectionNotice && (
+                          <p className="mt-2 border-t border-black/[0.06] pt-1.5 text-[11px] font-medium text-[#8E6A0A] dark:border-white/[0.08] dark:text-[#F5C242]">
+                            {selectionNotice}
+                          </p>
+                        )}
                       </div>
                     </motion.div>
                   )}
@@ -1055,17 +1497,17 @@ export default function FavoritPage() {
               </Link>
             </div>
           ) : loading ? (
-            <div className="grid grid-cols-2 gap-3.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+            <div className={PRODUCT_GRID_CLASS}>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                 <div
                   key={n}
                   className="overflow-hidden rounded-2xl border border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#141B22]"
                 >
                   <div className="aspect-square animate-pulse bg-[#ECEFF3] dark:bg-[#171F28]" />
-                  <div className="space-y-2 p-3.5 sm:p-4">
-                    <div className="h-3 w-16 animate-pulse rounded bg-[#ECEFF3] dark:bg-[#171F28]" />
-                    <div className="h-4 w-4/5 animate-pulse rounded bg-[#ECEFF3] dark:bg-[#171F28]" />
-                    <div className="h-4 w-1/2 animate-pulse rounded bg-[#ECEFF3] dark:bg-[#171F28]" />
+                  <div className="space-y-2 p-3 sm:p-3.5">
+                    <div className="h-2.5 w-14 animate-pulse rounded bg-[#ECEFF3] dark:bg-[#171F28]" />
+                    <div className="h-3.5 w-4/5 animate-pulse rounded bg-[#ECEFF3] dark:bg-[#171F28]" />
+                    <div className="h-3.5 w-1/2 animate-pulse rounded bg-[#ECEFF3] dark:bg-[#171F28]" />
                     <div className="h-9 w-full animate-pulse rounded-full bg-[#ECEFF3] dark:bg-[#171F28]" />
                   </div>
                 </div>
@@ -1128,7 +1570,7 @@ export default function FavoritPage() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.18, ease: EASE_OUT }}
-                  className="grid grid-cols-2 gap-3.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4"
+                  className={PRODUCT_GRID_CLASS}
                 >
                   <AnimatePresence mode="popLayout">
                     {filteredItems.map((item) => {
@@ -1141,6 +1583,16 @@ export default function FavoritPage() {
                       const badgeLabel = formatBadgeLabel(item.badge);
                       const isSelected = selectedSet.has(item.id);
                       const isRemoving = Boolean(removingIds[item.id]);
+                      const blockedInCheckout = isCheckoutMode && outOfStock;
+
+                      const cardBorderClass =
+                        selectionIntent && isSelected
+                          ? isCheckoutMode
+                            ? 'border-[#8E6A0A] ring-1 ring-[#F5C242]/65 dark:border-[#F5C242]'
+                            : 'border-rose-500 ring-1 ring-rose-500/40 dark:border-rose-400'
+                          : blockedInCheckout
+                            ? 'border-black/[0.05] opacity-55 dark:border-white/[0.06]'
+                            : 'border-black/[0.07] hover:border-black/[0.16] dark:border-white/[0.08] dark:hover:border-white/[0.18]';
 
                       return (
                         <motion.article
@@ -1153,13 +1605,16 @@ export default function FavoritPage() {
                           onPointerEnter={() => handlePreload(item)}
                           onTouchStart={() => handlePreload(item)}
                           onFocus={() => handlePreload(item)}
+                          onClick={
+                            selectionIntent && !blockedInCheckout
+                              ? () => toggleSelect(item)
+                              : undefined
+                          }
                           className={`group flex h-full flex-col overflow-hidden rounded-2xl border bg-white transition-colors duration-200 dark:bg-[#141B22] ${
-                            selectionMode && isSelected
-                              ? 'border-[#8E6A0A] ring-1 ring-[#F5C242]/60 dark:border-[#F5C242]'
-                              : 'border-black/[0.07] hover:border-black/[0.16] dark:border-white/[0.08] dark:hover:border-white/[0.18]'
-                          }`}
+                            selectionIntent && !blockedInCheckout ? 'cursor-pointer' : ''
+                          } ${cardBorderClass}`}
                         >
-                          {/* Area Media */}
+                          {/* Area Media — proporsional 5 kolom */}
                           <div
                             ref={(el) => {
                               mediaRefs.current[item.id] = el;
@@ -1172,19 +1627,27 @@ export default function FavoritPage() {
                           >
                             <button
                               type="button"
-                              onClick={() =>
-                                selectionMode
-                                  ? toggleSelect(item.id)
-                                  : setSelectedProductId(item.id)
-                              }
+                              disabled={blockedInCheckout}
+                              onClick={(e) => {
+                                if (selectionIntent) {
+                                  e.stopPropagation();
+                                  toggleSelect(item);
+                                } else {
+                                  setSelectedProductId(item.id);
+                                }
+                              }}
                               aria-label={
-                                selectionMode
-                                  ? `${isSelected ? 'Batal pilih' : 'Pilih'} ${item.name}`
+                                selectionIntent
+                                  ? blockedInCheckout
+                                    ? `${item.name} stok habis dan tidak dapat dipilih untuk checkout`
+                                    : `${isSelected ? 'Batal pilih' : 'Pilih'} ${item.name} untuk ${
+                                        isCheckoutMode ? 'checkout' : 'dihapus'
+                                      }`
                                   : `Lihat detail ${item.name}`
                               }
-                              className={`flex size-full cursor-pointer items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#F5C242] ${
-                                hasImage ? 'p-3.5 sm:p-4' : ''
-                              }`}
+                              className={`flex size-full items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#F5C242] ${
+                                blockedInCheckout ? 'cursor-not-allowed' : 'cursor-pointer'
+                              } ${hasImage ? 'p-2.5 sm:p-3' : ''}`}
                             >
                               {hasImage ? (
                                 // eslint-disable-next-line @next/next/no-img-element
@@ -1208,48 +1671,46 @@ export default function FavoritPage() {
                                   }`}
                                 />
                               ) : (
-                                <ShoppingBag className="size-9 text-slate-300 dark:text-slate-600" />
+                                <ShoppingBag className="size-8 text-slate-300 dark:text-slate-600" />
                               )}
                             </button>
 
                             {/* Maksimal 1 label di pojok kiri atas */}
                             {outOfStock ? (
-                              <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full bg-[#141A21]/80 px-2 py-0.5 text-[10px] font-semibold text-white">
+                              <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#141A21]/80 px-2 py-0.5 text-[10px] font-semibold text-white">
                                 Habis
                               </span>
                             ) : (
                               badgeLabel && (
-                                <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full bg-[#F5C242] px-2 py-0.5 text-[10px] font-semibold text-[#141A21]">
+                                <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#F5C242] px-2 py-0.5 text-[10px] font-semibold text-[#141A21]">
                                   {badgeLabel}
                                 </span>
                               )
                             )}
 
-                            {/* Checkbox Seleksi atau Tombol Hapus */}
-                            {selectionMode ? (
-                              <button
-                                type="button"
-                                onClick={() => toggleSelect(item.id)}
-                                aria-label={
-                                  isSelected
-                                    ? `Batal pilih ${item.name}`
-                                    : `Pilih ${item.name}`
-                                }
-                                className={`absolute right-2.5 top-2.5 flex size-7 cursor-pointer items-center justify-center rounded-full border transition ${
-                                  isSelected
-                                    ? 'border-[#F5C242] bg-[#F5C242] text-[#141A21]'
-                                    : 'border-black/[0.14] bg-white/95 text-transparent hover:border-[#8E6A0A]'
-                                }`}
-                              >
-                                <Check className="size-3.5 stroke-[2.75]" />
-                              </button>
+                            {/* Indikator Seleksi (Checkout=Kuning, Hapus=Merah) atau Hapus Satuan */}
+                            {selectionIntent ? (
+                              !blockedInCheckout && (
+                                <span
+                                  aria-hidden="true"
+                                  className={`pointer-events-none absolute right-2 top-2 flex size-6 items-center justify-center rounded-full border transition ${
+                                    isSelected
+                                      ? isCheckoutMode
+                                        ? 'border-[#F5C242] bg-[#F5C242] text-[#141A21]'
+                                        : 'border-rose-600 bg-rose-600 text-white'
+                                      : 'border-black/[0.16] bg-white/95 text-transparent'
+                                  }`}
+                                >
+                                  <Check className="size-3.5 stroke-[2.75]" />
+                                </span>
+                              )
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => void handleRemoveFavorite(item)}
                                 disabled={isRemoving}
                                 aria-label={`Hapus ${item.name} dari favorit`}
-                                className="absolute right-2.5 top-2.5 flex size-8 cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-white/95 text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="absolute right-2 top-2 flex size-7 cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-white/95 text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 {isRemoving ? (
                                   <Loader2 className="size-3.5 animate-spin" />
@@ -1260,14 +1721,14 @@ export default function FavoritPage() {
                             )}
                           </div>
 
-                          {/* Body Kartu */}
-                          <div className="flex flex-1 flex-col p-3.5 sm:p-4">
-                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                          {/* Body Kartu — Ukuran Padat 5 Kolom */}
+                          <div className="flex flex-1 flex-col p-3 sm:p-3.5">
+                            <div className="flex items-center justify-between gap-1.5 text-[10.5px]">
                               <span className="truncate font-medium text-slate-500 dark:text-slate-400">
                                 {categoryLabel}
                               </span>
                               {lowStock && (
-                                <span className="shrink-0 font-mono text-[10.5px] font-semibold tabular-nums text-[#8E6A0A] dark:text-[#F5C242]">
+                                <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-[#8E6A0A] dark:text-[#F5C242]">
                                   Sisa {stock}
                                 </span>
                               )}
@@ -1275,27 +1736,44 @@ export default function FavoritPage() {
 
                             <button
                               type="button"
-                              onClick={() =>
-                                selectionMode
-                                  ? toggleSelect(item.id)
-                                  : setSelectedProductId(item.id)
-                              }
-                              className="mt-1 line-clamp-2 cursor-pointer text-left font-display text-[13px] font-semibold leading-snug tracking-tight text-[#141A21] transition hover:text-[#8E6A0A] dark:text-white dark:hover:text-[#F5C242] sm:text-sm"
+                              disabled={blockedInCheckout}
+                              onClick={(e) => {
+                                if (selectionIntent) {
+                                  e.stopPropagation();
+                                  toggleSelect(item);
+                                } else {
+                                  setSelectedProductId(item.id);
+                                }
+                              }}
+                              className={`mt-1 line-clamp-2 text-left font-display text-[13px] font-semibold leading-snug tracking-tight text-[#141A21] transition dark:text-white ${
+                                blockedInCheckout
+                                  ? 'cursor-not-allowed'
+                                  : 'cursor-pointer hover:text-[#8E6A0A] dark:hover:text-[#F5C242]'
+                              }`}
                             >
                               {item.name}
                             </button>
 
-                            <div className="mt-auto pt-3">
-                              <p className="font-mono text-sm font-bold tabular-nums text-[#141A21] dark:text-white sm:text-[15px]">
+                            <div className="mt-auto pt-2.5">
+                              <p className="font-mono text-[13.5px] font-bold tabular-nums text-[#141A21] dark:text-white sm:text-sm">
                                 {formatRupiah(price)}
                                 {item.unit?.trim() && (
-                                  <span className="ml-1 font-sans text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                  <span className="ml-1 font-sans text-[10.5px] font-normal text-slate-500 dark:text-slate-400 sm:text-[11px]">
                                     / {item.unit}
                                   </span>
                                 )}
                               </p>
 
-                              <div className="mt-2.5">{renderCartControl(item)}</div>
+                              <div
+                                className="mt-2.5"
+                                onClick={(e) => {
+                                  if (!selectionIntent) e.stopPropagation();
+                                }}
+                              >
+                                {selectionIntent
+                                  ? renderSelectionFooterStatus(item)
+                                  : renderCartControl(item)}
+                              </div>
                             </div>
                           </div>
                         </motion.article>
@@ -1322,6 +1800,17 @@ export default function FavoritPage() {
                       const categoryLabel = normalizeCategory(item.category);
                       const isSelected = selectedSet.has(item.id);
                       const isRemoving = Boolean(removingIds[item.id]);
+                      const blockedInCheckout = isCheckoutMode && outOfStock;
+                      const cartQty = cartByProductId.get(item.id)?.quantity ?? 0;
+
+                      const rowBorderClass =
+                        selectionIntent && isSelected
+                          ? isCheckoutMode
+                            ? 'border-[#8E6A0A] ring-1 ring-[#F5C242]/65 dark:border-[#F5C242]'
+                            : 'border-rose-500 ring-1 ring-rose-500/40 dark:border-rose-400'
+                          : blockedInCheckout
+                            ? 'border-black/[0.05] opacity-55 dark:border-white/[0.06]'
+                            : 'border-black/[0.07] hover:border-black/[0.16] dark:border-white/[0.08] dark:hover:border-white/[0.18]';
 
                       return (
                         <motion.article
@@ -1333,37 +1822,38 @@ export default function FavoritPage() {
                           transition={{ duration: 0.2, ease: EASE_OUT }}
                           onPointerEnter={() => handlePreload(item)}
                           onTouchStart={() => handlePreload(item)}
+                          onClick={
+                            selectionIntent && !blockedInCheckout
+                              ? () => toggleSelect(item)
+                              : undefined
+                          }
                           className={`flex flex-col gap-3 rounded-2xl border bg-white p-3 transition-colors dark:bg-[#141B22] sm:flex-row sm:items-center sm:gap-4 sm:p-3.5 ${
-                            selectionMode && isSelected
-                              ? 'border-[#8E6A0A] ring-1 ring-[#F5C242]/60 dark:border-[#F5C242]'
-                              : 'border-black/[0.07] hover:border-black/[0.16] dark:border-white/[0.08] dark:hover:border-white/[0.18]'
-                          }`}
+                            selectionIntent && !blockedInCheckout ? 'cursor-pointer' : ''
+                          } ${rowBorderClass}`}
                         >
                           <div className="flex min-w-0 flex-1 items-center gap-3">
-                            {selectionMode && (
-                              <button
-                                type="button"
-                                onClick={() => toggleSelect(item.id)}
-                                aria-label={
-                                  isSelected
-                                    ? `Batal pilih ${item.name}`
-                                    : `Pilih ${item.name}`
-                                }
-                                className={`flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border transition ${
-                                  isSelected
-                                    ? 'border-[#F5C242] bg-[#F5C242] text-[#141A21]'
-                                    : 'border-black/[0.16] bg-white text-transparent dark:border-white/[0.2] dark:bg-[#171F28]'
+                            {selectionIntent && (
+                              <span
+                                aria-hidden="true"
+                                className={`flex size-6 shrink-0 items-center justify-center rounded-full border transition ${
+                                  blockedInCheckout
+                                    ? 'border-black/[0.08] bg-[#F1F3F6] text-transparent dark:border-white/[0.08] dark:bg-[#171F28]'
+                                    : isSelected
+                                      ? isCheckoutMode
+                                        ? 'border-[#F5C242] bg-[#F5C242] text-[#141A21]'
+                                        : 'border-rose-600 bg-rose-600 text-white'
+                                      : 'border-black/[0.16] bg-white text-transparent dark:border-white/[0.2] dark:bg-[#171F28]'
                                 }`}
                               >
                                 <Check className="size-3.5 stroke-[2.75]" />
-                              </button>
+                              </span>
                             )}
 
                             <div
                               ref={(el) => {
                                 mediaRefs.current[item.id] = el;
                               }}
-                              className={`size-20 shrink-0 overflow-hidden rounded-xl border border-black/[0.05] dark:border-white/[0.06] sm:size-[76px] ${
+                              className={`size-[72px] shrink-0 overflow-hidden rounded-xl border border-black/[0.05] dark:border-white/[0.06] ${
                                 hasImage
                                   ? 'bg-white'
                                   : 'bg-[#F1F3F6] dark:bg-[#171F28]'
@@ -1371,15 +1861,19 @@ export default function FavoritPage() {
                             >
                               <button
                                 type="button"
-                                onClick={() =>
-                                  selectionMode
-                                    ? toggleSelect(item.id)
-                                    : setSelectedProductId(item.id)
-                                }
+                                disabled={blockedInCheckout}
+                                onClick={(e) => {
+                                  if (selectionIntent) {
+                                    e.stopPropagation();
+                                    toggleSelect(item);
+                                  } else {
+                                    setSelectedProductId(item.id);
+                                  }
+                                }}
                                 aria-label={`Lihat detail ${item.name}`}
-                                className={`flex size-full cursor-pointer items-center justify-center ${
-                                  hasImage ? 'p-2' : ''
-                                }`}
+                                className={`flex size-full items-center justify-center ${
+                                  blockedInCheckout ? 'cursor-not-allowed' : 'cursor-pointer'
+                                } ${hasImage ? 'p-2' : ''}`}
                               >
                                 {hasImage ? (
                                   // eslint-disable-next-line @next/next/no-img-element
@@ -1422,16 +1916,29 @@ export default function FavoritPage() {
                                     Sisa {stock}
                                   </span>
                                 ) : null}
+                                {cartQty > 0 && (
+                                  <span className="font-mono font-semibold tabular-nums text-[#8E6A0A] dark:text-[#F5C242]">
+                                    · Di keranjang ×{cartQty}
+                                  </span>
+                                )}
                               </div>
 
                               <button
                                 type="button"
-                                onClick={() =>
-                                  selectionMode
-                                    ? toggleSelect(item.id)
-                                    : setSelectedProductId(item.id)
-                                }
-                                className="mt-0.5 line-clamp-1 cursor-pointer text-left font-display text-sm font-bold tracking-tight text-[#141A21] transition hover:text-[#8E6A0A] dark:text-white dark:hover:text-[#F5C242]"
+                                disabled={blockedInCheckout}
+                                onClick={(e) => {
+                                  if (selectionIntent) {
+                                    e.stopPropagation();
+                                    toggleSelect(item);
+                                  } else {
+                                    setSelectedProductId(item.id);
+                                  }
+                                }}
+                                className={`mt-0.5 line-clamp-1 text-left font-display text-sm font-bold tracking-tight text-[#141A21] transition dark:text-white ${
+                                  blockedInCheckout
+                                    ? 'cursor-not-allowed'
+                                    : 'cursor-pointer hover:text-[#8E6A0A] dark:hover:text-[#F5C242]'
+                                }`}
                               >
                                 {item.name}
                               </button>
@@ -1448,22 +1955,27 @@ export default function FavoritPage() {
                           </div>
 
                           <div className="flex items-center justify-end gap-2 border-t border-black/[0.05] pt-2.5 dark:border-white/[0.06] sm:border-t-0 sm:pt-0">
-                            {renderCartControl(item, { compact: true })}
-
-                            {!selectionMode && (
-                              <button
-                                type="button"
-                                onClick={() => void handleRemoveFavorite(item)}
-                                disabled={isRemoving}
-                                aria-label={`Hapus ${item.name} dari favorit`}
-                                className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-[#F7F8FA] text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[#171F28] dark:hover:border-rose-500/30 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
-                              >
-                                {isRemoving ? (
-                                  <Loader2 className="size-3.5 animate-spin" />
-                                ) : (
-                                  <Trash2 className="size-3.5" />
-                                )}
-                              </button>
+                            {selectionIntent ? (
+                              <div className="w-full sm:w-40">
+                                {renderSelectionFooterStatus(item)}
+                              </div>
+                            ) : (
+                              <>
+                                {renderCartControl(item, { compact: true })}
+                                <button
+                                  type="button"
+                                  onClick={() => void handleRemoveFavorite(item)}
+                                  disabled={isRemoving}
+                                  aria-label={`Hapus ${item.name} dari favorit`}
+                                  className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-[#F7F8FA] text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[#171F28] dark:hover:border-rose-500/30 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                                >
+                                  {isRemoving ? (
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="size-3.5" />
+                                  )}
+                                </button>
+                              </>
                             )}
                           </div>
                         </motion.article>
@@ -1476,87 +1988,158 @@ export default function FavoritPage() {
           )}
         </div>
 
-        {/* Bilah Aksi Massal Mengambang */}
+        {/* Bilah Aksi Mengambang — Khusus Sesuai Mode (Tidak Tercampur!) */}
         <AnimatePresence>
-          {selectionMode && selectedIds.length > 0 && (
+          {selectionIntent && selectedIds.length > 0 && (
             <motion.div
-              key="fav-batch-bar"
+              key={`fav-batch-bar-${selectionIntent}`}
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 18 }}
               transition={{ duration: 0.2, ease: EASE_OUT }}
-              className="fixed bottom-24 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-2 rounded-full border border-black/[0.1] bg-white px-4 py-2.5 shadow-[0_18px_48px_-14px_rgba(0,0,0,0.28)] dark:border-white/[0.12] dark:bg-[#171F28] lg:bottom-6"
+              className={`fixed bottom-24 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 flex-col gap-2.5 rounded-2xl border bg-white px-4 py-3 shadow-[0_18px_48px_-14px_rgba(0,0,0,0.28)] sm:flex-row sm:items-center sm:justify-between sm:rounded-full sm:py-2.5 lg:bottom-6 ${
+                isCheckoutMode
+                  ? 'border-[#8E6A0A]/30 dark:border-[#F5C242]/35 dark:bg-[#171F28]'
+                  : 'border-rose-500/30 dark:border-rose-400/35 dark:bg-[#171F28]'
+              }`}
             >
-              <span className="truncate font-mono text-xs font-semibold tabular-nums text-[#141A21] dark:text-white">
-                {confirmBatchDelete ? `Hapus ${selectedIds.length}?` : `${selectedIds.length} dipilih`}
-              </span>
+              {isCheckoutMode ? (
+                <>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                      <span className="font-mono font-bold tabular-nums text-[#141A21] dark:text-white">
+                        {checkoutStats.eligibleCount} dipilih
+                      </span>
+                      <span className="font-mono font-bold tabular-nums text-[#8E6A0A] dark:text-[#F5C242]">
+                        · {formatRupiah(checkoutStats.estimatedTotal)}
+                      </span>
+                      {hiddenSelectedCount > 0 && (
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                          ({hiddenSelectedCount} di filter lain)
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {checkoutStats.newToCartCount === 0
+                        ? 'Semua produk pilihan sudah ada di keranjang'
+                        : `${checkoutStats.newToCartCount} baru akan ditambahkan ke keranjang`}
+                    </p>
+                  </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                {confirmBatchDelete ? (
-                  <>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {checkoutStats.newToCartCount > 0 && (
+                      <button
+                        type="button"
+                        disabled={batchBusy !== null}
+                        onClick={() => void handleBatchAddOnly()}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-black/[0.1] px-3 py-1.5 text-xs font-semibold text-[#141A21] transition hover:bg-black/[0.04] disabled:opacity-60 dark:border-white/[0.12] dark:text-white dark:hover:bg-white/[0.08]"
+                      >
+                        {batchBusy === 'add' && <Loader2 className="size-3.5 animate-spin" />}
+                        <span>+ Keranjang</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      disabled={batchBusy !== null}
-                      onClick={() => setConfirmBatchDelete(false)}
-                      className="cursor-pointer rounded-full border border-black/[0.08] px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-black/[0.04] dark:border-white/[0.1] dark:text-slate-300 dark:hover:bg-white/[0.08]"
+                      disabled={batchBusy !== null || checkoutStats.eligibleCount === 0}
+                      onClick={() => void handleBatchCheckout()}
+                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F5C242] px-4 py-1.5 text-xs font-semibold text-[#141A21] transition hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
                     >
-                      Batal
-                    </button>
-                    <button
-                      type="button"
-                      disabled={batchBusy !== null}
-                      onClick={() => void handleBatchRemove()}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
-                    >
-                      {batchBusy === 'remove' && <Loader2 className="size-3.5 animate-spin" />}
-                      Ya, hapus
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={batchBusy !== null}
-                      onClick={() => void handleBatchRemove()}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-black/[0.08] px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-60 dark:border-white/[0.1] dark:text-rose-400 dark:hover:bg-rose-500/10"
-                    >
-                      <Trash2 className="size-3.5" />
-                      Hapus
-                    </button>
-                    <button
-                      type="button"
-                      disabled={batchBusy !== null}
-                      onClick={() => void handleBatchAddToCart()}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#F5C242] px-3.5 py-1.5 text-xs font-semibold text-[#141A21] transition hover:bg-[#E8B32E] disabled:opacity-60"
-                    >
-                      {batchBusy === 'cart' ? (
+                      {batchBusy === 'checkout' ? (
                         <Loader2 className="size-3.5 animate-spin" />
                       ) : (
-                        <ShoppingCart className="size-3.5" />
+                        <>
+                          <span>
+                            {checkoutStats.newToCartCount === 0
+                              ? `Buka Keranjang (${checkoutStats.eligibleCount})`
+                              : `Checkout (${checkoutStats.eligibleCount})`}
+                          </span>
+                          <ArrowRight className="size-3.5" />
+                        </>
                       )}
-                      Ke Keranjang
                     </button>
-                  </>
-                )}
-              </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="min-w-0">
+                    <span className="font-mono text-xs font-bold tabular-nums text-[#141A21] dark:text-white">
+                      {confirmBatchDelete
+                        ? `Hapus ${selectedIds.length} favorit?`
+                        : `${selectedIds.length} dipilih untuk dihapus`}
+                    </span>
+                    {!confirmBatchDelete && hiddenSelectedCount > 0 && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Termasuk {hiddenSelectedCount} produk di filter lain
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {confirmBatchDelete ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={batchBusy !== null}
+                          onClick={() => setConfirmBatchDelete(false)}
+                          className="cursor-pointer rounded-full border border-black/[0.08] px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-black/[0.04] dark:border-white/[0.1] dark:text-slate-300 dark:hover:bg-white/[0.08]"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={batchBusy !== null}
+                          onClick={() => void handleBatchRemove()}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
+                        >
+                          {batchBusy === 'remove' && (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          )}
+                          Ya, Hapus
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedIds([]);
+                            setSelectionNotice(null);
+                          }}
+                          className="cursor-pointer rounded-full border border-black/[0.08] px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-black/[0.04] dark:border-white/[0.1] dark:text-slate-300 dark:hover:bg-white/[0.08]"
+                        >
+                          Reset
+                        </button>
+                        <button
+                          type="button"
+                          disabled={batchBusy !== null}
+                          onClick={() => void handleBatchRemove()}
+                          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60 sm:flex-none"
+                        >
+                          <Trash2 className="size-3.5" />
+                          <span>Hapus ({selectedIds.length})</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Bilah Undo Hapus Favorit */}
+        {/* Bilah Undo Hapus Favorit (Satuan & Massal) */}
         <AnimatePresence>
-          {undoEntry && !(selectionMode && selectedIds.length > 0) && (
+          {undoBatch && !(selectionIntent && selectedIds.length > 0) && (
             <motion.div
-              key={`fav-undo-${undoEntry.product.id}`}
+              key={`fav-undo-${undoBatch.label}-${undoBatch.entries.length}`}
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 12 }}
               transition={{ duration: 0.2, ease: EASE_OUT }}
               className="fixed bottom-24 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-3 rounded-full border border-white/[0.12] bg-[#141A21] px-4 py-2.5 text-xs text-white shadow-xl dark:border-white/[0.12] dark:bg-[#1E2732] lg:bottom-6"
             >
-              <span className="truncate">
-                <span className="font-semibold">{undoEntry.product.name}</span> dihapus
-              </span>
+              <span className="truncate font-medium">{undoBatch.label}</span>
               <button
                 type="button"
                 disabled={restoringUndo}
@@ -1596,12 +2179,12 @@ export default function FavoritPage() {
                 exit={{ opacity: 0, scale: 0.97, y: 6 }}
                 transition={{ duration: 0.2, ease: EASE_OUT }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative flex max-h-[calc(100vh-2rem)] w-full max-w-[360px] cursor-default flex-col overflow-y-auto rounded-3xl border border-black/[0.08] bg-white shadow-[0_24px_60px_-16px_rgba(0,0,0,0.35)] dark:border-white/[0.1] dark:bg-[#141B22] sm:max-w-[660px] sm:flex-row sm:overflow-hidden"
+                className="relative flex max-h-[calc(100vh-2rem)] w-full max-w-[360px] cursor-default flex-col overflow-y-auto rounded-3xl border border-black/[0.08] bg-white shadow-[0_24px_60px_-16px_rgba(0,0,0,0.35)] dark:border-white/[0.1] dark:bg-[#141B22] sm:max-w-[640px] sm:flex-row sm:overflow-hidden"
               >
                 {/* Kiri: Stage Foto */}
                 <div
                   ref={modalMediaRef}
-                  className={`relative flex h-[220px] w-full shrink-0 items-center justify-center border-b border-black/[0.06] dark:border-white/[0.08] sm:h-auto sm:min-h-[300px] sm:w-[276px] sm:border-b-0 sm:border-r ${
+                  className={`relative flex h-[220px] w-full shrink-0 items-center justify-center border-b border-black/[0.06] dark:border-white/[0.08] sm:h-auto sm:min-h-[296px] sm:w-[268px] sm:border-b-0 sm:border-r ${
                     modalHasImage
                       ? 'bg-white p-5 sm:p-6'
                       : 'bg-[#F1F3F6] dark:bg-[#171F28]'
@@ -1623,7 +2206,7 @@ export default function FavoritPage() {
                       src={selectedProduct.image_url!}
                       alt={selectedProduct.name}
                       referrerPolicy="no-referrer"
-                      className={`h-full max-h-[220px] w-full object-contain sm:max-h-[260px] ${
+                      className={`h-full max-h-[220px] w-full object-contain sm:max-h-[252px] ${
                         modalStock <= 0 ? 'opacity-50 grayscale' : ''
                       }`}
                     />
