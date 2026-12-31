@@ -9,7 +9,6 @@ import {
   Banknote,
   Building2,
   Check,
-  ChevronDown,
   Clock,
   Copy,
   Download,
@@ -66,31 +65,18 @@ const DELIVERY_SLOTS = [
   'Sore (16.30 – 19.30 WIB)',
 ];
 
+// Logo resmi: simpan di public/payments/<provider>.png
 function BankLogo({ provider }: { provider: PaymentProvider }) {
-  if (provider === 'seabank') {
-    return (
-      <span className="inline-flex h-7 w-13 shrink-0 items-center justify-center rounded-lg bg-[#FF5722] px-1.5 text-[10px] font-extrabold tracking-tight text-white">
-        SeaBank
-      </span>
-    );
-  }
-  if (provider === 'jago') {
-    return (
-      <span className="inline-flex h-7 w-13 shrink-0 items-center justify-center rounded-lg bg-[#F59E0B] px-1.5 text-[11px] font-extrabold text-neutral-950">
-        Jago
-      </span>
-    );
-  }
-  if (provider === 'dana') {
-    return (
-      <span className="inline-flex h-7 w-13 shrink-0 items-center justify-center rounded-lg bg-[#118EEA] px-1.5 text-[11px] font-extrabold text-white">
-        DANA
-      </span>
-    );
-  }
+  const [failed, setFailed] = useState(false);
+  const color = { seabank: 'bg-[#FF5722]', jago: 'bg-[#F59E0B]', dana: 'bg-[#118EEA]', gopay: 'bg-[#00AED6]' };
   return (
-    <span className="inline-flex h-7 w-13 shrink-0 items-center justify-center rounded-lg bg-[#00AED6] px-1.5 text-[10px] font-extrabold text-white">
-      GoPay
+    <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-white ring-1 ring-black/10">
+      {failed ? (
+        <span className={`grid size-full place-items-center text-[11px] font-bold uppercase text-white ${color[provider as keyof typeof color]}`}>{provider.slice(0, 2)}</span>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`/payments/${provider}.png`} alt="" onError={() => setFailed(true)} className="size-full object-contain p-1" />
+      )}
     </span>
   );
 }
@@ -99,47 +85,14 @@ function formatSavedAddress(addr: SavedAddress) {
   return addr.note ? `${addr.address} (Patokan: ${addr.note})` : addr.address;
 }
 
-function Section({
-  title, summary, icon: Icon, open, done, onOpen, children,
-}: {
-  title: string; summary: string; icon: typeof Truck; open: boolean; done: boolean;
-  onOpen: () => void; children: React.ReactNode;
-}) {
-  return (
-    <section className={`overflow-hidden rounded-2xl border bg-white transition-colors dark:bg-[#141B22] ${open ? 'border-[#F5C242]' : 'border-black/[0.08] dark:border-white/[0.08]'}`}>
-      <h2>
-        <button type="button" onClick={onOpen} aria-expanded={open} className="flex w-full cursor-pointer items-center gap-3 p-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#F5C242]">
-          <span className={`grid size-10 shrink-0 place-items-center rounded-xl transition-colors ${open ? 'bg-[#F5C242] text-[#141A21]' : done ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300' : 'bg-black/[0.05] text-slate-500 dark:bg-white/[0.07] dark:text-slate-400'}`}>
-            {done && !open ? (
-              <motion.span initial={{ scale: 0.4 }} animate={{ scale: 1 }}><Check className="size-5" /></motion.span>
-            ) : (
-              <Icon className="size-5" />
-            )}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-display text-base font-bold text-[#141A21] dark:text-white">{title}</span>
-            <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{summary}</span>
-          </span>
-          <ChevronDown className={`size-5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-        </button>
-      </h2>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: EASE_OUT }} className="overflow-hidden">
-            <div className="border-t border-black/[0.06] p-4 dark:border-white/[0.08]">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </section>
-  );
-}
-
 export function CartView() {
   const { items, loading, total, setQuantity, removeItem, refresh, clearLocal } = useCart();
   const { profile, user } = useAuth();
   const toast = useToast();
   const router = useRouter();
   const mountedRef = useRef(true);
+  const viewerRef = useRef<HTMLDialogElement>(null);
+  const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
 
   const [step, setStep] = useState<CartStep>('items');
   const [settings, setSettings] = useState<StoreSettings | null>(null);
@@ -203,22 +156,6 @@ export function CartView() {
 
     setSavedAddresses(list);
     setDeliveryMethod(prefs.deliveryMethod);
-    setPayment(prefs.paymentMethod);
-
-    if (prefs.paymentMethod === 'qris') {
-      setProvider(
-        prefs.paymentProvider && ['dana', 'gopay'].includes(prefs.paymentProvider)
-          ? (prefs.paymentProvider as PaymentProvider)
-          : 'dana',
-      );
-    } else if (prefs.paymentMethod === 'bank_transfer') {
-      setProvider(
-        prefs.paymentProvider && ['seabank', 'jago'].includes(prefs.paymentProvider)
-          ? (prefs.paymentProvider as PaymentProvider)
-          : 'seabank',
-      );
-    }
-
     if (defaultAddr && !addressTouched) {
       setAddress(formatSavedAddress(defaultAddr));
     }
@@ -437,7 +374,7 @@ export function CartView() {
           delivery_method: deliveryMethod,
           delivery_slot: deliveryMethod === 'delivery' ? deliverySlot : null,
           shipping_address:
-            deliveryMethod === 'pickup' ? 'Ambil langsung di Warung' : address.trim(),
+            deliveryMethod === 'pickup' ? 'Ambil langsung di Toko' : address.trim(),
           customer_lat: deliveryMethod === 'delivery' ? customerLat : null,
           customer_lng: deliveryMethod === 'delivery' ? customerLng : null,
           payment_method: payment,
@@ -526,11 +463,61 @@ export function CartView() {
 
   const qtyButton = 'grid size-9 cursor-pointer place-items-center rounded-lg transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-35';
 
+  function openPreview(src: string, alt: string) {
+    setPreview({ src, alt });
+    viewerRef.current?.showModal();
+  }
+
+  const radio = (on: boolean) => (
+    <span aria-hidden="true" className={`size-4 shrink-0 rounded-full border-2 transition-all ${on ? 'border-[5px] border-teal-500' : 'border-slate-300 dark:border-slate-600'}`} />
+  );
+
+  const providerRow = (key: PaymentProvider, label: string) => (
+    <button type="button" key={key} onClick={() => setProvider(key)} aria-pressed={provider === key} className={`flex w-full cursor-pointer items-center gap-3 rounded-xl p-2.5 text-left text-sm font-semibold transition ${provider === key ? 'bg-white dark:bg-[#0F1419]' : 'hover:bg-white/60 dark:hover:bg-white/5'}`}>
+      <BankLogo provider={key} />
+      <span className="flex-1">{label}</span>
+      {radio(provider === key)}
+    </button>
+  );
+
+  const tabs = [
+    { key: 'items' as const, label: 'Keranjang', icon: ShoppingBasket, done: true, hint: `${totalQty} barang` },
+    { key: 'delivery' as const, label: 'Pengiriman', icon: Truck, done: deliveryDone, hint: deliveryMethod === 'pickup' ? 'Ambil di toko' : address.trim() || 'Isi alamat' },
+    { key: 'payment' as const, label: 'Pembayaran', icon: Wallet, done: paymentDone, hint: payment === 'cod' ? 'COD' : providerName },
+  ];
+
+  const zigzag = (deg: number, at: string) => {
+    const mask = `conic-gradient(from ${deg}deg at ${at},#0000,#000 1deg 89deg,#0000 90deg) 50%/14px 100%`;
+    return <div aria-hidden="true" className="h-2.5 bg-white" style={{ mask, WebkitMask: mask }} />;
+  };
+  const dash = <div className="my-2.5 border-t border-dashed border-neutral-400" />;
+  const row = (label: string, value: string, extra = '') => (
+    <div className={`flex justify-between gap-3 ${extra}`}><span>{label}</span><span className="tabular-nums">{value}</span></div>
+  );
+
   return (
     <MotionConfig reducedMotion="user">
-      <div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-6">
-        <div className="min-w-0 space-y-3 lg:col-span-7 xl:col-span-8">
-          <Section title="Barang belanjaan" summary={`${totalQty} barang, ${formatRupiah(total)}`} icon={ShoppingBasket} open={step === 'items'} done={step !== 'items'} onOpen={() => setStep('items')}>
+      <div className="grid gap-4 lg:grid-cols-12 lg:gap-6">
+        <div className="relative min-w-0 lg:col-span-7 xl:col-span-8">
+          <div className="flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-[#141B22] lg:absolute lg:inset-0">
+            <nav aria-label="Langkah checkout" className="grid shrink-0 grid-cols-3 gap-1 p-2">
+              {tabs.map(({ key, label, icon: Icon, done, hint }) => (
+                <button key={key} type="button" onClick={() => setStep(key)} aria-current={step === key ? 'step' : undefined} className={`relative min-w-0 cursor-pointer rounded-xl px-2 py-2.5 ${step === key ? 'text-white dark:text-[#141A21]' : 'text-slate-500 dark:text-slate-400'}`}>
+                  {step === key && <motion.span layoutId="step-bg" className="absolute inset-0 rounded-xl bg-[#141A21] dark:bg-white" />}
+                  <span className="relative flex flex-col items-center gap-1 sm:flex-row sm:gap-2.5">
+                    {done && step !== key && key !== 'items' ? <Check className="size-5 shrink-0 text-teal-500" /> : <Icon className="size-5 shrink-0" />}
+                    <span className="min-w-0 max-w-full text-center sm:text-left">
+                      <span className="block text-xs font-bold sm:text-sm">{label}</span>
+                      <span className="hidden truncate text-[11px] opacity-70 sm:block">{hint}</span>
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </nav>
+
+            <motion.div key={step} initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 text-[#141A21] dark:text-white ${step === 'items' ? 'max-h-[28rem] lg:max-h-none' : ''}`}>
+              {step === 'items' && (
+                <>
             <ul className={`grid gap-3 ${items.length > 1 ? 'xl:grid-cols-2' : ''}`}>
               <AnimatePresence initial={false}>
                 {items.map((item) => {
@@ -573,62 +560,29 @@ export function CartView() {
                 })}
               </AnimatePresence>
             </ul>
-            <Link href="/produk" className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-black/[0.15] py-2.5 text-xs font-semibold text-slate-600 transition hover:border-[#F5C242] dark:border-white/[0.15] dark:text-slate-300">
-              <Plus className="size-4" /> Tambah produk lain
-            </Link>
-          </Section>
+                  <Link href="/produk" className="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-[#F7F8FA] py-2.5 text-xs font-semibold text-slate-600 dark:bg-[#171F28] dark:text-slate-300">
+                    <Plus className="size-4" /> Tambah produk lain
+                  </Link>
+                </>
+              )}
 
-          <Section title="Pengiriman" summary={deliveryMethod === 'pickup' ? 'Ambil di warung, gratis' : address.trim() || 'Alamat belum diisi'} icon={Truck} open={step === 'delivery'} done={deliveryDone} onOpen={() => setStep('delivery')}>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setDeliveryMethod('delivery')}
-                        className={`flex cursor-pointer items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-xs font-semibold transition sm:text-sm ${
-                          deliveryMethod === 'delivery'
-                            ? 'border-[#F5C242] bg-[#F5C242] text-[#141A21]'
-                            : 'border-black/[0.08] bg-[#F7F8FA] text-slate-600 hover:border-black/[0.18] dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-300'
-                        }`}
-                      >
-                        <Truck className="size-4" />
-                        <span>Diantar Kurir</span>
+              {step === 'delivery' && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F7F8FA] p-1 dark:bg-[#0F1419] sm:w-80">
+                    {([['delivery', 'Diantar kurir', Truck], ['pickup', 'Ambil di toko', Store]] as const).map(([key, label, Icon]) => (
+                      <button key={key} type="button" onClick={() => setDeliveryMethod(key)} aria-pressed={deliveryMethod === key} className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${deliveryMethod === key ? 'bg-[#F5C242] text-[#141A21]' : 'text-slate-500 dark:text-slate-400'}`}>
+                        <Icon className="size-4" /> {label}
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setDeliveryMethod('pickup')}
-                        className={`flex cursor-pointer items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-xs font-semibold transition sm:text-sm ${
-                          deliveryMethod === 'pickup'
-                            ? 'border-[#F5C242] bg-[#F5C242] text-[#141A21]'
-                            : 'border-black/[0.08] bg-[#F7F8FA] text-slate-600 hover:border-black/[0.18] dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-300'
-                        }`}
-                      >
-                        <Store className="size-4" />
-                        <span>Ambil di Warung</span>
-                      </button>
-                    </div>
-
-                    {settings && (
-                      <p className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <Clock className="size-3.5 text-[#B8890D] dark:text-[#F5C242]" />
-                        <span>
-                          Jam antar:{' '}
-                          <strong className="font-mono font-semibold text-[#141A21] dark:text-slate-200">
-                            {settings.delivery_open_hour} – {settings.delivery_close_hour} WIB
-                          </strong>
-                        </span>
-                        {deliveryMethod === 'delivery' && (
-                          <span>
-                            · Maks. jarak{' '}
-                            <strong className="font-mono">{settings.max_delivery_km} km</strong>
-                          </span>
-                        )}
-                      </p>
-                    )}
-
-                    <div className="mt-4">
-                      {deliveryMethod === 'delivery' ? (
-                        <div className="space-y-3 rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3.5 dark:border-white/[0.08] dark:bg-[#171F28]">
-                          <div className="grid gap-3 sm:grid-cols-2">
+                    ))}
+                  </div>
+                  {settings && (
+                    <p className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <Clock className="size-3.5" /> Jam antar {settings.delivery_open_hour} – {settings.delivery_close_hour} WIB, maks. {settings.max_delivery_km} km
+                    </p>
+                  )}
+                  {deliveryMethod === 'delivery' ? (
+                    <div className={`grid gap-4 ${showMap ? 'md:grid-cols-[minmax(0,1fr)_15rem]' : ''}`}>
+                      <div className="min-w-0 space-y-3">
                             <div>
                               <label
                                 htmlFor="slot"
@@ -640,7 +594,7 @@ export function CartView() {
                                 id="slot"
                                 value={deliverySlot}
                                 onChange={(e) => setDeliverySlot(e.target.value)}
-                                className="w-full rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs font-medium text-[#141A21] outline-none transition focus:border-[#F5C242] dark:border-white/[0.08] dark:bg-[#0F1419] dark:text-white"
+                                className="w-full rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs font-medium text-[#141A21] outline-none transition focus:border-teal-500 dark:border-white/[0.08] dark:bg-[#0F1419] dark:text-white"
                               >
                                 {DELIVERY_SLOTS.map((s) => (
                                   <option key={s} value={s}>
@@ -649,21 +603,6 @@ export function CartView() {
                                 ))}
                               </select>
                             </div>
-
-                            <div className="flex flex-col justify-end">
-                              <div className="flex items-center justify-between rounded-xl border border-black/[0.06] bg-white px-3 py-2 text-xs dark:border-white/[0.08] dark:bg-[#0F1419]">
-                                <span className="text-slate-500 dark:text-slate-400">
-                                  {customerLat != null
-                                    ? `${shippingEstimate.distance_km} km`
-                                    : 'Estimasi (~1 km)'}
-                                </span>
-                                <span className="font-mono font-bold tabular-nums text-[#B8890D] dark:text-[#F5C242]">
-                                  {shippingFee === 0 ? 'GRATIS' : formatRupiah(shippingFee)}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
                           {savedAddresses.length > 0 && (
                             <div className="space-y-1.5">
                               <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -703,7 +642,6 @@ export function CartView() {
                               </div>
                             </div>
                           )}
-
                           <div>
                             <label
                               htmlFor="address"
@@ -720,14 +658,9 @@ export function CartView() {
                                 setAddressTouched(true);
                                 setAddress(e.target.value);
                               }}
-                              className="w-full resize-none rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm text-[#141A21] outline-none transition placeholder:text-slate-400 focus:border-[#F5C242] dark:border-white/[0.08] dark:bg-[#0F1419] dark:text-white dark:placeholder:text-slate-500"
+                              className="w-full resize-none rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm text-[#141A21] outline-none transition placeholder:text-slate-400 focus:border-teal-500 dark:border-white/[0.08] dark:bg-[#0F1419] dark:text-white dark:placeholder:text-slate-500"
                             />
                           </div>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                              Titik peta (opsional untuk hitung ongkir)
-                            </span>
                             <div className="flex gap-1.5">
                               <button
                                 type="button"
@@ -751,10 +684,17 @@ export function CartView() {
                                 {showMap ? 'Tutup Peta' : 'Pilih di Peta'}
                               </button>
                             </div>
-                          </div>
-
-                          {showMap && settings && (
-                            <div className="space-y-1.5 pt-1">
+                        <div className="flex justify-between rounded-xl bg-[#F7F8FA] px-3 py-2 text-xs dark:bg-[#171F28]">
+                          <span>Ongkir {customerLat != null ? `(${shippingEstimate.distance_km} km)` : '(estimasi)'}</span>
+                          <strong className="tabular-nums">{shippingFee === 0 ? 'Gratis' : formatRupiah(shippingFee)}</strong>
+                        </div>
+                        {!shippingEstimate.allowed && shippingEstimate.reason && (
+                          <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300">{shippingEstimate.reason}</p>
+                        )}
+                      </div>
+                      {showMap && settings && (
+                        <div className="mx-auto w-full max-w-60 space-y-1.5">
+                          <div className="isolate aspect-square w-full overflow-hidden rounded-xl [&>*]:!h-full [&_.leaflet-container]:!h-full">
                               <LocationPickerMap
                                 storeLat={settings.store_lat}
                                 storeLng={settings.store_lng}
@@ -765,272 +705,108 @@ export function CartView() {
                                   setCustomerLng(lng);
                                 }}
                               />
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                Klik atau geser pin merah ke lokasi rumah Anda.
-                              </p>
-                            </div>
-                          )}
-
-                          {!shippingEstimate.allowed && shippingEstimate.reason && (
-                            <p className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-300">
-                              {shippingEstimate.reason}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 text-xs text-emerald-900 dark:text-emerald-200">
-                          <Store className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                          <p className="leading-relaxed">
-                            Pesanan disiapkan di{' '}
-                            <strong>{settings?.store_name || 'Reefite'}</strong>. Gratis ongkir
-                            (Rp 0) dan dapat langsung diambil setelah status pesanan{' '}
-                            <strong>Siap Diambil</strong>.
-                          </p>
+                          </div>
+                          <p className="text-center text-[11px] text-slate-500 dark:text-slate-400">Klik atau geser pin ke rumahmu</p>
                         </div>
                       )}
                     </div>
-          </Section>
+                  ) : (
+                    <p className="flex gap-2.5 rounded-xl bg-teal-500/10 p-3 text-xs leading-relaxed">
+                      <Store className="size-4 shrink-0 text-teal-600 dark:text-teal-400" />
+                      Ambil pesananmu di {settings?.store_name || 'Reefite'} setelah statusnya Siap Diambil. Bebas ongkir.
+                    </p>
+                  )}
+                </div>
+              )}
 
-          <Section title="Pembayaran" summary={payment === 'cod' ? 'Bayar di tempat (COD)' : `${providerName}, ${proofUrl ? 'bukti sudah diunggah' : 'bukti belum diunggah'}`} icon={Wallet} open={step === 'payment'} done={paymentDone} onOpen={() => setStep('payment')}>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(
-                        [
-                          { key: 'bank_transfer' as const, label: 'Transfer', icon: Building2, disabled: false },
-                          { key: 'qris' as const, label: 'QRIS', icon: QrCode, disabled: false },
-                          {
-                            key: 'cod' as const,
-                            label: 'COD',
-                            icon: Banknote,
-                            disabled: !shippingEstimate.cod_allowed,
-                          },
-                        ] as const
-                      ).map(({ key, label, icon: Icon, disabled }) => {
-                        const active = payment === key;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => {
-                              setPayment(key);
-                              if (key === 'bank_transfer' && !['seabank', 'jago'].includes(provider)) {
-                                setProvider('seabank');
-                              }
-                              if (key === 'qris' && !['dana', 'gopay'].includes(provider)) {
-                                setProvider('dana');
-                              }
-                            }}
-                            className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border py-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 sm:flex-row sm:gap-2 sm:text-[13px] ${
-                              active
-                                ? 'border-[#F5C242] bg-[#F5C242] text-[#141A21]'
-                                : 'border-black/[0.08] bg-[#F7F8FA] text-slate-600 hover:border-black/[0.18] dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-300'
-                            }`}
-                          >
-                            <Icon className="size-4" />
-                            <span>{label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+              {step === 'payment' && (
+                <div className="space-y-2">
+                  {([
+                    ['bank_transfer', 'Transfer bank', 'SeaBank atau Bank Jago', Building2],
+                    ['qris', 'QRIS', 'Scan pakai DANA atau GoPay', QrCode],
+                    ['cod', 'Bayar di tempat (COD)', shippingEstimate.cod_allowed ? 'Tunai saat pesanan diterima' : `Maks. ${settings?.cod_max_km ?? 3} km dan ${formatRupiah(settings?.cod_max_amount ?? 300000)}`, Banknote],
+                  ] as const).map(([key, label, desc, Icon]) => (
+                    <div key={key} className="rounded-xl bg-[#F7F8FA] dark:bg-[#171F28]">
+                      <button
+                        type="button"
+                        disabled={key === 'cod' && !shippingEstimate.cod_allowed}
+                        aria-expanded={payment === key}
+                        onClick={() => {
+                          setPayment(key);
+                          if (key === 'bank_transfer' && !['seabank', 'jago'].includes(provider)) setProvider('seabank');
+                          if (key === 'qris' && !['dana', 'gopay'].includes(provider)) setProvider('dana');
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-3 p-3 text-left disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        <Icon className="size-5 shrink-0" />
+                        <span className="flex-1">
+                          <span className="block text-sm font-bold">{label}</span>
+                          <span className="block text-xs text-slate-500 dark:text-slate-400">{desc}</span>
+                        </span>
+                        {radio(payment === key)}
+                      </button>
 
-                    <div className="mt-3.5">
-                      <AnimatePresence mode="wait" initial={false}>
-                        {payment === 'bank_transfer' && (
-                          <motion.div
-                            key="pay-bank"
-                            initial={{ opacity: 0, y: 6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -4 }}
-                            transition={{ duration: 0.16, ease: EASE_OUT }}
-                            className="space-y-3 rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3.5 dark:border-white/[0.08] dark:bg-[#171F28]"
-                          >
-                            <div className="grid grid-cols-2 gap-2">
-                              {(['seabank', 'jago'] as PaymentProvider[]).map((bank) => (
-                                <button
-                                  key={bank}
-                                  type="button"
-                                  onClick={() => setProvider(bank)}
-                                  className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-left text-xs font-semibold transition ${
-                                    provider === bank
-                                      ? 'border-[#F5C242] bg-white text-[#141A21] dark:bg-[#0F1419] dark:text-white'
-                                      : 'border-black/[0.06] bg-white/60 text-slate-500 hover:text-[#141A21] dark:border-white/[0.06] dark:bg-[#0F1419]/60 dark:text-slate-400'
-                                  }`}
-                                >
-                                  <BankLogo provider={bank} />
-                                  <span>{bank === 'seabank' ? 'SeaBank' : 'Bank Jago'}</span>
-                                </button>
-                              ))}
+                      {payment === key && key === 'bank_transfer' && (
+                        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="space-y-1 px-2 pb-2">
+                          {providerRow('seabank', 'SeaBank')}
+                          {providerRow('jago', 'Bank Jago')}
+                          {activeAccountNumber ? (
+                            <div className="flex items-center gap-2 px-2.5 pt-1">
+                              <div className="min-w-0 flex-1">
+                                <p className="font-mono text-sm font-bold tracking-wide">{activeAccountNumber}</p>
+                                {activeAccountName && <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">a.n. {activeAccountName}</p>}
+                              </div>
+                              <button type="button" onClick={() => void copyAccountNumber(activeAccountNumber)} className="flex cursor-pointer items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold dark:bg-[#0F1419]">
+                                {copiedRek ? <Check className="size-3.5 text-teal-500" /> : <Copy className="size-3.5" />}
+                                {copiedRek ? 'Disalin' : 'Salin'}
+                              </button>
                             </div>
-
-                            <div className="rounded-xl border border-black/[0.06] bg-white p-3 text-xs dark:border-white/[0.08] dark:bg-[#0F1419]">
-                              <p className="text-slate-500 dark:text-slate-400">
-                                Nomor Rekening{' '}
-                                <strong className="text-[#141A21] dark:text-white">
-                                  {provider === 'seabank' ? 'SeaBank' : 'Bank Jago'}
-                                </strong>
-                              </p>
-                              {activeAccountNumber ? (
-                                <>
-                                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                                    <span className="font-mono text-base font-bold tracking-wider text-[#B8890D] dark:text-[#F5C242]">
-                                      {activeAccountNumber}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => void copyAccountNumber(activeAccountNumber)}
-                                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-black/[0.1] px-3 py-1 text-[11px] font-semibold text-[#141A21] transition hover:bg-black/[0.04] dark:border-white/[0.14] dark:text-white dark:hover:bg-white/[0.08]"
-                                    >
-                                      {copiedRek ? (
-                                        <Check className="size-3.5 text-emerald-600" />
-                                      ) : (
-                                        <Copy className="size-3.5" />
-                                      )}
-                                      {copiedRek ? 'Disalin' : 'Salin'}
-                                    </button>
-                                  </div>
-                                  {activeAccountName && (
-                                    <p className="mt-1 text-slate-500 dark:text-slate-400">
-                                      a.n.{' '}
-                                      <strong className="text-[#141A21] dark:text-slate-200">
-                                        {activeAccountName}
-                                      </strong>
-                                    </p>
-                                  )}
-                                </>
-                              ) : (
-                                <p className="mt-1 text-amber-600 dark:text-amber-400">
-                                  Nomor rekening belum diatur oleh admin.
-                                </p>
-                              )}
-                            </div>
-                          </motion.div>
-                        )}
-
-                        {payment === 'qris' && (
-                          <motion.div
-                            key="pay-qris"
-                            initial={{ opacity: 0, y: 6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -4 }}
-                            transition={{ duration: 0.16, ease: EASE_OUT }}
-                            className="space-y-3 rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3.5 dark:border-white/[0.08] dark:bg-[#171F28]"
-                          >
-                            <div className="grid grid-cols-2 gap-2">
-                              {(['dana', 'gopay'] as PaymentProvider[]).map((ewallet) => (
-                                <button
-                                  key={ewallet}
-                                  type="button"
-                                  onClick={() => setProvider(ewallet)}
-                                  className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-left text-xs font-semibold transition ${
-                                    provider === ewallet
-                                      ? 'border-[#F5C242] bg-white text-[#141A21] dark:bg-[#0F1419] dark:text-white'
-                                      : 'border-black/[0.06] bg-white/60 text-slate-500 hover:text-[#141A21] dark:border-white/[0.06] dark:bg-[#0F1419]/60 dark:text-slate-400'
-                                  }`}
-                                >
-                                  <BankLogo provider={ewallet} />
-                                  <span>{ewallet === 'dana' ? 'DANA' : 'GoPay'}</span>
-                                </button>
-                              ))}
-                            </div>
-
-                            <div className="flex flex-col items-center rounded-xl border border-black/[0.06] bg-white p-3.5 text-center text-neutral-900">
-                              {activeQrUrl ? (
-                                <>
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={activeQrUrl}
-                                    alt={`QRIS ${provider}`}
-                                    className="h-44 w-44 object-contain"
-                                  />
-                                  <a
-                                    href={activeQrUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    download={`qris-${provider}.png`}
-                                    className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-neutral-300 px-3.5 py-1.5 text-xs font-semibold text-neutral-800 transition hover:bg-neutral-100"
-                                  >
-                                    <Download className="size-3.5" />
-                                    Simpan Barcode {provider === 'dana' ? 'DANA' : 'GoPay'}
-                                  </a>
-                                </>
-                              ) : (
-                                <p className="py-5 text-xs text-amber-700">
-                                  Barcode {provider === 'dana' ? 'DANA' : 'GoPay'} belum diunggah
-                                  oleh admin.
-                                </p>
-                              )}
-                            </div>
-                          </motion.div>
-                        )}
-
-                        {payment === 'cod' && (
-                          <motion.div
-                            key="pay-cod"
-                            initial={{ opacity: 0, y: 6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -4 }}
-                            transition={{ duration: 0.16, ease: EASE_OUT }}
-                            className="rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3.5 text-xs text-slate-600 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-300"
-                          >
-                            {shippingEstimate.cod_allowed ? (
-                              <p className="leading-relaxed">
-                                Bayar tunai langsung saat pesanan sampai atau ketika diambil di
-                                warung. Siapkan uang pas bila memungkinkan.
-                              </p>
-                            ) : (
-                              <p className="text-rose-600 dark:text-rose-400">
-                                COD tidak tersedia (maks. {settings?.cod_max_km ?? 3} km & maks.{' '}
-                                {formatRupiah(settings?.cod_max_amount ?? 300000)}).
-                              </p>
-                            )}
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-
-                    {/* Upload Bukti Pembayaran (Hanya untuk Transfer & QRIS) */}
-                    {(payment === 'bank_transfer' || payment === 'qris') && (
-                      <div className="mt-3.5 space-y-2 rounded-2xl border border-dashed border-[#B8890D]/40 bg-[#FBF7EB]/60 p-3.5 text-xs dark:border-[#F5C242]/35 dark:bg-[#1A2018]/60">
-                        <p className="font-semibold text-[#141A21] dark:text-white">
-                          Upload Bukti Pembayaran *
-                        </p>
-                        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-black/[0.08] bg-white px-3 py-2.5 font-semibold text-[#141A21] transition hover:bg-black/[0.03] dark:border-white/[0.1] dark:bg-[#0F1419] dark:text-white dark:hover:bg-white/[0.05]">
-                          {uploadingProof ? (
-                            <Loader2 className="size-4 animate-spin text-[#B8890D] dark:text-[#F5C242]" />
                           ) : (
-                            <Upload className="size-4 text-[#B8890D] dark:text-[#F5C242]" />
+                            <p className="px-2.5 text-xs text-amber-600">Nomor rekening belum diatur admin.</p>
                           )}
-                          <span>
-                            {uploadingProof
-                              ? 'Mengunggah foto…'
-                              : proofUrl
-                                ? 'Ganti Foto Bukti Bayar'
-                                : 'Pilih Foto / Screenshot Bukti'}
-                          </span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            disabled={uploadingProof}
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) void handleUploadProof(file);
-                            }}
-                          />
-                        </label>
-                        {proofUrl && (
-                          <div className="overflow-hidden rounded-xl border border-black/[0.08] bg-white dark:border-white/[0.1] dark:bg-[#0F1419]">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={proofUrl}
-                              alt="Bukti pembayaran"
-                              className="h-32 w-full object-contain p-1"
-                            />
-                          </div>
-                        )}
-                      </div>
-                    )}
+                        </motion.div>
+                      )}
 
+                      {payment === key && key === 'qris' && (
+                        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-3 px-2 pb-3 sm:flex-row">
+                          <div className="w-full flex-1 space-y-1">
+                            {providerRow('dana', 'DANA')}
+                            {providerRow('gopay', 'GoPay')}
+                          </div>
+                          {activeQrUrl ? (
+                            <button type="button" onClick={() => openPreview(activeQrUrl, `QRIS ${providerName}`)} className="shrink-0 cursor-zoom-in rounded-xl bg-white p-2 text-center text-neutral-800 transition active:scale-95">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={activeQrUrl} alt={`QRIS ${providerName}`} className="aspect-square w-40 object-contain" />
+                              <span className="text-[11px] font-semibold">Ketuk untuk perbesar</span>
+                            </button>
+                          ) : (
+                            <p className="grid aspect-square w-40 place-items-center rounded-xl bg-white p-3 text-center text-xs text-amber-700">QRIS belum diunggah admin</p>
+                          )}
+                        </motion.div>
+                      )}
+                    </div>
+                  ))}
+
+                  {payment !== 'cod' && (
+                    <div className="flex items-center gap-3 rounded-xl bg-[#F7F8FA] p-2.5 dark:bg-[#171F28]">
+                      {proofUrl && (
+                        <button type="button" onClick={() => openPreview(proofUrl, 'Bukti pembayaran')} aria-label="Lihat bukti pembayaran" className="size-14 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-white">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={proofUrl} alt="Bukti pembayaran" className="size-full object-cover" />
+                        </button>
+                      )}
+                      <p className="min-w-0 flex-1 text-xs font-semibold">{proofUrl ? 'Bukti terunggah' : 'Bukti pembayaran (wajib)'}</p>
+                      <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#141A21] px-3 py-2 text-xs font-semibold text-white dark:bg-white dark:text-[#141A21]">
+                        {uploadingProof ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+                        {uploadingProof ? 'Mengunggah…' : proofUrl ? 'Ganti' : 'Pilih foto'}
+                        <input type="file" accept="image/*" className="sr-only" disabled={uploadingProof} onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void handleUploadProof(file);
+                          e.target.value = '';
+                        }} />
+                      </label>
+                    </div>
+                  )}
                     {/* Catatan Pesanan */}
                     <div className="mt-4">
                       <label
@@ -1046,25 +822,44 @@ export function CartView() {
                         placeholder="Contoh: titip di teras rumah, jangan pakai plastik…"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
-                        className="w-full rounded-xl border border-black/[0.08] bg-[#F7F8FA] px-3 py-2 text-sm text-[#141A21] outline-none transition placeholder:text-slate-400 focus:border-[#F5C242] focus:bg-white dark:border-white/[0.08] dark:bg-[#171F28] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#0F1419]"
+                        className="w-full rounded-xl border border-black/[0.08] bg-[#F7F8FA] px-3 py-2 text-sm text-[#141A21] outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:bg-white dark:border-white/[0.08] dark:bg-[#171F28] dark:text-white dark:placeholder:text-slate-500 dark:focus:bg-[#0F1419]"
                       />
                     </div>
-          </Section>
+                </div>
+              )}
+            </motion.div>
+          </div>
         </div>
 
-        <aside className="lg:sticky lg:top-24 lg:col-span-5 xl:col-span-4">
-          <div className="space-y-4 rounded-t-2xl bg-white p-4 dark:bg-[#171F28] sm:p-5">
-            <h2 className="flex items-center gap-2 font-display text-base font-bold text-[#141A21] dark:text-white">
-              <ReceiptText className="size-5 text-[#B8890D] dark:text-[#F5C242]" /> Struk belanja
-            </h2>
-            <ul className="max-h-32 space-y-1 overflow-y-auto font-mono text-xs text-slate-600 dark:text-slate-300">
-              {items.map((item) => (
-                <li key={item.id} className="flex justify-between gap-3">
-                  <span className="truncate">{item.quantity}x {item.product.name}</span>
-                  <span className="shrink-0 tabular-nums">{formatRupiah(item.quantity * Number(item.product.price))}</span>
-                </li>
-              ))}
-            </ul>
+        <aside className="flex flex-col gap-3 text-[#141A21] dark:text-white lg:col-span-5 lg:min-h-[35rem] xl:col-span-4">
+          <div className="flex flex-1 flex-col drop-shadow-md">
+            {zigzag(135, 'top')}
+            <div className="flex flex-1 flex-col bg-white px-5 py-3 font-mono text-xs text-neutral-900">
+              <p className="text-center text-base font-bold uppercase tracking-widest">{settings?.store_name || 'Reefite'}</p>
+              <p className="text-center text-[11px] text-neutral-500">{new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+              {dash}
+              <ul className="max-h-32 space-y-1.5 overflow-y-auto">
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <p className="truncate uppercase">{item.product.name}</p>
+                    {row(`${item.quantity} x ${formatRupiah(item.product.price)}`, formatRupiah(item.quantity * Number(item.product.price)), 'text-neutral-600')}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-auto">
+                {dash}
+                {row('Subtotal', formatRupiah(total))}
+                {row('Ongkir', shippingFee === 0 ? 'Gratis' : formatRupiah(shippingFee))}
+                {appliedPromo && row(`Diskon ${appliedPromo.code}`, `-${formatRupiah(appliedPromo.discount_amount)}`)}
+                {dash}
+                <motion.div key={finalTotal} initial={{ scale: 1.06 }} animate={{ scale: 1 }}>{row('TOTAL', formatRupiah(finalTotal), 'text-base font-bold')}</motion.div>
+                {row('Metode', payment === 'cod' ? 'COD' : payment === 'qris' ? `QRIS ${providerName}` : `${providerName}`, 'mt-1 text-neutral-600')}
+                <div aria-hidden="true" className="mx-auto mt-3 h-8 w-44 bg-[repeating-linear-gradient(90deg,#171717_0_2px,#0000_2px_4px,#171717_4px_5px,#0000_5px_8px,#171717_8px_11px,#0000_11px_13px)]" />
+                <p className="mt-1.5 text-center text-[11px]">Terima kasih sudah belanja</p>
+              </div>
+            </div>
+            {zigzag(-45, 'bottom')}
+          </div>
             {/* Kode Promo */}
             <div className="rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3 dark:border-white/[0.08] dark:bg-[#171F28]">
               <label
@@ -1099,7 +894,7 @@ export function CartView() {
                     placeholder="Masukkan kode…"
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                    className="w-full min-w-0 rounded-xl border border-black/[0.08] bg-white px-3 py-2 font-mono text-xs uppercase text-[#141A21] outline-none transition focus:border-[#F5C242] dark:border-white/[0.08] dark:bg-[#0F1419] dark:text-white"
+                    className="w-full min-w-0 rounded-xl border border-black/[0.08] bg-white px-3 py-2 font-mono text-xs uppercase text-[#141A21] outline-none transition focus:border-teal-500 dark:border-white/[0.08] dark:bg-[#0F1419] dark:text-white"
                   />
                   <button
                     type="button"
@@ -1119,7 +914,7 @@ export function CartView() {
                       key={c.id}
                       type="button"
                       onClick={() => void applyCoupon(c.code)}
-                      className="cursor-pointer rounded-full border border-[#B8890D]/30 bg-white px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#B8890D] transition hover:bg-[#F5C242] hover:text-[#141A21] dark:border-[#F5C242]/30 dark:bg-[#0F1419] dark:text-[#F5C242]"
+                      className="cursor-pointer rounded-full border border-black/10 bg-white px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#B8890D] transition hover:bg-[#F5C242] hover:text-[#141A21] dark:border-white/10 dark:bg-[#0F1419] dark:text-[#F5C242]"
                     >
                       {c.code}
                     </button>
@@ -1127,44 +922,21 @@ export function CartView() {
                 </div>
               )}
             </div>
-            {/* Rincian Angka */}
-            <div className="space-y-2 border-t border-dashed border-black/[0.1] pt-3.5 text-sm dark:border-white/[0.12]">
-              <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                <span>Subtotal ({totalQty} barang)</span>
-                <span className="font-mono font-medium tabular-nums text-[#141A21] dark:text-slate-200">
-                  {formatRupiah(total)}
-                </span>
-              </div>
-              <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                <span>Ongkos Kirim</span>
-                <span className="font-mono font-medium tabular-nums text-[#141A21] dark:text-slate-200">
-                  {shippingFee === 0 ? 'Gratis' : formatRupiah(shippingFee)}
-                </span>
-              </div>
-              {appliedPromo && (
-                <div className="flex justify-between text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                  <span>Diskon ({appliedPromo.code})</span>
-                  <span className="font-mono tabular-nums">
-                    -{formatRupiah(appliedPromo.discount_amount)}
-                  </span>
-                </div>
-              )}
-              <div className="flex items-baseline justify-between border-t border-black/[0.06] pt-3 dark:border-white/[0.08]">
-                <span className="text-sm font-semibold text-[#141A21] dark:text-white">
-                  Total Bayar
-                </span>
-                <motion.span key={finalTotal} initial={{ scale: 1.12 }} animate={{ scale: 1 }} className="font-mono text-xl font-bold tabular-nums text-[#B8890D] dark:text-[#F5C242]">
-                  {formatRupiah(finalTotal)}
-                </motion.span>
-              </div>
-            </div>
-            {ctaButton('hidden w-full lg:flex')}
-            <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              <ShieldCheck className="size-3.5 text-teal-600 dark:text-teal-400" /> Cek lagi pesananmu sebelum dikirim
-            </p>
-          </div>
-          <div aria-hidden="true" className="h-3 bg-white [mask:conic-gradient(from_-45deg_at_bottom,#0000,#000_1deg_89deg,#0000_90deg)_50%/16px_100%] dark:bg-[#171F28]" />
+          {ctaButton('hidden w-full shrink-0 lg:flex')}
         </aside>
+
+        <dialog ref={viewerRef} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }} className="m-auto w-[min(92vw,24rem)] rounded-2xl bg-white text-neutral-900 backdrop:bg-black/75">
+          <div className="p-3">
+            {preview && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview.src} alt={preview.alt} className="max-h-[70vh] w-full object-contain" />
+            )}
+            <div className="mt-3 flex gap-2 text-sm font-semibold">
+              <a href={preview?.src} target="_blank" rel="noopener noreferrer" download className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-neutral-100 py-2"><Download className="size-4" /> Simpan</a>
+              <button type="button" onClick={() => viewerRef.current?.close()} className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-900 py-2 text-white"><X className="size-4" /> Tutup</button>
+            </div>
+          </div>
+        </dialog>
 
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.08] bg-white px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/[0.1] dark:bg-[#0F1419] lg:hidden">
           <div className="mx-auto flex max-w-lg items-center gap-3">
