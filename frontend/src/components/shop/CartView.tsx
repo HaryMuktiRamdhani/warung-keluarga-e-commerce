@@ -92,6 +92,7 @@ export function CartView() {
   const mountedRef = useRef(true);
   const viewerRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const [ordered, setOrdered] = useState(false);
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
 
   const [step, setStep] = useState<CartStep>('items');
@@ -379,6 +380,8 @@ export function CartView() {
           promo_code: appliedPromo?.code ?? null,
         }),
       });
+      setOrdered(true);
+      await new Promise((resolve) => setTimeout(resolve, 900));
       clearLocal();
       toast.success('Pesanan berhasil dibuat!');
       router.push(`/orders?success=${order.id}`);
@@ -493,7 +496,7 @@ export function CartView() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="grid gap-4 pb-12 lg:grid-cols-12 lg:gap-6 lg:pb-0">
+      <div className="-mb-28 grid gap-4 lg:mb-0 lg:grid-cols-12 lg:gap-6">
         <div ref={panelRef} className="relative order-2 min-w-0 scroll-mt-24 lg:order-none lg:col-span-7 xl:col-span-8">
           <div className="flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-[#141B22] lg:absolute lg:inset-0">
             <nav aria-label="Langkah checkout" className="grid shrink-0 grid-cols-3 gap-1 p-2">
@@ -501,14 +504,14 @@ export function CartView() {
                 <button key={key} type="button" onClick={() => setStep(key)} aria-current={step === key ? 'step' : undefined} className={`relative min-w-0 cursor-pointer rounded-xl px-2 py-2.5 ${step === key ? 'text-[#141A21]' : 'text-slate-500 dark:text-slate-400'}`}>
                   {step === key && <motion.span layoutId="step-bg" className="absolute inset-0 rounded-xl bg-[#F5C242]" />}
                   <span className="relative flex flex-col items-center gap-1 sm:flex-row sm:justify-center sm:gap-2.5">
-                    {done && step !== key && key !== 'items' ? <Check className="size-5 shrink-0 text-teal-500" /> : <Icon className="size-5 shrink-0" />}
+                    {(key === 'items' ? step !== 'items' : key === 'delivery' ? step === 'payment' && done : ordered) ? <Check className={`size-5 shrink-0 ${step === key ? '' : 'text-teal-500'}`} /> : <Icon className="size-5 shrink-0" />}
                     <span className="text-xs font-bold sm:text-sm">{label}</span>
                   </span>
                 </button>
               ))}
             </nav>
 
-            <motion.div key={step} initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 text-[#141A21] dark:text-white ${step === 'items' ? 'max-h-[28rem] lg:max-h-none' : ''}`}>
+            <motion.div key={step} data-lenis-prevent initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} className="max-h-[26rem] min-h-0 flex-none touch-pan-y overflow-y-auto p-2 text-[#141A21] dark:text-white lg:max-h-none lg:flex-1 lg:overscroll-contain lg:p-4">
               {step === 'items' && (
                 <>
             <ul className={`grid gap-3 ${items.length > 1 ? 'xl:grid-cols-2' : ''}`}>
@@ -825,13 +828,13 @@ export function CartView() {
         </div>
 
         <aside className="contents text-[#141A21] dark:text-white lg:col-span-5 lg:flex lg:min-h-[35rem] lg:flex-col lg:gap-3 xl:col-span-4">
-          <div className="order-1 flex flex-1 flex-col drop-shadow-md lg:order-none">
+          <div className="order-1 mx-2 flex flex-1 flex-col drop-shadow-md lg:order-none lg:mx-0">
             {zigzag(135, 'top')}
-            <div className="flex flex-1 flex-col bg-white px-5 py-3 font-mono text-xs text-neutral-900">
+            <div className="flex flex-1 flex-col bg-white px-4 py-3 lg:px-5 font-mono text-xs text-neutral-900">
               <p className="text-center text-base font-bold tracking-widest">Reefite</p>
               <p className="text-center text-[11px] text-neutral-500">{new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>
               {dash}
-              <ul className="max-h-24 space-y-1.5 overflow-y-auto lg:max-h-32">
+              <ul data-lenis-prevent className="max-h-36 space-y-1.5 overflow-y-auto lg:max-h-32">
                 {items.map((item) => (
                   <li key={item.id}>
                     <p className="truncate uppercase">{item.product.name}</p>
@@ -853,7 +856,7 @@ export function CartView() {
             </div>
             {zigzag(-45, 'bottom')}
           </div>
-          <div className="order-3 lg:order-none">
+          <div className={`order-3 mx-2 lg:order-none lg:mx-0 ${step === 'payment' ? '' : 'hidden lg:block'}`}>
             {/* Kode Promo */}
             <div className="rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3 dark:border-white/[0.08] dark:bg-[#171F28]">
               <label
