@@ -487,9 +487,9 @@ export function CartView() {
 
   const zigzag = (deg: number, at: string) => {
     const mask = `conic-gradient(from ${deg}deg at ${at},#0000,#000 1deg 89deg,#0000 90deg) 50%/14px 100%`;
-    return <div aria-hidden="true" className="h-2.5 bg-white" style={{ mask, WebkitMask: mask }} />;
+    return <div aria-hidden="true" className="h-2.5 bg-white dark:bg-black" style={{ mask, WebkitMask: mask }} />;
   };
-  const dash = <div className="my-2.5 border-t border-dashed border-neutral-400" />;
+  const dash = <div className="my-2.5 border-t border-dashed border-neutral-400 dark:border-neutral-600" />;
   const row = (label: string, value: string, extra = '') => (
     <div className={`flex justify-between gap-3 ${extra}`}><span>{label}</span><span className="tabular-nums">{value}</span></div>
   );
@@ -830,15 +830,15 @@ export function CartView() {
         <aside className="contents text-[#141A21] dark:text-white lg:col-span-5 lg:flex lg:min-h-[35rem] lg:flex-col lg:gap-3 xl:col-span-4">
           <div className="order-1 mx-2 flex flex-1 flex-col drop-shadow-md lg:order-none lg:mx-0">
             {zigzag(135, 'top')}
-            <div className="flex flex-1 flex-col bg-white px-4 py-3 lg:px-5 font-mono text-xs text-neutral-900">
+            <div className="flex flex-1 flex-col bg-white px-4 py-3 lg:px-5 font-mono text-xs text-neutral-900 dark:bg-black dark:text-neutral-100">
               <p className="text-center text-base font-bold tracking-widest">Reefite</p>
-              <p className="text-center text-[11px] text-neutral-500">{new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+              <p className="text-center text-[11px] text-neutral-500 dark:text-neutral-400">{new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>
               {dash}
               <ul data-lenis-prevent className="max-h-36 space-y-1.5 overflow-y-auto lg:max-h-32">
                 {items.map((item) => (
                   <li key={item.id}>
                     <p className="truncate uppercase">{item.product.name}</p>
-                    {row(`${item.quantity} x ${formatRupiah(item.product.price)}`, formatRupiah(item.quantity * Number(item.product.price)), 'text-neutral-600')}
+                    {row(`${item.quantity} x ${formatRupiah(item.product.price)}`, formatRupiah(item.quantity * Number(item.product.price)), 'text-neutral-600 dark:text-neutral-400')}
                   </li>
                 ))}
               </ul>
@@ -849,8 +849,8 @@ export function CartView() {
                 {appliedPromo && row(`Diskon ${appliedPromo.code}`, `-${formatRupiah(appliedPromo.discount_amount)}`)}
                 {dash}
                 <motion.div key={finalTotal} initial={{ scale: 1.06 }} animate={{ scale: 1 }}>{row('TOTAL', formatRupiah(finalTotal), 'text-base font-bold')}</motion.div>
-                {row('Metode', payment === 'cod' ? 'COD' : payment === 'qris' ? `QRIS ${providerName}` : `${providerName}`, 'mt-1 text-neutral-600')}
-                <div aria-hidden="true" className="mx-auto mt-3 h-6 w-44 lg:h-8 bg-[repeating-linear-gradient(90deg,#171717_0_2px,#0000_2px_4px,#171717_4px_5px,#0000_5px_8px,#171717_8px_11px,#0000_11px_13px)]" />
+                {row('Metode', payment === 'cod' ? 'COD' : payment === 'qris' ? `QRIS ${providerName}` : `${providerName}`, 'mt-1 text-neutral-600 dark:text-neutral-400')}
+                <div aria-hidden="true" className="mx-auto mt-3 h-6 w-44 lg:h-8 bg-[repeating-linear-gradient(90deg,currentColor_0_2px,#0000_2px_4px,currentColor_4px_5px,#0000_5px_8px,currentColor_8px_11px,#0000_11px_13px)]" />
                 <p className="mt-1.5 text-center text-[11px]">Terima kasih sudah belanja</p>
               </div>
             </div>
