@@ -93,7 +93,7 @@ export function CartView() {
   const viewerRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [ordered, setOrdered] = useState(false);
-  const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
+  const [preview, setPreview] = useState<{ src: string; alt: string; canSave: boolean } | null>(null);
 
   const [step, setStep] = useState<CartStep>('items');
   const [settings, setSettings] = useState<StoreSettings | null>(null);
@@ -462,8 +462,28 @@ export function CartView() {
 
   const qtyButton = 'grid size-9 cursor-pointer place-items-center rounded-lg transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-35';
 
-  function openPreview(src: string, alt: string) {
-    setPreview({ src, alt });
+  // Unduh lewat blob: atribut download diabaikan browser untuk URL beda domain.
+  async function downloadImage(src: string, name: string) {
+    try {
+      const res = await fetch(src);
+      if (!res.ok) throw new Error('unduh gagal');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const ext = (blob.type.split('/')[1] || 'png').split('+')[0].replace('jpeg', 'jpg');
+      link.href = url;
+      link.download = `${name.replace(/\s+/g, '-')}.${ext}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error('Gagal mengunduh gambar. Coba lagi.');
+    }
+  }
+
+  function openPreview(src: string, alt: string, canSave = false) {
+    setPreview({ src, alt, canSave });
     viewerRef.current?.showModal();
   }
 
@@ -487,7 +507,7 @@ export function CartView() {
 
   const zigzag = (deg: number, at: string) => {
     const mask = `conic-gradient(from ${deg}deg at ${at},#0000,#000 1deg 89deg,#0000 90deg) 50%/14px 100%`;
-    return <div aria-hidden="true" className="h-2.5 bg-white dark:bg-black" style={{ mask, WebkitMask: mask }} />;
+    return <div aria-hidden="true" className="h-2.5 bg-white dark:bg-[#171F28]" style={{ mask, WebkitMask: mask }} />;
   };
   const dash = <div className="my-2.5 border-t border-dashed border-neutral-400 dark:border-neutral-600" />;
   const row = (label: string, value: string, extra = '') => (
@@ -770,7 +790,7 @@ export function CartView() {
                             {providerRow('gopay', 'GoPay')}
                           </div>
                           {activeQrUrl ? (
-                            <button type="button" onClick={() => openPreview(activeQrUrl, `QRIS ${providerName}`)} className="shrink-0 cursor-zoom-in rounded-xl bg-white p-2 text-center text-neutral-800 transition active:scale-95">
+                            <button type="button" onClick={() => openPreview(activeQrUrl, `QRIS ${providerName}`, true)} className="shrink-0 cursor-zoom-in rounded-xl bg-white p-2 text-center text-neutral-800 transition active:scale-95">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img src={activeQrUrl} alt={`QRIS ${providerName}`} className="aspect-square w-40 object-contain" />
                               <span className="text-[11px] font-semibold">Ketuk untuk perbesar</span>
@@ -830,7 +850,7 @@ export function CartView() {
         <aside className="contents text-[#141A21] dark:text-white lg:col-span-5 lg:flex lg:min-h-[35rem] lg:flex-col lg:gap-3 xl:col-span-4">
           <div className="order-1 mx-2 flex flex-1 flex-col drop-shadow-md lg:order-none lg:mx-0">
             {zigzag(135, 'top')}
-            <div className="flex flex-1 flex-col bg-white px-4 py-3 lg:px-5 font-mono text-xs text-neutral-900 dark:bg-black dark:text-neutral-100">
+            <div className="flex flex-1 flex-col bg-white px-4 py-3 lg:px-5 font-mono text-xs text-neutral-900 dark:bg-[#171F28] dark:text-neutral-100">
               <p className="text-center text-base font-bold tracking-widest">Reefite</p>
               <p className="text-center text-[11px] text-neutral-500 dark:text-neutral-400">{new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>
               {dash}
@@ -930,7 +950,9 @@ export function CartView() {
               <img src={preview.src} alt={preview.alt} className="max-h-[70vh] w-full object-contain" />
             )}
             <div className="mt-3 flex gap-2 text-sm font-semibold">
-              <a href={preview?.src} target="_blank" rel="noopener noreferrer" download className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-neutral-100 py-2"><Download className="size-4" /> Simpan</a>
+              {preview?.canSave && (
+                <button type="button" onClick={() => void downloadImage(preview.src, preview.alt)} className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-100 py-2"><Download className="size-4" /> Simpan</button>
+              )}
               <button type="button" onClick={() => viewerRef.current?.close()} className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-900 py-2 text-white"><X className="size-4" /> Tutup</button>
             </div>
           </div>
