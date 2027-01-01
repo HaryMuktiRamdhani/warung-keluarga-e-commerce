@@ -22,6 +22,7 @@ import {
   QrCode,
   ShoppingBag,
   ShoppingBasket,
+  ShoppingCart,
   Store,
   Tag,
   Trash2,
@@ -90,6 +91,7 @@ export function CartView() {
   const router = useRouter();
   const mountedRef = useRef(true);
   const viewerRef = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
 
   const [step, setStep] = useState<CartStep>('items');
@@ -438,6 +440,7 @@ export function CartView() {
   const deliveryDone = deliveryMethod === 'pickup' || (address.trim().length >= 10 && shippingEstimate.allowed);
   const paymentDone = payment === 'cod' || Boolean(proofUrl);
   const providerName = { seabank: 'SeaBank', jago: 'Bank Jago', dana: 'DANA', gopay: 'GoPay' }[provider as 'seabank' | 'jago' | 'dana' | 'gopay'];
+  const itemCount = items.reduce((n, item) => n + item.quantity, 0);
   const cta =
     step === 'items'
       ? { label: 'Lanjut ke pengiriman', run: () => setStep('delivery') }
@@ -446,10 +449,10 @@ export function CartView() {
         : { label: 'Buat pesanan', run: () => void handleCheckout() };
   const ctaDisabled = step === 'payment' && (submitting || !shippingEstimate.allowed);
 
-  const ctaButton = (extra: string, label = cta.label) => (
+  const ctaButton = (extra: string) => (
     <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={cta.run} disabled={ctaDisabled} className={`group flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F5C242] text-sm font-bold text-[#141A21] transition-colors hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-55 ${extra}`}>
       {submitting && <Loader2 className="size-4 animate-spin" />}
-      {label}
+      {cta.label}
       <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
     </motion.button>
   );
@@ -491,7 +494,7 @@ export function CartView() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="grid gap-4 pb-12 lg:grid-cols-12 lg:gap-6 lg:pb-0">
-        <div className="relative min-w-0 lg:col-span-7 xl:col-span-8">
+        <div ref={panelRef} className="relative order-2 min-w-0 scroll-mt-24 lg:order-none lg:col-span-7 xl:col-span-8">
           <div className="flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-[#141B22] lg:absolute lg:inset-0">
             <nav aria-label="Langkah checkout" className="grid shrink-0 grid-cols-3 gap-1 p-2">
               {tabs.map(({ key, label, icon: Icon, done }) => (
@@ -515,7 +518,7 @@ export function CartView() {
                   const max = Number(p.stock) || 0;
                   return (
                     <motion.li key={item.id} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.92 }} className="flex gap-3 rounded-xl bg-[#F7F8FA] p-2.5 dark:bg-[#171F28]">
-                      <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-lg bg-white p-2">
+                      <div className="grid size-20 shrink-0 sm:size-24 place-items-center overflow-hidden rounded-lg bg-white p-2">
                         {p.image_url ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={p.image_url} alt={p.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
@@ -821,14 +824,14 @@ export function CartView() {
           </div>
         </div>
 
-        <aside className="flex flex-col gap-3 text-[#141A21] dark:text-white lg:col-span-5 lg:min-h-[35rem] xl:col-span-4">
-          <div className="flex flex-1 flex-col drop-shadow-md">
+        <aside className="contents text-[#141A21] dark:text-white lg:col-span-5 lg:flex lg:min-h-[35rem] lg:flex-col lg:gap-3 xl:col-span-4">
+          <div className="order-1 flex flex-1 flex-col drop-shadow-md lg:order-none">
             {zigzag(135, 'top')}
             <div className="flex flex-1 flex-col bg-white px-5 py-3 font-mono text-xs text-neutral-900">
               <p className="text-center text-base font-bold tracking-widest">Reefite</p>
               <p className="text-center text-[11px] text-neutral-500">{new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>
               {dash}
-              <ul className="max-h-32 space-y-1.5 overflow-y-auto">
+              <ul className="max-h-24 space-y-1.5 overflow-y-auto lg:max-h-32">
                 {items.map((item) => (
                   <li key={item.id}>
                     <p className="truncate uppercase">{item.product.name}</p>
@@ -844,12 +847,13 @@ export function CartView() {
                 {dash}
                 <motion.div key={finalTotal} initial={{ scale: 1.06 }} animate={{ scale: 1 }}>{row('TOTAL', formatRupiah(finalTotal), 'text-base font-bold')}</motion.div>
                 {row('Metode', payment === 'cod' ? 'COD' : payment === 'qris' ? `QRIS ${providerName}` : `${providerName}`, 'mt-1 text-neutral-600')}
-                <div aria-hidden="true" className="mx-auto mt-3 h-8 w-44 bg-[repeating-linear-gradient(90deg,#171717_0_2px,#0000_2px_4px,#171717_4px_5px,#0000_5px_8px,#171717_8px_11px,#0000_11px_13px)]" />
+                <div aria-hidden="true" className="mx-auto mt-3 h-6 w-44 lg:h-8 bg-[repeating-linear-gradient(90deg,#171717_0_2px,#0000_2px_4px,#171717_4px_5px,#0000_5px_8px,#171717_8px_11px,#0000_11px_13px)]" />
                 <p className="mt-1.5 text-center text-[11px]">Terima kasih sudah belanja</p>
               </div>
             </div>
             {zigzag(-45, 'bottom')}
           </div>
+          <div className="order-3 lg:order-none">
             {/* Kode Promo */}
             <div className="rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3 dark:border-white/[0.08] dark:bg-[#171F28]">
               <label
@@ -912,6 +916,7 @@ export function CartView() {
                 </div>
               )}
             </div>
+          </div>
           {ctaButton('hidden w-full shrink-0 lg:flex')}
         </aside>
 
@@ -928,14 +933,36 @@ export function CartView() {
           </div>
         </dialog>
 
-        <div className="fixed left-3 right-20 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 rounded-2xl border border-black/[0.08] bg-white p-2 pl-3 shadow-lg dark:border-white/[0.1] dark:bg-[#141B22] lg:hidden">
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 shrink-0">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Total bayar</p>
-              <motion.p key={finalTotal} initial={{ y: 6, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="text-base font-bold tabular-nums text-[#141A21] dark:text-white">{formatRupiah(finalTotal)}</motion.p>
+        <div className="pointer-events-none fixed inset-x-0 bottom-[max(92px,calc(76px+env(safe-area-inset-bottom)))] z-40 px-4 lg:hidden">
+          {/* Selama bar ini tampil, naikkan tombol WA & ke-atas milik FloatingShopDock (mobile saja). */}
+          <style>{`@media (max-width: 1023.98px) { .pointer-events-none.fixed a[aria-label^="Chat WhatsApp"], button[aria-label="Kembali ke atas"] { translate: 0 -70px; } }`}</style>
+          <motion.div initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 400, damping: 30 }} role="region" aria-label="Total belanja" className="pointer-events-auto flex items-center justify-between gap-3 rounded-full border border-black/[0.1] bg-white/95 p-2 pl-2.5 text-[#141A21] shadow-[0_14px_34px_-10px_rgba(20,26,33,0.18),0_2px_8px_-2px_rgba(20,26,33,0.08)] backdrop-blur-md dark:border-white/[0.14] dark:bg-[#19212C]/95 dark:text-white dark:shadow-[0_18px_50px_-14px_rgba(0,0,0,0.55)] sm:pl-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="relative grid size-10 shrink-0 place-items-center rounded-full bg-black/[0.05] dark:bg-white/10">
+                <ShoppingCart className="size-4.5" />
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#F5C242] px-1 font-mono text-[10px] font-bold leading-none tabular-nums text-[#141A21] ring-2 ring-white dark:ring-[#19212C]">
+                  {itemCount > 99 ? '99+' : itemCount}
+                </span>
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[11px] font-medium text-slate-600 dark:text-slate-300">{itemCount} barang di keranjang</p>
+                <p className="truncate font-mono text-sm font-bold leading-tight tabular-nums sm:text-[15px]">{formatRupiah(finalTotal)}</p>
+              </div>
             </div>
-            {ctaButton('min-w-0 flex-1 px-2', step === 'payment' ? 'Buat pesanan' : 'Lanjut')}
-          </div>
+            <button
+              type="button"
+              disabled={ctaDisabled}
+              onClick={() => {
+                cta.run();
+                panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[#F5C242] px-4 py-2.5 text-xs font-bold text-[#141A21] transition hover:bg-[#E8B32E] active:scale-[0.97] disabled:opacity-55 sm:px-5 sm:text-sm"
+            >
+              {submitting && <Loader2 className="size-4 animate-spin" />}
+              {step === 'payment' ? 'Buat pesanan' : 'Lanjut'}
+              <ArrowRight className="size-4" />
+            </button>
+          </motion.div>
         </div>
       </div>
     </MotionConfig>
