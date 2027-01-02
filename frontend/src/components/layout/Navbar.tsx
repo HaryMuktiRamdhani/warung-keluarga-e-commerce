@@ -131,26 +131,13 @@ interface OrderFallbackRow {
 const BRAND_NAME = "Reefite";
 const LOGO_SRC = "/reefite-icon.png";
 
-const GUEST_STATE_KEY = "reefite_guest_notif_state_v2";
 const USER_FALLBACK_PREFIX = "reefite_user_notif_state_v2_";
 const LEGACY_READ_PREFIX = "wmz_read_notifs_";
-const GUEST_INFO_KEY = "guest-info-login";
 
 const PROMO_CACHE_KEY = "reefite_promos_cache_v2";
 const PROMO_CACHE_TTL_MS = 5 * 60 * 1000;
 const REFRESH_THROTTLE_MS = 5000;
 let memoryPromoCache: { items: NotifEntry[]; ts: number } | null = null;
-
-const GUEST_ONLY_INFO: NotifEntry = {
-  key: GUEST_INFO_KEY,
-  type: "info",
-  title: "Masuk untuk Pantau Pesanan",
-  desc: "Daftar atau masuk agar status pesanan & promo tersimpan otomatis di akunmu.",
-  createdAt: null,
-  fallbackTime: "Info",
-  href: "/login",
-  sortTime: 0,
-};
 
 function getErrorCode(err: unknown): string {
   if (typeof err === "object" && err !== null && "code" in err) {
@@ -252,10 +239,9 @@ function readLegacyReadIds(storageKey: string): string[] {
   }
 }
 
-function mergeStateMaps(base: StateMap, incoming: StateMap, excludeKeys?: Set<string>): StateMap {
+function mergeStateMaps(base: StateMap, incoming: StateMap): StateMap {
   const next: StateMap = { ...base };
   for (const [key, val] of Object.entries(incoming)) {
-    if (excludeKeys?.has(key)) continue;
     const prev = next[key];
     next[key] = {
       read_at: prev?.read_at ?? val.read_at ?? null,
@@ -663,7 +649,7 @@ export function Navbar() {
   }, [userId]);
 
   useEffect(() => {
-    if (!prefs.notifPromos) {
+    if (!userId || !prefs.notifPromos) {
       setPromoNotifs([]);
       return;
     }
@@ -692,7 +678,7 @@ export function Navbar() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [prefs.notifPromos]);
+  }, [userId, prefs.notifPromos]);
 
   useEffect(() => {
     const epoch = ++sessionEpochRef.current;
@@ -752,64 +738,30 @@ export function Navbar() {
     };
 
     const run = async () => {
+      // Pengguna belum login: jangan tampilkan atau fetch notifikasi sama sekali
       if (!userId) {
         dbStateAvailableRef.current = false;
         dbNotifAvailableRef.current = false;
-
-        const now = new Date().toISOString();
-        let guestMap = readLocalStateMap(GUEST_STATE_KEY);
-        const legacyGuest = readLegacyReadIds(`${LEGACY_READ_PREFIX}guest`);
-        if (legacyGuest.length > 0) {
-          const legacyMap: StateMap = {};
-          for (const id of legacyGuest) {
-            legacyMap[id] = { read_at: now, dismissed_at: null };
-          }
-          guestMap = mergeStateMaps(guestMap, legacyMap);
-          writeLocalStateMap(GUEST_STATE_KEY, guestMap);
-          removeLocalKey(`${LEGACY_READ_PREFIX}guest`);
-        }
-
-        let broadcastEntries: NotifEntry[] = [];
-        try {
-          const { data, error } = await supabase
-            .from("notifications")
-            .select("id, user_id, category, title, body, href, created_at")
-            .is("user_id", null)
-            .order("created_at", { ascending: false })
-            .limit(20);
-          if (!error && data) {
-            broadcastEntries = (data as unknown as DbNotifRow[]).map(mapDbRowToEntry);
-          }
-        } catch {
-          broadcastEntries = [];
-        }
-
-        if (cancelled || sessionEpochRef.current !== epoch) return;
-        setDbNotifs(broadcastEntries);
-        commitStateMap(guestMap);
+        lastRefreshRef.current = 0;
         notifReadyRef.current = true;
         setNotifReady(true);
         return;
       }
 
       const now = new Date().toISOString();
-      const excludeGuestOnly = new Set<string>([GUEST_INFO_KEY]);
+      const userFallbackKey = `${USER_FALLBACK_PREFIX}${userId}`;
+      const legacyUserKey = `${LEGACY_READ_PREFIX}${userId}`;
 
-      const guestLocal = readLocalStateMap(GUEST_STATE_KEY);
-      const userFallbackLocal = readLocalStateMap(`${USER_FALLBACK_PREFIX}${userId}`);
-      const legacyGuestIds = readLegacyReadIds(`${LEGACY_READ_PREFIX}guest`);
-      const legacyUserIds = readLegacyReadIds(`${LEGACY_READ_PREFIX}${userId}`);
+      const userFallbackLocal = readLocalStateMap(userFallbackKey);
+      const legacyUserIds = readLegacyReadIds(legacyUserKey);
 
       const legacyConverted: StateMap = {};
-      for (const id of [...legacyGuestIds, ...legacyUserIds]) {
+      for (const id of legacyUserIds) {
         legacyConverted[id] = { read_at: now, dismissed_at: null };
       }
 
-      const carryOver = mergeStateMaps(
-        mergeStateMaps(userFallbackLocal, guestLocal, excludeGuestOnly),
-        legacyConverted,
-        excludeGuestOnly
-      );
+      // Hanya migrasi state lokal milik akun ini sendiri (tanpa state guest)
+      const carryOver = mergeStateMaps(userFallbackLocal, legacyConverted);
 
       const [statesRes, notifsRes] = await Promise.all([
         supabase
@@ -838,7 +790,7 @@ export function Navbar() {
 
         const carryBatch = stateMapToBatch(carryOver);
         if (carryBatch.length > 0) {
-          resolvedStateMap = mergeStateMaps(resolvedStateMap, carryOver, excludeGuestOnly);
+          resolvedStateMap = mergeStateMaps(resolvedStateMap, carryOver);
           const mergedCarryBatch = carryBatch.map((item) => ({
             notif_key: item.notif_key,
             read_at: resolvedStateMap[item.notif_key]?.read_at ?? item.read_at,
@@ -846,19 +798,15 @@ export function Navbar() {
           }));
           const synced = await persistStatesToDb(supabase, userId, mergedCarryBatch, useRpcRef);
           if (synced) {
-            removeLocalKey(GUEST_STATE_KEY);
-            removeLocalKey(`${LEGACY_READ_PREFIX}guest`);
-            removeLocalKey(`${LEGACY_READ_PREFIX}${userId}`);
-            removeLocalKey(`${USER_FALLBACK_PREFIX}${userId}`);
+            removeLocalKey(legacyUserKey);
+            removeLocalKey(userFallbackKey);
           }
         }
       } else if (isMissingRelationError(statesRes.error)) {
         dbStateAvailableRef.current = false;
         resolvedStateMap = carryOver;
-        writeLocalStateMap(`${USER_FALLBACK_PREFIX}${userId}`, resolvedStateMap);
-        removeLocalKey(GUEST_STATE_KEY);
-        removeLocalKey(`${LEGACY_READ_PREFIX}guest`);
-        removeLocalKey(`${LEGACY_READ_PREFIX}${userId}`);
+        writeLocalStateMap(userFallbackKey, resolvedStateMap);
+        removeLocalKey(legacyUserKey);
       } else {
         dbStateAvailableRef.current = false;
         resolvedStateMap = carryOver;
@@ -963,18 +911,16 @@ export function Navbar() {
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (!userId && e.key === GUEST_STATE_KEY) {
-        commitStateMap(readLocalStateMap(GUEST_STATE_KEY));
+      if (!userId || dbStateAvailableRef.current) return;
+      const fallbackKey = `${USER_FALLBACK_PREFIX}${userId}`;
+      if (e.key === fallbackKey) {
+        commitStateMap(readLocalStateMap(fallbackKey));
       }
     };
 
     const onReset = () => {
       commitStateMap({});
-      if (!userId) {
-        removeLocalKey(GUEST_STATE_KEY);
-        removeLocalKey(`${LEGACY_READ_PREFIX}guest`);
-        return;
-      }
+      if (!userId) return;
 
       removeLocalKey(`${USER_FALLBACK_PREFIX}${userId}`);
       removeLocalKey(`${LEGACY_READ_PREFIX}${userId}`);
@@ -1056,7 +1002,7 @@ export function Navbar() {
 
   const persistBatch = useCallback(
     (items: StateBatchItem[]) => {
-      if (items.length === 0) return;
+      if (!userId || items.length === 0) return;
 
       const next: StateMap = { ...stateMapRef.current };
       const mergedBatch: StateBatchItem[] = items.map((item) => {
@@ -1074,25 +1020,35 @@ export function Navbar() {
       });
       commitStateMap(next);
 
-      if (userId) {
-        if (dbStateAvailableRef.current) {
-          const supabase = createClient();
-          void persistStatesToDb(supabase, userId, mergedBatch, useRpcRef);
-        } else {
-          writeLocalStateMap(`${USER_FALLBACK_PREFIX}${userId}`, next);
-        }
+      const fallbackKey = `${USER_FALLBACK_PREFIX}${userId}`;
+      if (dbStateAvailableRef.current) {
+        const epoch = sessionEpochRef.current;
+        const supabase = createClient();
+        void persistStatesToDb(supabase, userId, mergedBatch, useRpcRef)
+          .then((ok) => {
+            if (!ok && sessionEpochRef.current === epoch) {
+              writeLocalStateMap(fallbackKey, stateMapRef.current);
+            }
+          })
+          .catch(() => {
+            if (sessionEpochRef.current === epoch) {
+              writeLocalStateMap(fallbackKey, stateMapRef.current);
+            }
+          });
       } else {
-        writeLocalStateMap(GUEST_STATE_KEY, next);
+        writeLocalStateMap(fallbackKey, next);
       }
     },
     [userId, commitStateMap]
   );
 
   const notifs = useMemo<NotifViewItem[]>(() => {
+    if (!userId) return [];
+
     const mergedMap = new Map<string, NotifEntry>();
 
     for (const entry of dbNotifs) {
-      if (entry.type === "pesanan" && (!userId || !prefs.notifOrders)) continue;
+      if (entry.type === "pesanan" && !prefs.notifOrders) continue;
       if (entry.type === "promo" && !prefs.notifPromos) continue;
       mergedMap.set(entry.key, entry);
     }
@@ -1103,10 +1059,6 @@ export function Navbar() {
           mergedMap.set(promo.key, promo);
         }
       }
-    }
-
-    if (!userId) {
-      mergedMap.set(GUEST_ONLY_INFO.key, GUEST_ONLY_INFO);
     }
 
     return Array.from(mergedMap.values())
@@ -1127,7 +1079,7 @@ export function Navbar() {
   }, [dbNotifs, promoNotifs, userId, prefs.notifOrders, prefs.notifPromos, stateMap, notifReady]);
 
   const unreadCounts = useMemo<Record<NotifTab, number>>(() => {
-    if (!notifReady) return { semua: 0, pesanan: 0, promo: 0, info: 0 };
+    if (!userId || !notifReady) return { semua: 0, pesanan: 0, promo: 0, info: 0 };
     let pesanan = 0;
     let promo = 0;
     let info = 0;
@@ -1138,10 +1090,10 @@ export function Navbar() {
       else info += 1;
     }
     return { semua: pesanan + promo + info, pesanan, promo, info };
-  }, [notifs, notifReady]);
+  }, [userId, notifs, notifReady]);
 
   const readCounts = useMemo<Record<NotifTab, number>>(() => {
-    if (!notifReady) return { semua: 0, pesanan: 0, promo: 0, info: 0 };
+    if (!userId || !notifReady) return { semua: 0, pesanan: 0, promo: 0, info: 0 };
     let pesanan = 0;
     let promo = 0;
     let info = 0;
@@ -1152,7 +1104,7 @@ export function Navbar() {
       else info += 1;
     }
     return { semua: pesanan + promo + info, pesanan, promo, info };
-  }, [notifs, notifReady]);
+  }, [userId, notifs, notifReady]);
 
   const unreadCount = unreadCounts.semua;
   const activeTabUnread = unreadCounts[notifTab];
@@ -1230,6 +1182,7 @@ export function Navbar() {
 
   const markOneRead = useCallback(
     (key: string) => {
+      if (!userId) return;
       const existing = stateMapRef.current[key];
       if (existing?.read_at) return;
       persistBatch([
@@ -1240,11 +1193,12 @@ export function Navbar() {
         },
       ]);
     },
-    [persistBatch]
+    [userId, persistBatch]
   );
 
   const markTabRead = useCallback(
     (tab: NotifTab) => {
+      if (!userId) return;
       const now = new Date().toISOString();
       const targets = tab === "semua" ? notifs : notifs.filter((item) => item.type === tab);
       const batch = targets
@@ -1256,11 +1210,12 @@ export function Navbar() {
         }));
       persistBatch(batch);
     },
-    [notifs, persistBatch]
+    [userId, notifs, persistBatch]
   );
 
   const dismissOne = useCallback(
     (key: string) => {
+      if (!userId) return;
       const now = new Date().toISOString();
       const existing = stateMapRef.current[key];
       persistBatch([
@@ -1271,11 +1226,12 @@ export function Navbar() {
         },
       ]);
     },
-    [persistBatch]
+    [userId, persistBatch]
   );
 
   const clearReadInTab = useCallback(
     (tab: NotifTab) => {
+      if (!userId) return;
       const now = new Date().toISOString();
       const targets = tab === "semua" ? notifs : notifs.filter((item) => item.type === tab);
       const batch = targets
@@ -1287,7 +1243,7 @@ export function Navbar() {
         }));
       persistBatch(batch);
     },
-    [notifs, persistBatch]
+    [userId, notifs, persistBatch]
   );
 
   const handleNotifClick = (key: string) => {
@@ -1406,11 +1362,11 @@ export function Navbar() {
         ) : (
           <div className="kf-notif-empty-wrap">
             <p className="kf-notif-empty">
-              {notifTab === "pesanan" && !user
-                ? "Masuk dulu untuk melihat riwayat notifikasi pesanan."
+              {!user
+                ? "Daftar atau masuk dulu untuk melihat notifikasi pesanan & promo."
                 : "Belum ada notifikasi di kategori ini."}
             </p>
-            {notifTab === "pesanan" && !user && (
+            {!user && (
               <Link
                 href="/login"
                 onClick={() => {
