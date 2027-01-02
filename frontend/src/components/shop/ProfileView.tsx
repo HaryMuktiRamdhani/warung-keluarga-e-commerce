@@ -20,14 +20,12 @@ import {
   Calendar,
   Camera,
   Check,
-  CheckCircle2,
   Clock,
   Copy,
   Heart,
   Loader2,
   Lock,
   LogOut,
-  Mail,
   MapPin,
   Package,
   Pencil,
@@ -35,8 +33,6 @@ import {
   Repeat,
   Save,
   Settings,
-  ShieldCheck,
-  ShoppingBag,
   Trash2,
   User,
   Wallet,
@@ -133,32 +129,40 @@ interface QuickShortcut {
 const SHORTCUTS: QuickShortcut[] = [
   {
     href: '/orders',
-    title: 'Pesanan Saya',
-    desc: 'Pantau status & riwayat belanja',
+    title: 'Riwayat Pesanan',
+    desc: 'Pantau status dan detail transaksi',
     icon: Package,
   },
   {
     href: '/favorit',
     title: 'Favorit Saya',
-    desc: 'Produk pilihan yang disimpan',
+    desc: 'Produk pilihan yang Anda simpan',
     icon: Heart,
   },
   {
     href: '/beli-lagi',
     title: 'Beli Lagi',
-    desc: 'Pesan ulang kebutuhan langganan',
+    desc: 'Pesan ulang barang langganan',
     icon: Repeat,
   },
   {
     href: '/pengaturan',
     title: 'Pengaturan',
-    desc: 'Atur notifikasi & preferensi',
+    desc: 'Preferensi notifikasi dan akun',
     icon: Settings,
   },
 ];
 
+function getOptionalString(source: unknown, key: string): string | null {
+  if (typeof source !== 'object' || source === null || !(key in source)) {
+    return null;
+  }
+  const value = (source as Record<string, unknown>)[key];
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
 function getInitials(name: string): string {
-  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  const parts = name.trim().split(/\s+/).filter(Boolean);
   const first = parts[0] ?? '';
   const second = parts[1] ?? '';
   if (!first) return 'P';
@@ -200,15 +204,15 @@ function validateDraft(draft: ProfileDraft): FieldErrors {
     if (cleanPhone.length > 20) {
       errors.phone = 'Nomor HP maksimal 20 karakter.';
     } else if (!/^[0-9+\s()-]+$/.test(cleanPhone)) {
-      errors.phone = 'Gunakan hanya angka, +, spasi, tanda hubung, atau kurung.';
+      errors.phone = 'Gunakan angka, +, spasi, tanda hubung, atau kurung.';
     } else if (digits.length < 8 || digits.length > 15) {
-      errors.phone = 'Nomor HP harus terdiri dari 8 sampai 15 digit.';
+      errors.phone = 'Nomor HP harus 8 sampai 15 digit.';
     }
   }
 
   if (cleanAddress) {
     if (cleanAddress.length < 10) {
-      errors.address = 'Alamat lengkap minimal 10 karakter agar mudah diantar.';
+      errors.address = 'Alamat minimal 10 karakter agar mudah diantar.';
     } else if (cleanAddress.length > 500) {
       errors.address = 'Alamat maksimal 500 karakter.';
     }
@@ -234,7 +238,7 @@ function computeDiffs(baseline: ProfileDraft, draft: ProfileDraft): FieldDiff[] 
   if (nextPhone !== baseline.phone.trim()) {
     diffs.push({
       key: 'phone',
-      label: 'Nomor WhatsApp / HP',
+      label: 'No. WhatsApp / HP',
       before: baseline.phone.trim() || 'Kosong',
       after: nextPhone || 'Kosong',
     });
@@ -252,40 +256,35 @@ function computeDiffs(baseline: ProfileDraft, draft: ProfileDraft): FieldDiff[] 
 
 function ProfileSkeleton() {
   return (
-    <section
+    <div
       aria-label="Memuat profil"
       aria-busy="true"
-      className="container-page pb-28 pt-2 sm:pt-4 lg:pb-12"
+      className="w-full pb-36"
     >
-      <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="animate-pulse rounded-3xl border border-black/[0.06] bg-white p-6 dark:border-white/[0.08] dark:bg-[#141B22] lg:col-span-4">
-          <div className="flex flex-col items-center gap-3">
-            <div className="size-20 rounded-full bg-black/[0.06] dark:bg-white/[0.08]" />
-            <div className="h-4 w-36 rounded-full bg-black/[0.06] dark:bg-white/[0.08]" />
-            <div className="h-3 w-48 rounded-full bg-black/[0.05] dark:bg-white/[0.06]" />
-          </div>
-          <div className="mt-6 space-y-2.5 border-t border-black/[0.06] pt-5 dark:border-white/[0.08]">
-            <div className="h-2 w-full rounded-full bg-black/[0.06] dark:bg-white/[0.08]" />
-            <div className="grid grid-cols-2 gap-2 pt-2">
-              <div className="h-8 rounded-xl bg-black/[0.05] dark:bg-white/[0.06]" />
-              <div className="h-8 rounded-xl bg-black/[0.05] dark:bg-white/[0.06]" />
-            </div>
+      <div className="animate-pulse overflow-hidden rounded-3xl border border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#141B22]">
+        <div className="flex items-center gap-4 p-6">
+          <div className="size-16 shrink-0 rounded-full bg-black/[0.06] dark:bg-white/[0.08]" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="h-5 w-44 max-w-full rounded-full bg-black/[0.06] dark:bg-white/[0.08]" />
+            <div className="h-3.5 w-56 max-w-full rounded-full bg-black/[0.05] dark:bg-white/[0.06]" />
           </div>
         </div>
-
-        <div className="space-y-4 lg:col-span-8">
-          <div className="h-11 w-64 animate-pulse rounded-full bg-black/[0.05] dark:bg-white/[0.06]" />
-          <div className="animate-pulse space-y-4 rounded-3xl border border-black/[0.06] bg-white p-6 dark:border-white/[0.08] dark:bg-[#141B22]">
-            <div className="h-5 w-44 rounded-full bg-black/[0.06] dark:bg-white/[0.08]" />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="h-20 rounded-2xl bg-black/[0.05] dark:bg-white/[0.06]" />
-              <div className="h-20 rounded-2xl bg-black/[0.05] dark:bg-white/[0.06]" />
-            </div>
-            <div className="h-24 rounded-2xl bg-black/[0.05] dark:bg-white/[0.06]" />
+        <div className="border-t border-black/[0.06] px-6 py-3 dark:border-white/[0.08]">
+          <div className="flex gap-6">
+            <div className="h-4 w-20 rounded-full bg-black/[0.06] dark:bg-white/[0.08]" />
+            <div className="h-4 w-16 rounded-full bg-black/[0.05] dark:bg-white/[0.06]" />
           </div>
+        </div>
+        <div className="divide-y divide-black/[0.06] border-t border-black/[0.06] px-6 dark:divide-white/[0.08] dark:border-white/[0.08]">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="space-y-2 py-4">
+              <div className="h-3.5 w-28 rounded-full bg-black/[0.05] dark:bg-white/[0.06]" />
+              <div className="h-4 w-64 max-w-full rounded-full bg-black/[0.06] dark:bg-white/[0.08]" />
+            </div>
+          ))}
         </div>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -293,7 +292,6 @@ interface ConfirmDialogProps {
   open: boolean;
   tone: 'accent' | 'danger' | 'neutral';
   icon: ReactNode;
-  eyebrow: string;
   title: string;
   description: string;
   confirmLabel: string;
@@ -310,7 +308,6 @@ function ConfirmDialog({
   open,
   tone,
   icon,
-  eyebrow,
   title,
   description,
   confirmLabel,
@@ -336,10 +333,10 @@ function ConfirmDialog({
 
   const iconToneClass =
     tone === 'danger'
-      ? 'border-rose-500/20 bg-rose-50 text-rose-600 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-400'
+      ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/12 dark:text-rose-400'
       : tone === 'accent'
-        ? 'border-[#F5C242]/35 bg-[#F5C242]/15 text-[#B8890D] dark:border-[#F5C242]/30 dark:bg-[#F5C242]/15 dark:text-[#F5C242]'
-        : 'border-black/[0.08] bg-[#F7F8FA] text-[#141A21] dark:border-white/[0.1] dark:bg-[#171F28] dark:text-white';
+        ? 'bg-[#F5C242]/18 text-[#B8890D] dark:bg-[#F5C242]/15 dark:text-[#F5C242]'
+        : 'bg-[#F7F8FA] text-[#141A21] dark:bg-[#1E2732] dark:text-white';
 
   const confirmBtnClass =
     tone === 'danger'
@@ -350,31 +347,31 @@ function ConfirmDialog({
     <AnimatePresence>
       {open && (
         <motion.div
-          key="profile-confirm-overlay"
+          key="profile-modal-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18, ease: EASE_OUT }}
+          transition={{ duration: 0.16, ease: EASE_OUT }}
           onClick={() => {
             if (!busy) onCancel();
           }}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
         >
           <motion.div
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={titleId}
             aria-describedby={descId}
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            initial={{ opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.97 }}
-            transition={{ duration: 0.22, ease: EASE_OUT }}
+            transition={{ duration: 0.2, ease: EASE_OUT }}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-black/[0.08] bg-white p-6 shadow-[0_24px_60px_-20px_rgba(20,26,33,0.35)] dark:border-white/[0.08] dark:bg-[#141B22] dark:shadow-[0_28px_64px_-20px_rgba(0,0,0,0.72)]"
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-black/[0.08] bg-white p-6 shadow-xl dark:border-white/[0.1] dark:bg-[#141B22]"
           >
-            <div className="mb-4 flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3">
               <div
-                className={`flex size-11 shrink-0 items-center justify-center rounded-2xl border ${iconToneClass}`}
+                className={`flex size-10 shrink-0 items-center justify-center rounded-2xl ${iconToneClass}`}
               >
                 {icon}
               </div>
@@ -385,18 +382,11 @@ function ConfirmDialog({
                 aria-label="Tutup dialog"
                 className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-black/[0.05] hover:text-[#141A21] disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-500 dark:hover:bg-white/[0.08] dark:hover:text-white"
               >
-                <X className="size-4" strokeWidth={2} />
+                <X className="size-4 shrink-0" strokeWidth={2} />
               </button>
             </div>
 
-            <div className="space-y-1.5">
-              <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#B8890D] dark:text-[#F5C242]">
-                <span
-                  className="size-1.5 shrink-0 rounded-full bg-[#F5C242]"
-                  aria-hidden="true"
-                />
-                <span>{eyebrow}</span>
-              </p>
+            <div className="mt-4 space-y-1.5">
               <h3
                 id={titleId}
                 className="font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white"
@@ -419,11 +409,11 @@ function ConfirmDialog({
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.16, ease: EASE_OUT }}
+                  transition={{ duration: 0.15, ease: EASE_OUT }}
                   role="alert"
-                  className="mt-4 flex items-start gap-2 rounded-2xl border border-rose-500/25 bg-rose-50 p-3 text-xs leading-relaxed text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300"
+                  className="mt-4 flex items-start gap-2 rounded-2xl bg-rose-50 p-3 text-xs leading-relaxed text-rose-700 dark:bg-rose-500/12 dark:text-rose-300"
                 >
-                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={1.9} />
                   <span>{error}</span>
                 </motion.div>
               )}
@@ -436,7 +426,7 @@ function ConfirmDialog({
                 disabled={busy}
                 whileTap={busy ? undefined : { scale: 0.97 }}
                 onClick={onCancel}
-                className="inline-flex cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-[#F7F8FA] px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-black/[0.04] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-200 dark:hover:bg-[#1E2732]"
+                className="inline-flex cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-[#F7F8FA] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.1] dark:bg-[#171F28] dark:text-slate-200 dark:hover:bg-[#1E2732]"
               >
                 {cancelLabel}
               </motion.button>
@@ -447,7 +437,7 @@ function ConfirmDialog({
                 aria-busy={busy}
                 whileTap={busy ? undefined : { scale: 0.97 }}
                 onClick={onConfirm}
-                className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-65 disabled:hover:translate-y-0 ${confirmBtnClass}`}
+                className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-65 ${confirmBtnClass}`}
               >
                 {busy ? (
                   <>
@@ -466,82 +456,95 @@ function ConfirmDialog({
   );
 }
 
-interface ReadOnlyFieldCardProps {
+interface DataRowProps {
   label: string;
   value: string;
   emptyText: string;
-  icon: ReactNode;
   multiline?: boolean;
+  locked?: boolean;
   copied?: boolean;
   onCopy?: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
 }
 
-function ReadOnlyFieldCard({
+function DataRow({
   label,
   value,
   emptyText,
-  icon,
   multiline = false,
+  locked = false,
   copied = false,
   onCopy,
   onEdit,
-}: ReadOnlyFieldCardProps) {
+}: DataRowProps) {
   const hasValue = Boolean(value.trim());
 
   return (
-    <div className="group rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3.5 transition-colors hover:border-black/[0.12] dark:border-white/[0.08] dark:bg-[#171F28] dark:hover:border-white/[0.16] sm:p-4">
-      <div className="flex items-start justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-          {icon}
-          <span>{label}</span>
-        </span>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-4 @xl:grid-cols-[180px_minmax(0,1fr)_auto] @xl:items-start @xl:gap-x-6">
+      <div className="col-start-1 row-start-1 flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 @xl:pt-0.5">
+        <span>{label}</span>
+        {locked && (
+          <Lock
+            className="size-3 shrink-0 text-slate-400 dark:text-slate-500"
+            strokeWidth={1.9}
+            aria-label="Tidak dapat diubah"
+          />
+        )}
+      </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          {hasValue && onCopy && (
-            <button
-              type="button"
-              onClick={onCopy}
-              aria-label={`Salin ${label}`}
-              title={`Salin ${label}`}
-              className="flex size-7 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-black/[0.06] hover:text-[#141A21] dark:text-slate-500 dark:hover:bg-white/[0.08] dark:hover:text-white"
-            >
-              {copied ? (
-                <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={2.4} />
-              ) : (
-                <Copy className="size-3.5" strokeWidth={1.9} />
-              )}
-            </button>
-          )}
+      <div className="col-span-2 col-start-1 row-start-2 min-w-0 @xl:col-span-1 @xl:col-start-2 @xl:row-start-1">
+        {hasValue ? (
+          <p
+            className={`break-words text-sm font-medium text-[#141A21] dark:text-white ${
+              multiline ? 'whitespace-pre-line leading-relaxed' : ''
+            }`}
+          >
+            {value}
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="cursor-pointer text-left text-sm text-slate-400 transition hover:text-[#B8890D] dark:text-slate-500 dark:hover:text-[#F5C242]"
+          >
+            {emptyText}
+          </button>
+        )}
+      </div>
+
+      <div className="col-start-2 row-start-1 flex shrink-0 items-center justify-self-end gap-1 @xl:col-start-3 @xl:row-start-1">
+        {hasValue && onCopy && (
+          <button
+            type="button"
+            onClick={onCopy}
+            aria-label={`Salin ${label}`}
+            title={`Salin ${label}`}
+            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-black/[0.05] hover:text-[#141A21] dark:text-slate-500 dark:hover:bg-white/[0.08] dark:hover:text-white"
+          >
+            {copied ? (
+              <Check
+                className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                strokeWidth={2.25}
+              />
+            ) : (
+              <Copy className="size-3.5 shrink-0" strokeWidth={1.75} />
+            )}
+          </button>
+        )}
+
+        {onEdit && (
           <button
             type="button"
             onClick={onEdit}
             aria-label={`Edit ${label}`}
             title={`Edit ${label}`}
-            className="flex size-7 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-[#F5C242]/20 hover:text-[#B8890D] dark:text-slate-500 dark:hover:bg-[#F5C242]/15 dark:hover:text-[#F5C242]"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-[#F5C242]/18 hover:text-[#141A21] dark:text-slate-300 dark:hover:bg-[#F5C242]/15 dark:hover:text-[#F5C242]"
           >
-            <Pencil className="size-3.5" strokeWidth={1.9} />
+            <Pencil className="size-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="hidden @md:inline">Ubah</span>
           </button>
-        </div>
+        )}
       </div>
-
-      {hasValue ? (
-        <p
-          className={`mt-2 text-sm font-medium text-[#141A21] dark:text-white ${
-            multiline ? 'whitespace-pre-line break-words leading-relaxed' : 'truncate'
-          }`}
-        >
-          {value}
-        </p>
-      ) : (
-        <button
-          type="button"
-          onClick={onEdit}
-          className="mt-2 inline-flex cursor-pointer items-center gap-1 text-left text-xs font-medium italic text-slate-400 transition hover:text-[#B8890D] dark:text-slate-500 dark:hover:text-[#F5C242]"
-        >
-          <span>{emptyText}</span>
-        </button>
-      )}
     </div>
   );
 }
@@ -555,6 +558,10 @@ export function ProfileView() {
   const fullNameId = `${idBase}-full-name`;
   const phoneId = `${idBase}-phone`;
   const addressId = `${idBase}-address`;
+  const profilTabId = `${idBase}-tab-profil`;
+  const aktivitasTabId = `${idBase}-tab-aktivitas`;
+  const profilPanelId = `${idBase}-panel-profil`;
+  const aktivitasPanelId = `${idBase}-panel-aktivitas`;
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const fullNameInputRef = useRef<HTMLInputElement | null>(null);
@@ -590,23 +597,26 @@ export function ProfileView() {
   const [loadingOrders, setLoadingOrders] = useState(false);
 
   const userId = user?.id ?? null;
-  const avatarUrl =
-    (profile as { avatar_url?: string | null } | null)?.avatar_url ?? null;
-  const emailValue = user?.email || profile?.email || '';
-  const roleValue = profile?.role === 'admin' ? 'Administrator' : 'Pelanggan';
+  const profileName = profile?.full_name ?? '';
+  const profilePhone = profile?.phone ?? '';
+  const profileAddress = profile?.address ?? '';
+  const profileEmail = profile?.email ?? '';
+  const userEmail = user?.email ?? '';
+  const avatarUrl = getOptionalString(profile, 'avatar_url');
   const joinedRaw =
-    (profile as { created_at?: string | null } | null)?.created_at ??
-    (user as { created_at?: string | null } | null)?.created_at ??
-    null;
+    getOptionalString(profile, 'created_at') ??
+    getOptionalString(user, 'created_at');
   const joinedLabel = safeFormatDate(joinedRaw);
+  const emailValue = userEmail || profileEmail;
+  const roleValue = profile?.role === 'admin' ? 'Administrator' : 'Pelanggan';
 
   const baseline = useMemo<ProfileDraft>(
     () => ({
-      fullName: profile?.full_name ?? '',
-      phone: profile?.phone ?? '',
-      address: profile?.address ?? '',
+      fullName: profileName,
+      phone: profilePhone,
+      address: profileAddress,
     }),
-    [profile?.full_name, profile?.phone, profile?.address],
+    [profileName, profilePhone, profileAddress],
   );
 
   const validationErrors = useMemo(() => validateDraft(draft), [draft]);
@@ -616,42 +626,18 @@ export function ProfileView() {
   );
   const isDirty = diffs.length > 0;
 
-  const displayName = (profile?.full_name ?? '').trim() || 'Pelanggan Reefite';
+  const displayName = profileName.trim() || 'Pelanggan Reefite';
   const initials = getInitials(displayName);
-  const isShippingComplete = Boolean(
-    baseline.phone.trim() && baseline.address.trim(),
-  );
+  const hasPhone = Boolean(profilePhone.trim());
+  const hasAddress = profileAddress.trim().length >= 10;
+  const isShippingComplete = hasPhone && hasAddress;
 
-  const checklist = useMemo(
-    () => [
-      {
-        key: 'name' as const,
-        label: 'Nama',
-        done: baseline.fullName.trim().length >= 2,
-      },
-      {
-        key: 'avatar' as const,
-        label: 'Foto',
-        done: Boolean(avatarUrl),
-      },
-      {
-        key: 'phone' as const,
-        label: 'No. WA',
-        done: Boolean(baseline.phone.trim()),
-      },
-      {
-        key: 'address' as const,
-        label: 'Alamat',
-        done: baseline.address.trim().length >= 10,
-      },
-    ],
-    [avatarUrl, baseline.address, baseline.fullName, baseline.phone],
-  );
-
-  const completionPercent = useMemo(() => {
-    const doneCount = checklist.filter((item) => item.done).length;
-    return Math.round((doneCount / checklist.length) * 100);
-  }, [checklist]);
+  const missingSteps = useMemo(() => {
+    const items: Array<{ key: FieldKey; label: string }> = [];
+    if (!hasPhone) items.push({ key: 'phone', label: 'No. WhatsApp' });
+    if (!hasAddress) items.push({ key: 'address', label: 'Alamat Pengiriman' });
+    return items;
+  }, [hasPhone, hasAddress]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -665,21 +651,19 @@ export function ProfileView() {
     };
   }, []);
 
-  // Sinkronkan draft hanya saat tidak sedang mengedit agar ketikan user tidak tertimpa
   useEffect(() => {
     if (!profile || isEditing) return;
     setDraft({
-      fullName: profile.full_name ?? '',
-      phone: profile.phone ?? '',
-      address: profile.address ?? '',
+      fullName: profileName,
+      phone: profilePhone,
+      address: profileAddress,
     });
-  }, [profile, isEditing]);
+  }, [profile, isEditing, profileName, profilePhone, profileAddress]);
 
   useEffect(() => {
     setAvatarFailed(false);
   }, [avatarUrl]);
 
-  // Ambil ringkasan aktivitas pesanan user dari Supabase (fallback senyap jika gagal)
   useEffect(() => {
     if (!userId) return;
     let active = true;
@@ -734,7 +718,6 @@ export function ProfileView() {
     };
   }, [userId]);
 
-  // Fokus otomatis ke field yang diminta saat masuk mode edit
   useEffect(() => {
     if (!isEditing || activeTab !== 'profil') return;
     const target = pendingFocusRef.current ?? 'fullName';
@@ -747,7 +730,10 @@ export function ProfileView() {
             ? phoneInputRef.current
             : addressInputRef.current;
       el?.focus();
-      if (el && (target === 'fullName' || target === 'phone')) {
+      if (
+        el &&
+        (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)
+      ) {
         const len = el.value.length;
         try {
           el.setSelectionRange(len, len);
@@ -755,7 +741,7 @@ export function ProfileView() {
           // Abaikan jika browser tidak mendukung setSelectionRange
         }
       }
-    }, 220);
+    }, 200);
     return () => window.clearTimeout(timer);
   }, [isEditing, activeTab]);
 
@@ -813,7 +799,6 @@ export function ProfileView() {
     exitEditMode();
   }, [exitEditMode, isDirty, openModal]);
 
-  // Kunci scroll & Escape saat modal terbuka; Escape juga untuk batal edit
   useEffect(() => {
     if (modal.type === 'none' && !isEditing) return;
 
@@ -845,6 +830,9 @@ export function ProfileView() {
     const clean = text.trim();
     if (!clean) return;
     try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+        throw new Error('Clipboard unavailable');
+      }
       await navigator.clipboard.writeText(clean);
       setCopiedKey(key);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -937,7 +925,7 @@ export function ProfileView() {
         actionBusyRef.current = false;
         setModalBusy(false);
         closeModal();
-        toast.success('Profil dan alamat berhasil disimpan!');
+        toast.success('Profil berhasil disimpan.');
       } catch {
         actionBusyRef.current = false;
         if (mountedRef.current) {
@@ -991,12 +979,12 @@ export function ProfileView() {
         actionBusyRef.current = false;
         setModalBusy(false);
         closeModal();
-        toast.success('Foto profil berhasil diperbarui!');
+        toast.success('Foto profil diperbarui.');
       } catch {
         actionBusyRef.current = false;
         if (mountedRef.current) {
           setModalBusy(false);
-          setModalError('Gagal mengunggah foto profil. Coba ulangi beberapa saat lagi.');
+          setModalError('Gagal mengunggah foto profil. Coba beberapa saat lagi.');
           toast.error('Gagal mengunggah foto profil.');
         }
       }
@@ -1022,7 +1010,7 @@ export function ProfileView() {
         actionBusyRef.current = false;
         setModalBusy(false);
         closeModal();
-        toast.success('Foto profil berhasil dihapus.');
+        toast.success('Foto profil dihapus.');
       } catch {
         actionBusyRef.current = false;
         if (mountedRef.current) {
@@ -1082,22 +1070,17 @@ export function ProfileView() {
     if (modal.type === 'save-profile') {
       return {
         tone: 'accent' as const,
-        icon: <Save className="size-5" strokeWidth={2} />,
-        eyebrow: 'Konfirmasi Simpan',
+        icon: <Save className="size-5 shrink-0" strokeWidth={1.9} />,
         title: 'Simpan Perubahan Profil?',
-        description:
-          'Periksa ringkasan perubahan di bawah ini sebelum data diperbarui.',
+        description: 'Periksa ringkasan perubahan berikut sebelum data diperbarui.',
         confirmLabel: 'Ya, Simpan',
         busyLabel: 'Menyimpan…',
         cancelLabel: 'Periksa Lagi',
         body: (
-          <div className="space-y-2 rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3.5 dark:border-white/[0.08] dark:bg-[#171F28]">
+          <div className="divide-y divide-black/[0.06] rounded-2xl border border-black/[0.06] bg-[#F7F8FA] px-4 dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-[#171F28]">
             {modal.changes.map((diff) => (
-              <div
-                key={diff.key}
-                className="border-b border-black/[0.06] pb-2 last:border-b-0 last:pb-0 dark:border-white/[0.08]"
-              >
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+              <div key={diff.key} className="py-2.5">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   {diff.label}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
@@ -1122,11 +1105,10 @@ export function ProfileView() {
     if (modal.type === 'discard-edit') {
       return {
         tone: 'danger' as const,
-        icon: <AlertCircle className="size-5" strokeWidth={2} />,
-        eyebrow: 'Perubahan Belum Disimpan',
+        icon: <AlertCircle className="size-5 shrink-0" strokeWidth={1.9} />,
         title: 'Batalkan Pengeditan?',
         description:
-          'Ada perubahan pada profil Anda yang belum disimpan. Jika dibatalkan, perubahan tersebut akan hilang.',
+          'Perubahan yang belum disimpan akan hilang jika Anda keluar dari mode edit.',
         confirmLabel: 'Buang Perubahan',
         busyLabel: 'Membatalkan…',
         cancelLabel: 'Lanjut Edit',
@@ -1137,11 +1119,9 @@ export function ProfileView() {
     if (modal.type === 'confirm-avatar') {
       return {
         tone: 'accent' as const,
-        icon: <Camera className="size-5" strokeWidth={2} />,
-        eyebrow: 'Konfirmasi Foto',
+        icon: <Camera className="size-5 shrink-0" strokeWidth={1.9} />,
         title: 'Gunakan Foto Profil Ini?',
-        description:
-          'Foto akan dikompresi otomatis agar tetap tajam dan cepat dimuat.',
+        description: 'Foto dikompresi otomatis agar tetap tajam dan cepat dimuat.',
         confirmLabel: 'Unggah & Simpan',
         busyLabel: 'Mengunggah…',
         cancelLabel: 'Pilih Lain',
@@ -1161,7 +1141,7 @@ export function ProfileView() {
                 {modal.file.name}
               </p>
               <p className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                Ukuran awal: {formatFileSize(modal.file.size)}
+                {formatFileSize(modal.file.size)}
               </p>
             </div>
           </div>
@@ -1172,12 +1152,11 @@ export function ProfileView() {
     if (modal.type === 'remove-avatar') {
       return {
         tone: 'danger' as const,
-        icon: <Trash2 className="size-5" strokeWidth={2} />,
-        eyebrow: 'Hapus Foto',
+        icon: <Trash2 className="size-5 shrink-0" strokeWidth={1.9} />,
         title: 'Hapus Foto Profil?',
         description:
           'Foto profil akan dihapus dan diganti kembali dengan inisial nama Anda.',
-        confirmLabel: 'Ya, Hapus Foto',
+        confirmLabel: 'Ya, Hapus',
         busyLabel: 'Menghapus…',
         cancelLabel: 'Batal',
         body: null,
@@ -1187,8 +1166,7 @@ export function ProfileView() {
     if (modal.type === 'logout') {
       return {
         tone: 'danger' as const,
-        icon: <LogOut className="size-5" strokeWidth={2} />,
-        eyebrow: 'Konfirmasi Keluar',
+        icon: <LogOut className="size-5 shrink-0" strokeWidth={1.9} />,
         title: 'Keluar dari Akun?',
         description: `Sesi atas nama ${displayName} akan diakhiri. Anda dapat masuk kembali kapan saja.`,
         confirmLabel: 'Ya, Keluar',
@@ -1203,878 +1181,705 @@ export function ProfileView() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <section className="container-page pb-28 pt-2 sm:pt-4 lg:pb-12">
-        <div className="mx-auto max-w-5xl">
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-            {/* Sidebar Identitas */}
-            <motion.aside
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, ease: EASE_OUT }}
-              className="rounded-3xl border border-black/[0.06] bg-white p-5 dark:border-white/[0.08] dark:bg-[#141B22] sm:p-6 lg:col-span-4"
-            >
-              <div className="flex flex-col items-center text-center">
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    disabled={showAvatarBusy}
-                    aria-label={avatarUrl ? 'Ganti foto profil' : 'Tambah foto profil'}
-                    className="group relative flex size-20 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-black/[0.06] bg-[#141A21] font-display text-xl font-bold text-white transition hover:border-[#F5C242] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C242] disabled:cursor-not-allowed dark:border-white/[0.1] dark:bg-[#F5C242] dark:text-[#141A21]"
-                  >
-                    {avatarUrl && !avatarFailed ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={avatarUrl}
-                        alt={displayName}
-                        referrerPolicy="no-referrer"
-                        loading="eager"
-                        decoding="async"
-                        onError={() => setAvatarFailed(true)}
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <span>{initials}</span>
-                    )}
-
-                    <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                      {showAvatarBusy ? (
-                        <Loader2 className="size-5 animate-spin" />
-                      ) : (
-                        <Camera className="size-5" strokeWidth={2} />
-                      )}
-                    </span>
-                  </button>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.92 }}
-                    onClick={() => fileRef.current?.click()}
-                    disabled={showAvatarBusy}
-                    title={avatarUrl ? 'Ganti foto' : 'Unggah foto'}
-                    aria-label={avatarUrl ? 'Ganti foto' : 'Unggah foto'}
-                    className="absolute -bottom-0.5 -right-0.5 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#F5C242] text-[#141A21] transition hover:bg-[#E8B32E] disabled:cursor-not-allowed dark:border-[#141B22]"
-                  >
-                    {showAvatarBusy ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Camera className="size-3.5" strokeWidth={2.2} />
-                    )}
-                  </motion.button>
-
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept={ALLOWED_TYPES.join(',')}
-                    className="hidden"
-                    onChange={handleAvatarPick}
-                  />
-                </div>
-
-                <h2 className="mt-3.5 max-w-full truncate font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white">
-                  {displayName}
-                </h2>
-
-                <div className="mt-1 flex max-w-full items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                  <Mail className="size-3.5 shrink-0" strokeWidth={1.8} />
-                  <span className="truncate">{emailValue || '-'}</span>
-                </div>
-
-                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-black/[0.06] bg-[#F7F8FA] px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-300">
-                    <ShieldCheck
-                      className="size-3 text-[#B8890D] dark:text-[#F5C242]"
-                      strokeWidth={2}
-                    />
-                    <span>{roleValue}</span>
-                  </span>
-
-                  {joinedLabel && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-black/[0.06] bg-[#F7F8FA] px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-slate-500 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-400">
-                      <Calendar className="size-3" strokeWidth={1.8} />
-                      <span>{joinedLabel}</span>
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-3 flex items-center gap-3 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    disabled={showAvatarBusy}
-                    className="cursor-pointer text-[#B8890D] transition hover:underline disabled:opacity-50 dark:text-[#F5C242]"
-                  >
-                    {avatarUrl ? 'Ganti foto' : 'Tambah foto'}
-                  </button>
-
-                  {avatarUrl && (
-                    <>
-                      <span
-                        className="h-3 w-px bg-black/[0.1] dark:bg-white/[0.12]"
-                        aria-hidden="true"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => openModal({ type: 'remove-avatar' })}
-                        disabled={showAvatarBusy}
-                        className="inline-flex cursor-pointer items-center gap-1 text-rose-600 transition hover:underline disabled:opacity-50 dark:text-rose-400"
-                      >
-                        <Trash2 className="size-3" strokeWidth={2} />
-                        <span>Hapus</span>
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Kelengkapan Profil */}
-              <div className="mt-5 border-t border-black/[0.06] pt-4 dark:border-white/[0.08]">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
-                    <span
-                      className="size-1.5 shrink-0 rounded-full bg-[#F5C242]"
-                      aria-hidden="true"
-                    />
-                    <span>Kelengkapan</span>
-                  </p>
-                  <span className="font-mono text-xs font-bold tabular-nums text-[#141A21] dark:text-white">
-                    {completionPercent}%
-                  </span>
-                </div>
-
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]">
-                  <motion.div
-                    initial={{ scaleX: 0 }}
-                    animate={{ scaleX: completionPercent / 100 }}
-                    transition={{ duration: 0.45, ease: EASE_OUT }}
-                    className="h-full w-full origin-left rounded-full bg-[#F5C242]"
-                  />
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-1.5">
-                  {checklist.map((item) => {
-                    const handleChipClick = () => {
-                      if (item.key === 'avatar') {
-                        fileRef.current?.click();
-                      } else if (item.key === 'name') {
-                        handleStartEdit('fullName');
-                      } else if (item.key === 'phone') {
-                        handleStartEdit('phone');
-                      } else {
-                        handleStartEdit('address');
-                      }
-                    };
-
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={handleChipClick}
-                        className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                          item.done
-                            ? 'border-emerald-500/20 bg-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-400'
-                            : 'border-black/[0.06] bg-[#F7F8FA] text-slate-600 hover:border-[#F5C242]/50 hover:text-[#141A21] dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-300 dark:hover:border-[#F5C242]/40 dark:hover:text-white'
-                        }`}
-                      >
-                        {item.done ? (
-                          <Check className="size-3 shrink-0" strokeWidth={2.5} />
-                        ) : (
-                          <Pencil className="size-2.5 shrink-0 opacity-70" strokeWidth={2.2} />
-                        )}
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Aksi Footer Sidebar */}
-              <div className="mt-5 flex flex-col gap-2 border-t border-black/[0.06] pt-4 dark:border-white/[0.08]">
-                <Link
-                  href="/orders"
-                  className="group inline-flex w-full items-center justify-center gap-2 rounded-full border border-black/[0.08] bg-[#F7F8FA] px-4 py-2 text-xs font-semibold text-[#141A21] transition hover:-translate-y-0.5 hover:bg-black/[0.04] dark:border-white/[0.08] dark:bg-[#171F28] dark:text-white dark:hover:bg-[#1E2732]"
+      <div className="@container w-full pb-36">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: EASE_OUT }}
+          className="overflow-hidden rounded-3xl border border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#141B22]"
+        >
+          {/* Header Identitas */}
+          <div className="flex flex-col gap-4 p-5 @lg:flex-row @lg:items-center @lg:justify-between @lg:p-7">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={showAvatarBusy}
+                  aria-label={avatarUrl ? 'Ganti foto profil' : 'Tambah foto profil'}
+                  className="group relative flex size-16 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-black/[0.08] bg-[#141A21] font-display text-lg font-bold text-white transition hover:border-[#F5C242] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C242] disabled:cursor-not-allowed dark:border-white/[0.12] dark:bg-[#F5C242] dark:text-[#141A21] @lg:size-18"
                 >
-                  <Package className="size-3.5" strokeWidth={2} />
-                  <span>Riwayat Pesanan</span>
-                  <ArrowRight
-                    className="size-3.5 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5"
-                    strokeWidth={2}
-                  />
-                </Link>
+                  {avatarUrl && !avatarFailed ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={avatarUrl}
+                      alt={displayName}
+                      referrerPolicy="no-referrer"
+                      loading="eager"
+                      decoding="async"
+                      onError={() => setAvatarFailed(true)}
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <span>{initials}</span>
+                  )}
+
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                    {showAvatarBusy ? (
+                      <Loader2 className="size-4 shrink-0 animate-spin" />
+                    ) : (
+                      <Camera className="size-4 shrink-0" strokeWidth={1.9} />
+                    )}
+                  </span>
+                </button>
 
                 <button
                   type="button"
-                  onClick={() => openModal({ type: 'logout' })}
-                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={showAvatarBusy}
+                  title={avatarUrl ? 'Ganti foto' : 'Unggah foto'}
+                  aria-label={avatarUrl ? 'Ganti foto' : 'Unggah foto'}
+                  className="absolute bottom-0 right-0 flex size-6 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#F5C242] text-[#141A21] transition hover:bg-[#E8B32E] disabled:cursor-not-allowed dark:border-[#141B22]"
                 >
-                  <LogOut className="size-3.5" strokeWidth={2} />
-                  <span>Keluar dari Akun</span>
+                  {showAvatarBusy ? (
+                    <Loader2 className="size-3 shrink-0 animate-spin" />
+                  ) : (
+                    <Camera className="size-3 shrink-0" strokeWidth={2.2} />
+                  )}
                 </button>
-              </div>
-            </motion.aside>
 
-            {/* Panel Utama */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: 0.05, ease: EASE_OUT }}
-              className="space-y-4 lg:col-span-8"
-            >
-              {/* Tab Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div
-                  role="tablist"
-                  aria-label="Navigasi halaman profil"
-                  className="inline-flex rounded-full border border-black/[0.06] bg-white p-1 dark:border-white/[0.08] dark:bg-[#141B22]"
+                <input
+                  ref={fileRef}
+                  type="file"
+                  tabIndex={-1}
+                  accept={ALLOWED_TYPES.join(',')}
+                  className="sr-only"
+                  onChange={handleAvatarPick}
+                />
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <h2 className="truncate font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white @lg:text-xl">
+                    {displayName}
+                  </h2>
+                  <span className="shrink-0 rounded-full bg-[#F7F8FA] px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#1E2732] dark:text-slate-300">
+                    {roleValue}
+                  </span>
+                </div>
+
+                <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400 @lg:text-sm">
+                  {emailValue || '-'}
+                </p>
+
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={showAvatarBusy}
+                    className="cursor-pointer font-semibold text-[#B8890D] transition hover:underline disabled:opacity-50 dark:text-[#F5C242]"
+                  >
+                    {avatarUrl ? 'Ubah foto' : 'Tambah foto'}
+                  </button>
+
+                  {avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={() => openModal({ type: 'remove-avatar' })}
+                      disabled={showAvatarBusy}
+                      className="cursor-pointer font-medium text-slate-500 transition hover:text-rose-600 disabled:opacity-50 dark:text-slate-400 dark:hover:text-rose-400"
+                    >
+                      Hapus
+                    </button>
+                  )}
+
+                  {joinedLabel && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+                      <Calendar className="size-3 shrink-0" strokeWidth={1.75} />
+                      <span>Bergabung {joinedLabel}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2 @lg:self-center">
+              {isEditing ? (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={handleRequestCancel}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-black/[0.08] bg-[#F7F8FA] px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-black/[0.04] dark:border-white/[0.1] dark:bg-[#171F28] dark:text-slate-200 dark:hover:bg-[#1E2732]"
                 >
-                  {(
-                    [
-                      { key: 'profil', label: 'Data Profil', icon: User },
-                      {
-                        key: 'aktivitas',
-                        label: 'Aktivitas & Pintasan',
-                        icon: ShoppingBag,
-                      },
-                    ] as const
-                  ).map((tab) => {
-                    const active = activeTab === tab.key;
-                    const Icon = tab.icon;
-                    return (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setActiveTab(tab.key)}
-                        className={`relative inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors sm:px-4 ${
-                          active
-                            ? 'text-[#141A21]'
-                            : 'text-slate-500 hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white'
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId={`${idBase}-profile-tab`}
-                            transition={{
-                              type: 'spring',
-                              stiffness: 460,
-                              damping: 36,
-                            }}
-                            className="absolute inset-0 rounded-full bg-[#F5C242]"
-                            aria-hidden="true"
+                  <X className="size-3.5 shrink-0" strokeWidth={2} />
+                  <span>Batal</span>
+                </motion.button>
+              ) : (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => handleStartEdit('fullName')}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F5C242] px-4 py-2 text-xs font-bold text-[#141A21] transition hover:-translate-y-0.5 hover:bg-[#E8B32E]"
+                >
+                  <Pencil className="size-3.5 shrink-0" strokeWidth={2} />
+                  <span>Edit Profil</span>
+                </motion.button>
+              )}
+            </div>
+          </div>
+
+          {/* Banner Kelengkapan Minimal (Hanya Tampil Jika Belum Lengkap) */}
+          <AnimatePresence initial={false}>
+            {!isShippingComplete && !isEditing && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: EASE_OUT }}
+                className="flex flex-col gap-2 border-t border-black/[0.06] bg-[#F5C242]/[0.08] px-5 py-3 text-xs text-[#7A5B06] dark:border-white/[0.08] dark:bg-[#F5C242]/[0.07] dark:text-[#F5C242] @lg:flex-row @lg:items-center @lg:justify-between @lg:px-7"
+              >
+                <p className="leading-relaxed">
+                  Lengkapi{' '}
+                  <strong className="font-semibold">
+                    {missingSteps.map((s) => s.label).join(' & ')}
+                  </strong>{' '}
+                  agar data checkout otomatis terisi.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleStartEdit(missingSteps[0]?.key ?? 'phone')}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 self-start font-bold underline underline-offset-2 @lg:self-center"
+                >
+                  <span>Lengkapi sekarang</span>
+                  <ArrowRight className="size-3 shrink-0" strokeWidth={2.2} />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Tab Bar Underline */}
+          <div className="flex items-center justify-between gap-4 border-y border-black/[0.06] px-5 dark:border-white/[0.08] @lg:px-7">
+            <div
+              role="tablist"
+              aria-label="Navigasi profil"
+              className="flex items-center gap-6"
+            >
+              {(
+                [
+                  {
+                    key: 'profil' as const,
+                    id: profilTabId,
+                    panelId: profilPanelId,
+                    label: 'Data Profil',
+                  },
+                  {
+                    key: 'aktivitas' as const,
+                    id: aktivitasTabId,
+                    panelId: aktivitasPanelId,
+                    label: 'Aktivitas',
+                  },
+                ]
+              ).map((tab) => {
+                const active = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    id={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-controls={tab.panelId}
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`relative cursor-pointer whitespace-nowrap py-3.5 text-sm font-semibold transition-colors ${
+                      active
+                        ? 'text-[#141A21] dark:text-white'
+                        : 'text-slate-500 hover:text-[#141A21] dark:text-slate-400 dark:hover:text-white'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {active && (
+                      <motion.span
+                        layoutId={`${idBase}-tab-underline`}
+                        transition={{
+                          type: 'spring',
+                          stiffness: 460,
+                          damping: 36,
+                        }}
+                        className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#F5C242]"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <span className="hidden whitespace-nowrap text-xs font-medium @md:inline">
+              {isEditing ? (
+                <span className="text-[#B8890D] dark:text-[#F5C242]">
+                  Sedang mengedit
+                </span>
+              ) : isShippingComplete ? (
+                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                  <Check className="size-3.5 shrink-0" strokeWidth={2.25} />
+                  <span>Siap checkout</span>
+                </span>
+              ) : (
+                <span className="text-slate-400 dark:text-slate-500">
+                  Belum lengkap
+                </span>
+              )}
+            </span>
+          </div>
+
+          {/* Konten Tab */}
+          <AnimatePresence mode="wait" initial={false}>
+            {activeTab === 'profil' ? (
+              <motion.div
+                key="panel-profil"
+                id={profilPanelId}
+                role="tabpanel"
+                aria-labelledby={profilTabId}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: EASE_OUT }}
+                className="px-5 py-2 @lg:px-7 @lg:py-3"
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  {!isEditing ? (
+                    <motion.div
+                      key="mode-read"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.16, ease: EASE_OUT }}
+                      className="divide-y divide-black/[0.06] dark:divide-white/[0.08]"
+                    >
+                      <DataRow
+                        label="Nama Lengkap"
+                        value={profileName}
+                        emptyText="Belum diisi — tambahkan nama"
+                        onEdit={() => handleStartEdit('fullName')}
+                      />
+
+                      <DataRow
+                        label="No. WhatsApp / HP"
+                        value={profilePhone}
+                        emptyText="Belum diisi — tambahkan nomor"
+                        copied={copiedKey === 'phone'}
+                        onCopy={() =>
+                          void handleCopy('phone', profilePhone, 'Nomor HP')
+                        }
+                        onEdit={() => handleStartEdit('phone')}
+                      />
+
+                      <DataRow
+                        label="Alamat Pengiriman"
+                        value={profileAddress}
+                        emptyText="Belum diisi — tambahkan alamat lengkap"
+                        multiline
+                        copied={copiedKey === 'address'}
+                        onCopy={() =>
+                          void handleCopy('address', profileAddress, 'Alamat')
+                        }
+                        onEdit={() => handleStartEdit('address')}
+                      />
+
+                      <DataRow
+                        label="Email Akun"
+                        value={emailValue}
+                        emptyText="-"
+                        locked
+                        copied={copiedKey === 'email'}
+                        onCopy={() =>
+                          void handleCopy('email', emailValue, 'Email')
+                        }
+                      />
+                    </motion.div>
+                  ) : (
+                    <motion.form
+                      key="mode-edit"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18, ease: EASE_OUT }}
+                      onSubmit={handleRequestSave}
+                      noValidate
+                      className="space-y-5 py-5"
+                    >
+                      <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2">
+                        <div>
+                          <div className="mb-1.5 flex items-center justify-between gap-2">
+                            <label
+                              htmlFor={fullNameId}
+                              className="text-xs font-semibold text-[#141A21] dark:text-white"
+                            >
+                              Nama Lengkap <span className="text-rose-500">*</span>
+                            </label>
+                            <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+                              {draft.fullName.length}/100
+                            </span>
+                          </div>
+                          <div className="relative">
+                            <User
+                              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+                              strokeWidth={1.75}
+                            />
+                            <input
+                              ref={fullNameInputRef}
+                              id={fullNameId}
+                              type="text"
+                              maxLength={100}
+                              value={draft.fullName}
+                              onChange={(e) =>
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  fullName: e.target.value,
+                                }))
+                              }
+                              onBlur={() =>
+                                setTouched((prev) => ({
+                                  ...prev,
+                                  fullName: true,
+                                }))
+                              }
+                              placeholder="Contoh: Budi Santoso"
+                              aria-invalid={Boolean(
+                                touched.fullName && validationErrors.fullName,
+                              )}
+                              className={`${inputBaseClass} ${
+                                touched.fullName && validationErrors.fullName
+                                  ? inputErrorClass
+                                  : inputNormalClass
+                              }`}
+                            />
+                          </div>
+                          {touched.fullName && validationErrors.fullName && (
+                            <p
+                              role="alert"
+                              className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                            >
+                              <AlertCircle className="size-3 shrink-0" strokeWidth={2} />
+                              <span>{validationErrors.fullName}</span>
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="mb-1.5 flex items-center justify-between gap-2">
+                            <label
+                              htmlFor={phoneId}
+                              className="text-xs font-semibold text-[#141A21] dark:text-white"
+                            >
+                              No. WhatsApp / HP
+                            </label>
+                            <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+                              {draft.phone.length}/20
+                            </span>
+                          </div>
+                          <div className="relative">
+                            <Phone
+                              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+                              strokeWidth={1.75}
+                            />
+                            <input
+                              ref={phoneInputRef}
+                              id={phoneId}
+                              type="tel"
+                              inputMode="tel"
+                              maxLength={20}
+                              value={draft.phone}
+                              onChange={(e) =>
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  phone: e.target.value,
+                                }))
+                              }
+                              onBlur={() =>
+                                setTouched((prev) => ({
+                                  ...prev,
+                                  phone: true,
+                                }))
+                              }
+                              placeholder="Contoh: 081234567890"
+                              aria-invalid={Boolean(
+                                touched.phone && validationErrors.phone,
+                              )}
+                              className={`${inputBaseClass} font-mono tabular-nums ${
+                                touched.phone && validationErrors.phone
+                                  ? inputErrorClass
+                                  : inputNormalClass
+                              }`}
+                            />
+                          </div>
+                          {touched.phone && validationErrors.phone ? (
+                            <p
+                              role="alert"
+                              className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                            >
+                              <AlertCircle className="size-3 shrink-0" strokeWidth={2} />
+                              <span>{validationErrors.phone}</span>
+                            </p>
+                          ) : (
+                            <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+                              Dipakai kurir untuk konfirmasi pengantaran.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <label
+                            htmlFor={addressId}
+                            className="text-xs font-semibold text-[#141A21] dark:text-white"
+                          >
+                            Alamat Pengiriman
+                          </label>
+                          <span
+                            className={`font-mono text-[11px] tabular-nums ${
+                              draft.address.trim().length > 0 &&
+                              draft.address.trim().length < 10
+                                ? 'text-rose-500 dark:text-rose-400'
+                                : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {draft.address.length}/500
+                          </span>
+                        </div>
+                        <div className="relative">
+                          <MapPin
+                            className="pointer-events-none absolute left-3.5 top-3 size-4 text-slate-400 dark:text-slate-500"
+                            strokeWidth={1.75}
                           />
+                          <textarea
+                            ref={addressInputRef}
+                            id={addressId}
+                            rows={3}
+                            maxLength={500}
+                            value={draft.address}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                address: e.target.value,
+                              }))
+                            }
+                            onBlur={() =>
+                              setTouched((prev) => ({
+                                ...prev,
+                                address: true,
+                              }))
+                            }
+                            placeholder="Tulis alamat lengkap beserta patokan (contoh: Jl. Melati No. 12, RT 02/RW 05)"
+                            aria-invalid={Boolean(
+                              touched.address && validationErrors.address,
+                            )}
+                            className={`${inputBaseClass} resize-y leading-relaxed ${
+                              touched.address && validationErrors.address
+                                ? inputErrorClass
+                                : inputNormalClass
+                            }`}
+                          />
+                        </div>
+                        {touched.address && validationErrors.address ? (
+                          <p
+                            role="alert"
+                            className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                          >
+                            <AlertCircle className="size-3 shrink-0" strokeWidth={2} />
+                            <span>{validationErrors.address}</span>
+                          </p>
+                        ) : (
+                          <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+                            Otomatis terisi saat Anda melakukan checkout.
+                          </p>
                         )}
-                        <Icon className="relative z-10 size-3.5 shrink-0" strokeWidth={2} />
-                        <span className="relative z-10">{tab.label}</span>
-                      </button>
+                      </div>
+
+                      <div className="flex flex-col-reverse gap-3 border-t border-black/[0.06] pt-4 dark:border-white/[0.08] @lg:flex-row @lg:items-center @lg:justify-between">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {isDirty ? (
+                            <span className="font-medium text-[#B8890D] dark:text-[#F5C242]">
+                              <span className="font-mono tabular-nums">
+                                {diffs.length}
+                              </span>{' '}
+                              kolom diubah, belum disimpan
+                            </span>
+                          ) : (
+                            'Belum ada perubahan data.'
+                          )}
+                        </p>
+
+                        <div className="flex flex-col-reverse gap-2 @md:flex-row">
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.97 }}
+                            onClick={handleRequestCancel}
+                            className="inline-flex cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-[#F7F8FA] dark:border-white/[0.1] dark:bg-[#171F28] dark:text-slate-200 dark:hover:bg-[#1E2732]"
+                          >
+                            Batal
+                          </motion.button>
+                          <motion.button
+                            type="submit"
+                            disabled={!isDirty || modalBusy}
+                            whileTap={isDirty ? { scale: 0.97 } : undefined}
+                            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F5C242] px-5 py-2.5 text-xs font-bold text-[#141A21] transition hover:-translate-y-0.5 hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+                          >
+                            <Save className="size-3.5 shrink-0" strokeWidth={2} />
+                            <span>Simpan Perubahan</span>
+                          </motion.button>
+                        </div>
+                      </div>
+                    </motion.form>
+                  )}
+                </AnimatePresence>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="panel-aktivitas"
+                id={aktivitasPanelId}
+                role="tabpanel"
+                aria-labelledby={aktivitasTabId}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: EASE_OUT }}
+              >
+                {/* Ringkasan Angka (1 Bar Terbagi Hairline) */}
+                <div className="grid grid-cols-1 divide-y divide-black/[0.06] border-b border-black/[0.06] dark:divide-white/[0.08] dark:border-white/[0.08] @md:grid-cols-3 @md:divide-x @md:divide-y-0">
+                  <div className="px-5 py-4 @lg:px-7">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <Package className="size-3.5 shrink-0" strokeWidth={1.75} />
+                      <span>Total Pesanan</span>
+                    </div>
+                    <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#141A21] dark:text-white">
+                      {loadingOrders
+                        ? '…'
+                        : orderStats
+                          ? orderStats.totalOrders
+                          : '—'}
+                    </p>
+                  </div>
+
+                  <div className="px-5 py-4 @lg:px-7">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <Clock className="size-3.5 shrink-0" strokeWidth={1.75} />
+                      <span>Sedang Proses</span>
+                    </div>
+                    <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#141A21] dark:text-white">
+                      {loadingOrders
+                        ? '…'
+                        : orderStats
+                          ? orderStats.activeOrders
+                          : '—'}
+                    </p>
+                  </div>
+
+                  <div className="px-5 py-4 @lg:px-7">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <Wallet className="size-3.5 shrink-0" strokeWidth={1.75} />
+                      <span>Total Belanja</span>
+                    </div>
+                    <p className="mt-1.5 truncate font-mono text-xl font-bold tabular-nums text-[#141A21] dark:text-white">
+                      {loadingOrders
+                        ? '…'
+                        : orderStats
+                          ? formatRupiah(orderStats.totalSpent)
+                          : '—'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Cuplikan Pesanan Terakhir */}
+                {latestOrder && (
+                  <Link
+                    href="/orders"
+                    className="group flex flex-col justify-between gap-2 border-b border-black/[0.06] px-5 py-4 transition-colors hover:bg-[#F7F8FA] dark:border-white/[0.08] dark:hover:bg-[#171F28] @md:flex-row @md:items-center @lg:px-7"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Pesanan terakhir
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold tabular-nums text-[#141A21] dark:text-white">
+                          {orderCode(String(latestOrder.id))}
+                        </span>
+                        <span className="rounded-full bg-[#F7F8FA] px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#1E2732] dark:text-slate-300">
+                          {latestStatusLabel}
+                        </span>
+                        {latestOrderDate && (
+                          <span className="text-xs text-slate-400 dark:text-slate-500">
+                            {latestOrderDate}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-mono text-sm font-bold tabular-nums text-[#141A21] dark:text-white">
+                        {formatRupiah(Number(latestOrder.total_amount ?? 0))}
+                      </span>
+                      <ArrowRight
+                        className="size-4 shrink-0 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[#B8890D] dark:group-hover:text-[#F5C242]"
+                        strokeWidth={1.9}
+                      />
+                    </div>
+                  </Link>
+                )}
+
+                {/* Pintasan Akun */}
+                <div className="grid grid-cols-1 divide-y divide-black/[0.06] dark:divide-white/[0.08] @lg:grid-cols-2 @lg:divide-y-0">
+                  {SHORTCUTS.map((item, idx) => {
+                    const Icon = item.icon;
+                    const borderDesktop =
+                      idx % 2 === 0
+                        ? '@lg:border-r @lg:border-black/[0.06] dark:@lg:border-white/[0.08]'
+                        : '';
+                    const rowBorderDesktop =
+                      idx < 2
+                        ? '@lg:border-b @lg:border-black/[0.06] dark:@lg:border-white/[0.08]'
+                        : '';
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={`group flex items-center gap-3.5 px-5 py-4 transition-colors hover:bg-[#F7F8FA] dark:hover:bg-[#171F28] @lg:px-7 ${borderDesktop} ${rowBorderDesktop}`}
+                      >
+                        <Icon
+                          className="size-4 shrink-0 text-slate-500 transition-colors group-hover:text-[#B8890D] dark:text-slate-400 dark:group-hover:text-[#F5C242]"
+                          strokeWidth={1.75}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-display text-sm font-bold tracking-tight text-[#141A21] dark:text-white">
+                            {item.title}
+                          </p>
+                          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                            {item.desc}
+                          </p>
+                        </div>
+                        <ArrowRight
+                          className="size-4 shrink-0 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5"
+                          strokeWidth={1.75}
+                        />
+                      </Link>
                     );
                   })}
                 </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-                {activeTab === 'profil' && (
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${
-                      isEditing
-                        ? 'border-[#F5C242]/40 bg-[#F5C242]/15 text-[#B8890D] dark:border-[#F5C242]/30 dark:bg-[#F5C242]/10 dark:text-[#F5C242]'
-                        : isShippingComplete
-                          ? 'border-emerald-500/20 bg-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-400'
-                          : 'border-black/[0.06] bg-white text-slate-500 dark:border-white/[0.08] dark:bg-[#141B22] dark:text-slate-400'
-                    }`}
-                  >
-                    {isEditing ? (
-                      <>
-                        <Pencil className="size-3" strokeWidth={2.2} />
-                        <span>Mode Edit</span>
-                      </>
-                    ) : isShippingComplete ? (
-                      <>
-                        <CheckCircle2 className="size-3" strokeWidth={2.2} />
-                        <span>Siap Checkout</span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircle className="size-3" strokeWidth={2.1} />
-                        <span>Data Belum Lengkap</span>
-                      </>
-                    )}
-                  </span>
-                )}
-              </div>
-
-              {/* Konten Tab */}
-              <AnimatePresence mode="wait" initial={false}>
-                {activeTab === 'profil' ? (
-                  <motion.div
-                    key="tab-profil"
-                    role="tabpanel"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.2, ease: EASE_OUT }}
-                    className="rounded-3xl border border-black/[0.06] bg-white p-5 dark:border-white/[0.08] dark:bg-[#141B22] sm:p-6"
-                  >
-                    {/* Header Panel */}
-                    <div className="flex flex-col gap-3 border-b border-black/[0.06] pb-4 dark:border-white/[0.08] sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-                          <span
-                            className="size-1.5 shrink-0 rounded-full bg-[#F5C242]"
-                            aria-hidden="true"
-                          />
-                          <span>Informasi Pribadi</span>
-                        </p>
-                        <h3 className="mt-1 font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white">
-                          Data Diri & Pengiriman
-                        </h3>
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                          {isEditing
-                            ? 'Ubah data yang diperlukan lalu simpan untuk konfirmasi.'
-                            : 'Klik Edit terlebih dahulu sebelum mengubah informasi akun.'}
-                        </p>
-                      </div>
-
-                      {isEditing ? (
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.97 }}
-                          onClick={handleRequestCancel}
-                          className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-black/[0.08] bg-[#F7F8FA] px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-black/[0.04] dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-200 dark:hover:bg-[#1E2732]"
-                        >
-                          <X className="size-3.5" strokeWidth={2.2} />
-                          <span>Batal</span>
-                        </motion.button>
-                      ) : (
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => handleStartEdit('fullName')}
-                          className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F5C242] px-4 py-2 text-xs font-bold text-[#141A21] transition hover:-translate-y-0.5 hover:bg-[#E8B32E]"
-                        >
-                          <Pencil className="size-3.5" strokeWidth={2.2} />
-                          <span>Edit Profil</span>
-                        </motion.button>
-                      )}
-                    </div>
-
-                    <AnimatePresence mode="wait" initial={false}>
-                      {!isEditing ? (
-                        <motion.div
-                          key="profile-view-mode"
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          transition={{ duration: 0.18, ease: EASE_OUT }}
-                          className="mt-5 space-y-3"
-                        >
-                          {!isShippingComplete && (
-                            <div className="flex flex-col gap-2.5 rounded-2xl border border-[#F5C242]/35 bg-[#F5C242]/10 p-3.5 text-xs leading-relaxed text-[#7A5B06] dark:border-[#F5C242]/25 dark:bg-[#F5C242]/10 dark:text-[#F5C242] sm:flex-row sm:items-center sm:justify-between">
-                              <p>
-                                Lengkapi <strong>Nomor WhatsApp</strong> dan{' '}
-                                <strong>Alamat Pengiriman</strong> agar checkout berikutnya otomatis terisi.
-                              </p>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleStartEdit(
-                                    baseline.phone.trim() ? 'address' : 'phone',
-                                  )
-                                }
-                                className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-bold underline underline-offset-2"
-                              >
-                                <span>Lengkapi</span>
-                                <ArrowRight className="size-3" />
-                              </button>
-                            </div>
-                          )}
-
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <ReadOnlyFieldCard
-                              label="Nama Lengkap"
-                              value={baseline.fullName}
-                              emptyText="Belum diisi — klik untuk menambahkan"
-                              icon={<User className="size-3.5" strokeWidth={1.9} />}
-                              onEdit={() => handleStartEdit('fullName')}
-                            />
-
-                            <ReadOnlyFieldCard
-                              label="Nomor WhatsApp / HP"
-                              value={baseline.phone}
-                              emptyText="Belum diisi — klik untuk menambahkan"
-                              icon={<Phone className="size-3.5" strokeWidth={1.9} />}
-                              copied={copiedKey === 'phone'}
-                              onCopy={() =>
-                                void handleCopy('phone', baseline.phone, 'Nomor HP')
-                              }
-                              onEdit={() => handleStartEdit('phone')}
-                            />
-                          </div>
-
-                          <ReadOnlyFieldCard
-                            label="Alamat Pengiriman Utama"
-                            value={baseline.address}
-                            emptyText="Belum diisi — klik untuk menambahkan alamat pengantaran"
-                            icon={<MapPin className="size-3.5" strokeWidth={1.9} />}
-                            multiline
-                            copied={copiedKey === 'address'}
-                            onCopy={() =>
-                              void handleCopy('address', baseline.address, 'Alamat')
-                            }
-                            onEdit={() => handleStartEdit('address')}
-                          />
-
-                          {/* Email Read-Only Terkunci */}
-                          <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-black/[0.08] bg-[#F7F8FA]/60 px-4 py-3 dark:border-white/[0.1] dark:bg-[#171F28]/60">
-                            <div className="min-w-0 flex-1">
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                                <Lock className="size-3" strokeWidth={2} />
-                                <span>Email Akun (Terkunci)</span>
-                              </span>
-                              <p className="mt-1 truncate text-sm font-medium text-[#141A21] dark:text-white">
-                                {emailValue || '-'}
-                              </p>
-                            </div>
-                            {emailValue && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleCopy('email', emailValue, 'Email')
-                                }
-                                aria-label="Salin email"
-                                title="Salin email"
-                                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-black/[0.06] hover:text-[#141A21] dark:text-slate-500 dark:hover:bg-white/[0.08] dark:hover:text-white"
-                              >
-                                {copiedKey === 'email' ? (
-                                  <Check
-                                    className="size-3.5 text-emerald-600 dark:text-emerald-400"
-                                    strokeWidth={2.4}
-                                  />
-                                ) : (
-                                  <Copy className="size-3.5" strokeWidth={1.9} />
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        </motion.div>
-                      ) : (
-                        <motion.form
-                          key="profile-edit-mode"
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          transition={{ duration: 0.18, ease: EASE_OUT }}
-                          onSubmit={handleRequestSave}
-                          noValidate
-                          className="mt-5 space-y-4"
-                        >
-                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            {/* Input Nama Lengkap */}
-                            <div>
-                              <div className="mb-1.5 flex items-center justify-between gap-2">
-                                <label
-                                  htmlFor={fullNameId}
-                                  className="text-xs font-semibold text-[#141A21] dark:text-white"
-                                >
-                                  Nama Lengkap{' '}
-                                  <span className="text-rose-500">*</span>
-                                </label>
-                                <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
-                                  {draft.fullName.length}/100
-                                </span>
-                              </div>
-                              <div className="relative">
-                                <User
-                                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
-                                  strokeWidth={1.9}
-                                />
-                                <input
-                                  ref={fullNameInputRef}
-                                  id={fullNameId}
-                                  type="text"
-                                  maxLength={100}
-                                  value={draft.fullName}
-                                  onChange={(e) =>
-                                    setDraft((prev) => ({
-                                      ...prev,
-                                      fullName: e.target.value,
-                                    }))
-                                  }
-                                  onBlur={() =>
-                                    setTouched((prev) => ({
-                                      ...prev,
-                                      fullName: true,
-                                    }))
-                                  }
-                                  placeholder="Contoh: Budi Santoso"
-                                  aria-invalid={Boolean(
-                                    touched.fullName && validationErrors.fullName,
-                                  )}
-                                  className={`${inputBaseClass} ${
-                                    touched.fullName && validationErrors.fullName
-                                      ? inputErrorClass
-                                      : inputNormalClass
-                                  }`}
-                                />
-                              </div>
-                              <AnimatePresence initial={false}>
-                                {touched.fullName && validationErrors.fullName && (
-                                  <motion.p
-                                    initial={{ opacity: 0, y: -4 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: -4 }}
-                                    role="alert"
-                                    className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
-                                  >
-                                    <AlertCircle className="size-3 shrink-0" />
-                                    <span>{validationErrors.fullName}</span>
-                                  </motion.p>
-                                )}
-                              </AnimatePresence>
-                            </div>
-
-                            {/* Input Nomor WhatsApp / HP */}
-                            <div>
-                              <div className="mb-1.5 flex items-center justify-between gap-2">
-                                <label
-                                  htmlFor={phoneId}
-                                  className="text-xs font-semibold text-[#141A21] dark:text-white"
-                                >
-                                  Nomor WhatsApp / HP
-                                </label>
-                                <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
-                                  {draft.phone.length}/20
-                                </span>
-                              </div>
-                              <div className="relative">
-                                <Phone
-                                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
-                                  strokeWidth={1.9}
-                                />
-                                <input
-                                  ref={phoneInputRef}
-                                  id={phoneId}
-                                  type="tel"
-                                  inputMode="tel"
-                                  maxLength={20}
-                                  value={draft.phone}
-                                  onChange={(e) =>
-                                    setDraft((prev) => ({
-                                      ...prev,
-                                      phone: e.target.value,
-                                    }))
-                                  }
-                                  onBlur={() =>
-                                    setTouched((prev) => ({
-                                      ...prev,
-                                      phone: true,
-                                    }))
-                                  }
-                                  placeholder="Contoh: 081234567890"
-                                  aria-invalid={Boolean(
-                                    touched.phone && validationErrors.phone,
-                                  )}
-                                  className={`${inputBaseClass} font-mono tabular-nums ${
-                                    touched.phone && validationErrors.phone
-                                      ? inputErrorClass
-                                      : inputNormalClass
-                                  }`}
-                                />
-                              </div>
-                              <AnimatePresence initial={false}>
-                                {touched.phone && validationErrors.phone ? (
-                                  <motion.p
-                                    initial={{ opacity: 0, y: -4 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: -4 }}
-                                    role="alert"
-                                    className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
-                                  >
-                                    <AlertCircle className="size-3 shrink-0" />
-                                    <span>{validationErrors.phone}</span>
-                                  </motion.p>
-                                ) : (
-                                  <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-                                    Dipakai kurir untuk konfirmasi pengantaran.
-                                  </p>
-                                )}
-                              </AnimatePresence>
-                            </div>
-                          </div>
-
-                          {/* Textarea Alamat Pengiriman */}
-                          <div>
-                            <div className="mb-1.5 flex items-center justify-between gap-2">
-                              <label
-                                htmlFor={addressId}
-                                className="text-xs font-semibold text-[#141A21] dark:text-white"
-                              >
-                                Alamat Pengiriman Utama
-                              </label>
-                              <span
-                                className={`font-mono text-[11px] tabular-nums ${
-                                  draft.address.trim().length > 0 &&
-                                  draft.address.trim().length < 10
-                                    ? 'text-rose-500 dark:text-rose-400'
-                                    : draft.address.length >= 460
-                                      ? 'text-[#B8890D] dark:text-[#F5C242]'
-                                      : 'text-slate-400 dark:text-slate-500'
-                                }`}
-                              >
-                                {draft.address.length}/500
-                              </span>
-                            </div>
-                            <div className="relative">
-                              <MapPin
-                                className="pointer-events-none absolute left-3.5 top-3 size-4 text-slate-400 dark:text-slate-500"
-                                strokeWidth={1.9}
-                              />
-                              <textarea
-                                ref={addressInputRef}
-                                id={addressId}
-                                rows={3}
-                                maxLength={500}
-                                value={draft.address}
-                                onChange={(e) =>
-                                  setDraft((prev) => ({
-                                    ...prev,
-                                    address: e.target.value,
-                                  }))
-                                }
-                                onBlur={() =>
-                                  setTouched((prev) => ({
-                                    ...prev,
-                                    address: true,
-                                  }))
-                                }
-                                placeholder="Tulis alamat lengkap beserta patokan (contoh: Jl. Melati No. 12, RT 02/RW 05, depan mushola)"
-                                aria-invalid={Boolean(
-                                  touched.address && validationErrors.address,
-                                )}
-                                className={`${inputBaseClass} resize-y leading-relaxed ${
-                                  touched.address && validationErrors.address
-                                    ? inputErrorClass
-                                    : inputNormalClass
-                                }`}
-                              />
-                            </div>
-                            <AnimatePresence initial={false}>
-                              {touched.address && validationErrors.address ? (
-                                <motion.p
-                                  initial={{ opacity: 0, y: -4 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  exit={{ opacity: 0, y: -4 }}
-                                  role="alert"
-                                  className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
-                                >
-                                  <AlertCircle className="size-3 shrink-0" />
-                                  <span>{validationErrors.address}</span>
-                                </motion.p>
-                              ) : (
-                                <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-                                  Otomatis terisi saat Anda melakukan checkout.
-                                </p>
-                              )}
-                            </AnimatePresence>
-                          </div>
-
-                          {/* Footer Form */}
-                          <div className="flex flex-col-reverse gap-3 border-t border-black/[0.06] pt-4 dark:border-white/[0.08] sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
-                              {isDirty ? (
-                                <span className="inline-flex items-center gap-1.5 font-medium text-[#B8890D] dark:text-[#F5C242]">
-                                  <span
-                                    className="size-1.5 rounded-full bg-[#F5C242]"
-                                    aria-hidden="true"
-                                  />
-                                  <span>
-                                    <span className="font-mono tabular-nums">
-                                      {diffs.length}
-                                    </span>{' '}
-                                    kolom berubah, belum disimpan
-                                  </span>
-                                </span>
-                              ) : (
-                                <span>Belum ada perubahan data.</span>
-                              )}
-                            </p>
-
-                            <div className="flex flex-col-reverse gap-2 sm:flex-row">
-                              <motion.button
-                                type="button"
-                                whileTap={{ scale: 0.97 }}
-                                onClick={handleRequestCancel}
-                                className="inline-flex cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-[#F7F8FA] px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-black/[0.04] dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-200 dark:hover:bg-[#1E2732]"
-                              >
-                                Batal
-                              </motion.button>
-                              <motion.button
-                                type="submit"
-                                disabled={!isDirty || modalBusy}
-                                whileTap={isDirty ? { scale: 0.97 } : undefined}
-                                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F5C242] px-5 py-2.5 text-xs font-bold text-[#141A21] transition hover:-translate-y-0.5 hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
-                              >
-                                <Save className="size-3.5" strokeWidth={2.2} />
-                                <span>Simpan Perubahan</span>
-                              </motion.button>
-                            </div>
-                          </div>
-                        </motion.form>
-                      )}
-                    </AnimatePresence>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="tab-aktivitas"
-                    role="tabpanel"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.2, ease: EASE_OUT }}
-                    className="space-y-4"
-                  >
-                    {/* Ringkasan Pesanan */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <div className="rounded-3xl border border-black/[0.06] bg-white p-4 dark:border-white/[0.08] dark:bg-[#141B22]">
-                        <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                          <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">
-                            Total Pesanan
-                          </span>
-                          <Package className="size-4 text-[#B8890D] dark:text-[#F5C242]" strokeWidth={1.9} />
-                        </div>
-                        <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#141A21] dark:text-white">
-                          {loadingOrders
-                            ? '…'
-                            : orderStats
-                              ? orderStats.totalOrders
-                              : '—'}
-                        </p>
-                      </div>
-
-                      <div className="rounded-3xl border border-black/[0.06] bg-white p-4 dark:border-white/[0.08] dark:bg-[#141B22]">
-                        <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                          <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">
-                            Sedang Proses
-                          </span>
-                          <Clock className="size-4 text-[#B8890D] dark:text-[#F5C242]" strokeWidth={1.9} />
-                        </div>
-                        <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#141A21] dark:text-white">
-                          {loadingOrders
-                            ? '…'
-                            : orderStats
-                              ? orderStats.activeOrders
-                              : '—'}
-                        </p>
-                      </div>
-
-                      <div className="rounded-3xl border border-black/[0.06] bg-white p-4 dark:border-white/[0.08] dark:bg-[#141B22]">
-                        <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                          <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">
-                            Total Belanja
-                          </span>
-                          <Wallet className="size-4 text-[#B8890D] dark:text-[#F5C242]" strokeWidth={1.9} />
-                        </div>
-                        <p className="mt-2 truncate font-mono text-lg font-bold tabular-nums text-[#141A21] dark:text-white sm:text-xl">
-                          {loadingOrders
-                            ? '…'
-                            : orderStats
-                              ? formatRupiah(orderStats.totalSpent)
-                              : '—'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Cuplikan Pesanan Terakhir */}
-                    {latestOrder && (
-                      <Link
-                        href="/orders"
-                        className="group flex flex-col justify-between gap-3 rounded-3xl border border-black/[0.06] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#F5C242]/50 dark:border-white/[0.08] dark:bg-[#141B22] dark:hover:border-[#F5C242]/40 sm:flex-row sm:items-center sm:px-5"
-                      >
-                        <div className="min-w-0">
-                          <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
-                            <span
-                              className="size-1.5 shrink-0 rounded-full bg-[#F5C242]"
-                              aria-hidden="true"
-                            />
-                            <span>Pesanan Terakhir</span>
-                          </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-sm font-bold tabular-nums text-[#141A21] dark:text-white">
-                              {orderCode(String(latestOrder.id))}
-                            </span>
-                            <span className="rounded-full border border-black/[0.06] bg-[#F7F8FA] px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-300">
-                              {latestStatusLabel}
-                            </span>
-                            {latestOrderDate && (
-                              <span className="text-xs text-slate-400 dark:text-slate-500">
-                                {latestOrderDate}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="font-mono text-sm font-bold tabular-nums text-[#141A21] dark:text-white">
-                            {formatRupiah(Number(latestOrder.total_amount ?? 0))}
-                          </span>
-                          <ArrowRight
-                            className="size-4 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[#B8890D] dark:group-hover:text-[#F5C242]"
-                            strokeWidth={2}
-                          />
-                        </div>
-                      </Link>
-                    )}
-
-                    {/* Pintasan Cepat */}
-                    <div className="rounded-3xl border border-black/[0.06] bg-white p-5 dark:border-white/[0.08] dark:bg-[#141B22] sm:p-6">
-                      <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-                        <span
-                          className="size-1.5 shrink-0 rounded-full bg-[#F5C242]"
-                          aria-hidden="true"
-                        />
-                        <span>Pintasan Cepat</span>
-                      </p>
-
-                      <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        {SHORTCUTS.map((item) => {
-                          const Icon = item.icon;
-                          return (
-                            <Link
-                              key={item.href}
-                              href={item.href}
-                              className="group flex items-center gap-3 rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-3.5 transition hover:-translate-y-0.5 hover:border-black/[0.12] dark:border-white/[0.08] dark:bg-[#171F28] dark:hover:border-white/[0.16]"
-                            >
-                              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-black/[0.06] bg-white text-[#141A21] transition-colors group-hover:border-[#F5C242]/50 group-hover:text-[#B8890D] dark:border-white/[0.08] dark:bg-[#141B22] dark:text-white dark:group-hover:border-[#F5C242]/40 dark:group-hover:text-[#F5C242]">
-                                <Icon className="size-4" strokeWidth={1.9} />
-                              </span>
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate font-display text-sm font-bold tracking-tight text-[#141A21] dark:text-white">
-                                  {item.title}
-                                </p>
-                                <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                                  {item.desc}
-                                </p>
-                              </div>
-                              <ArrowRight
-                                className="size-4 shrink-0 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5"
-                                strokeWidth={2}
-                              />
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
+          {/* Footer Sesi */}
+          <div className="flex flex-col items-start justify-between gap-3 border-t border-black/[0.06] bg-[#F7F8FA]/60 px-5 py-3.5 dark:border-white/[0.08] dark:bg-[#0F1419]/60 @md:flex-row @md:items-center @lg:px-7">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Data tersimpan aman di akun Reefite Anda.
+            </p>
+            <button
+              type="button"
+              onClick={() => openModal({ type: 'logout' })}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-rose-50 hover:text-rose-600 dark:text-slate-300 dark:hover:bg-rose-500/12 dark:hover:text-rose-400"
+            >
+              <LogOut className="size-3.5 shrink-0" strokeWidth={1.9} />
+              <span>Keluar dari Akun</span>
+            </button>
           </div>
-        </div>
+        </motion.div>
 
-        {/* Pop-up Validasi Terpusat */}
         <ConfirmDialog
           open={modal.type !== 'none' && modalConfig !== null}
           tone={modalConfig?.tone ?? 'neutral'}
           icon={modalConfig?.icon ?? null}
-          eyebrow={modalConfig?.eyebrow ?? ''}
           title={modalConfig?.title ?? ''}
           description={modalConfig?.description ?? ''}
           confirmLabel={modalConfig?.confirmLabel ?? 'Lanjutkan'}
@@ -2087,7 +1892,7 @@ export function ProfileView() {
         >
           {modalConfig?.body}
         </ConfirmDialog>
-      </section>
+      </div>
     </MotionConfig>
   );
 }
