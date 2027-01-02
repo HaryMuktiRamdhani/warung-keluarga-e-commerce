@@ -114,6 +114,9 @@ type CopyKey = "email" | "userId" | "phone" | "deleteInfo" | `addr-${string}`;
 
 type ModalState =
   | { type: "none" }
+  | { type: "save-profile"; fullName: string; phone: string }
+  | { type: "save-address"; mode: "create" | "edit"; label: string }
+  | { type: "change-password" }
   | { type: "delete-address"; address: SavedAddress }
   | { type: "reset-notif" }
   | { type: "reset-prefs" }
@@ -122,21 +125,14 @@ type ModalState =
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
+const SCROLL_AREA_CLASS =
+  "lg:h-full lg:overflow-y-auto lg:overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(20,26,33,0.16)_transparent] dark:[scrollbar-color:rgba(255,255,255,0.14)_transparent]";
+
 const TABS: TabItem[] = [
   { key: "profil", label: "Akun & Profil", shortLabel: "Profil", icon: User },
   { key: "alamat", label: "Alamat & Antar", shortLabel: "Alamat", icon: MapPin },
-  {
-    key: "pembayaran",
-    label: "Pembayaran",
-    shortLabel: "Bayar",
-    icon: Wallet,
-  },
-  {
-    key: "notifikasi",
-    label: "Notifikasi",
-    shortLabel: "Notif",
-    icon: Bell,
-  },
+  { key: "pembayaran", label: "Pembayaran", shortLabel: "Bayar", icon: Wallet },
+  { key: "notifikasi", label: "Notifikasi", shortLabel: "Notif", icon: Bell },
   { key: "tampilan", label: "Tampilan", shortLabel: "Tampilan", icon: Palette },
   {
     key: "keamanan",
@@ -569,7 +565,6 @@ function ThemePreviewCard({
           : "border-black/[0.08] bg-white hover:border-black/[0.16] dark:border-white/[0.08] dark:bg-[#171F28] dark:hover:border-white/[0.18]"
       }`}
     >
-      {/* Mini UI Wireframe Preview */}
       <div className="relative h-24 w-full overflow-hidden border-b border-black/[0.06] dark:border-white/[0.08]">
         {mode === "light" && (
           <div className="flex size-full flex-col gap-2 bg-[#F7F8FA] p-3">
@@ -621,7 +616,6 @@ function ThemePreviewCard({
         )}
       </div>
 
-      {/* Card Caption */}
       <div className="flex items-start justify-between gap-2 p-3.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[#141A21] dark:text-white">
@@ -813,6 +807,7 @@ export default function PengaturanPage() {
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastFocusRef = useRef<HTMLElement | null>(null);
   const addrLabelRef = useRef<HTMLInputElement | null>(null);
+  const contentScrollRef = useRef<HTMLElement | null>(null);
   const profileDirtyRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<SettingTab>("profil");
@@ -820,13 +815,9 @@ export default function PengaturanPage() {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [copiedKey, setCopiedKey] = useState<CopyKey | null>(null);
 
-  // Guard client-only formatting & system theme detection
   const [systemIsDark, setSystemIsDark] = useState(false);
   const [lastSignInLabel, setLastSignInLabel] = useState<string | null>(null);
 
-  // Loading states
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [savingPassword, setSavingPassword] = useState(false);
   const [modalBusy, setModalBusy] = useState(false);
   const [modal, setModal] = useState<ModalState>({ type: "none" });
 
@@ -955,7 +946,18 @@ export default function PengaturanPage() {
     };
   }, []);
 
-  // Baca hash tab awal dari URL (client-only)
+  // Peringatkan saat menutup tab jika profil masih dirty
+  useEffect(() => {
+    if (!isProfileDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isProfileDirty]);
+
+  // Baca hash tab awal dari URL
   useEffect(() => {
     const syncFromHash = () => {
       const hash = window.location.hash.replace("#", "") as SettingTab;
@@ -968,7 +970,7 @@ export default function PengaturanPage() {
     return () => window.removeEventListener("hashchange", syncFromHash);
   }, []);
 
-  // Pantau preferensi tema sistem secara live
+  // Deteksi tema sistem secara live
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -981,12 +983,12 @@ export default function PengaturanPage() {
     return undefined;
   }, []);
 
-  // Format tanggal login terakhir hanya di klien agar bebas hydration mismatch
+  // Format tanggal login di klien agar bebas hydration mismatch
   useEffect(() => {
     setLastSignInLabel(formatDateTimeId(lastSignInRaw));
   }, [lastSignInRaw]);
 
-  // Sinkronisasi baseline & draft profil (jangan menimpa ketikan jika user sedang edit)
+  // Sinkronisasi baseline & draft profil
   useEffect(() => {
     if (!userId) return;
     const fallbackName =
@@ -998,7 +1000,6 @@ export default function PengaturanPage() {
     }
   }, [userId, userEmail, profileName, profilePhone]);
 
-  // Muat preferensi & alamat tersimpan
   useEffect(() => {
     if (!userId) return;
     setPrefs(readUserPrefs(userId));
@@ -1009,7 +1010,6 @@ export default function PengaturanPage() {
     setAvatarFailed(false);
   }, [avatarUrl]);
 
-  // Fokus field pertama saat form alamat dibuka
   useEffect(() => {
     if (!showAddressForm || activeTab !== "alamat") return;
     const timer = window.setTimeout(() => addrLabelRef.current?.focus(), 140);
@@ -1032,7 +1032,6 @@ export default function PengaturanPage() {
     setModal(next);
   }, []);
 
-  // Kunci scroll & dukung Escape saat dialog terbuka
   useEffect(() => {
     if (modal.type === "none") return;
     const prevOverflow = document.body.style.overflow;
@@ -1049,6 +1048,9 @@ export default function PengaturanPage() {
 
   const selectTab = useCallback((next: SettingTab) => {
     setActiveTab(next);
+    if (contentScrollRef.current) {
+      contentScrollRef.current.scrollTo({ top: 0, behavior: "auto" });
+    }
     if (typeof window !== "undefined") {
       try {
         window.history.replaceState(null, "", `#${next}`);
@@ -1099,9 +1101,9 @@ export default function PengaturanPage() {
     }
   }
 
-  async function handleSaveProfile(e: FormEvent) {
+  function handleRequestSaveProfile(e: FormEvent) {
     e.preventDefault();
-    if (!userId || savingProfile) return;
+    if (!userId || modalBusy) return;
 
     setProfileTouched({ fullName: true, phone: true });
     const errors = validateProfileDraft(fullName, phone);
@@ -1115,46 +1117,11 @@ export default function PengaturanPage() {
       return;
     }
 
-    const cleanName = fullName.trim();
-    const cleanPhone = phone.trim();
-
-    setSavingProfile(true);
-    try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          full_name: cleanName,
-          phone: cleanPhone || null,
-        })
-        .eq("id", userId);
-
-      if (error) throw error;
-
-      if (!mountedRef.current) return;
-      setProfileBaseline({ fullName: cleanName, phone: cleanPhone });
-      setFullName(cleanName);
-      setPhone(cleanPhone);
-      setProfileTouched({ fullName: false, phone: false });
-
-      try {
-        await refreshProfile?.();
-      } catch {
-        // Profil di DB sudah tersimpan
-      }
-
-      if (mountedRef.current) {
-        toast.success("Perubahan profil disimpan.");
-      }
-    } catch (err) {
-      if (mountedRef.current) {
-        toast.error(
-          err instanceof Error ? err.message : "Gagal memperbarui profil."
-        );
-      }
-    } finally {
-      if (mountedRef.current) setSavingProfile(false);
-    }
+    openModal({
+      type: "save-profile",
+      fullName: fullName.trim(),
+      phone: phone.trim(),
+    });
   }
 
   function handleRevertProfile() {
@@ -1166,7 +1133,11 @@ export default function PengaturanPage() {
   function handleOpenNewAddress() {
     setEditingAddressId(null);
     setAddrForm(
-      createEmptyAddressForm(displayName, phone || profilePhone, addresses.length === 0)
+      createEmptyAddressForm(
+        displayName,
+        phone || profilePhone,
+        addresses.length === 0
+      )
     );
     setAddrTouched({ recipient: false, phone: false, address: false });
     setShowAddressForm(true);
@@ -1192,71 +1163,25 @@ export default function PengaturanPage() {
     setAddrTouched({ recipient: false, phone: false, address: false });
   }
 
-  function handleSaveAddressSubmit(e: FormEvent) {
+  function handleRequestSaveAddress(e: FormEvent) {
     e.preventDefault();
     setAddrTouched({ recipient: true, phone: true, address: true });
     const errors = validateAddressForm(addrForm);
     if (errors.address || errors.phone || errors.recipient) {
       toast.error(
-        errors.address ?? errors.phone ?? errors.recipient ?? "Periksa isian alamat."
+        errors.address ??
+          errors.phone ??
+          errors.recipient ??
+          "Periksa isian alamat."
       );
       return;
     }
 
-    const cleanLabel = addrForm.label.trim() || "Rumah";
-    const cleanRecipient = addrForm.recipient.trim() || displayName;
-    const cleanPhone = addrForm.phone.trim() || phone || profilePhone;
-    const cleanAddress = addrForm.address.trim();
-    const cleanNote = addrForm.note.trim();
-
-    if (editingAddressId) {
-      const makeDefault = addrForm.isDefault || addresses.length === 1;
-      const updated = addresses.map((item) => {
-        if (item.id === editingAddressId) {
-          return {
-            ...item,
-            label: cleanLabel,
-            recipient: cleanRecipient,
-            phone: cleanPhone,
-            address: cleanAddress,
-            note: cleanNote,
-            isDefault: makeDefault,
-          };
-        }
-        return makeDefault ? { ...item, isDefault: false } : item;
-      });
-      if (!updated.some((item) => item.isDefault) && updated.length > 0) {
-        const firstId = updated[0]?.id;
-        persistAddresses(
-          updated.map((item) => ({ ...item, isDefault: item.id === firstId }))
-        );
-      } else {
-        persistAddresses(updated);
-      }
-      toast.success("Alamat berhasil diperbarui.");
-    } else {
-      const newId =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? `addr-${crypto.randomUUID()}`
-          : `addr-${Date.now()}`;
-      const makeDefault = addrForm.isDefault || addresses.length === 0;
-      const created: SavedAddress = {
-        id: newId,
-        label: cleanLabel,
-        recipient: cleanRecipient,
-        phone: cleanPhone,
-        address: cleanAddress,
-        note: cleanNote,
-        isDefault: makeDefault,
-      };
-      const base = makeDefault
-        ? addresses.map((a) => ({ ...a, isDefault: false }))
-        : addresses;
-      persistAddresses([created, ...base]);
-      toast.success("Alamat baru disimpan.");
-    }
-
-    handleCloseAddressForm();
+    openModal({
+      type: "save-address",
+      mode: editingAddressId ? "edit" : "create",
+      label: addrForm.label.trim() || "Rumah",
+    });
   }
 
   function handleImportProfileAddress() {
@@ -1312,9 +1237,9 @@ export default function PengaturanPage() {
     );
   }
 
-  async function handleChangePassword(e: FormEvent) {
+  function handleRequestChangePassword(e: FormEvent) {
     e.preventDefault();
-    if (savingPassword) return;
+    if (modalBusy) return;
     if (newPassword.length < 6) {
       toast.error("Kata sandi baru minimal 6 karakter.");
       return;
@@ -1323,28 +1248,7 @@ export default function PengaturanPage() {
       toast.error("Konfirmasi kata sandi tidak cocok.");
       return;
     }
-
-    setSavingPassword(true);
-    try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
-      if (error) throw error;
-      if (!mountedRef.current) return;
-      setNewPassword("");
-      setConfirmPassword("");
-      setShowPass(false);
-      toast.success("Kata sandi berhasil diperbarui.");
-    } catch (err) {
-      if (mountedRef.current) {
-        toast.error(
-          err instanceof Error ? err.message : "Gagal memperbarui kata sandi."
-        );
-      }
-    } finally {
-      if (mountedRef.current) setSavingPassword(false);
-    }
+    openModal({ type: "change-password" });
   }
 
   function handleExportData() {
@@ -1382,6 +1286,134 @@ export default function PengaturanPage() {
 
   async function handleConfirmModal() {
     if (modalBusy) return;
+
+    if (modal.type === "save-profile") {
+      if (!userId) return;
+      setModalBusy(true);
+      try {
+        const supabase = createClient();
+        const { error } = await supabase
+          .from("profiles")
+          .update({
+            full_name: modal.fullName,
+            phone: modal.phone || null,
+          })
+          .eq("id", userId);
+        if (error) throw error;
+
+        if (!mountedRef.current) return;
+        setProfileBaseline({ fullName: modal.fullName, phone: modal.phone });
+        setFullName(modal.fullName);
+        setPhone(modal.phone);
+        setProfileTouched({ fullName: false, phone: false });
+
+        try {
+          await refreshProfile?.();
+        } catch {
+          // Data sudah tersimpan di DB
+        }
+
+        if (mountedRef.current) {
+          setModalBusy(false);
+          closeModal();
+          toast.success("Perubahan profil disimpan.");
+        }
+      } catch (err) {
+        if (mountedRef.current) {
+          setModalBusy(false);
+          toast.error(
+            err instanceof Error ? err.message : "Gagal memperbarui profil."
+          );
+        }
+      }
+      return;
+    }
+
+    if (modal.type === "save-address") {
+      const cleanLabel = addrForm.label.trim() || "Rumah";
+      const cleanRecipient = addrForm.recipient.trim() || displayName;
+      const cleanPhone = addrForm.phone.trim() || phone || profilePhone;
+      const cleanAddress = addrForm.address.trim();
+      const cleanNote = addrForm.note.trim();
+
+      if (editingAddressId) {
+        const makeDefault = addrForm.isDefault || addresses.length === 1;
+        const updated = addresses.map((item) => {
+          if (item.id === editingAddressId) {
+            return {
+              ...item,
+              label: cleanLabel,
+              recipient: cleanRecipient,
+              phone: cleanPhone,
+              address: cleanAddress,
+              note: cleanNote,
+              isDefault: makeDefault,
+            };
+          }
+          return makeDefault ? { ...item, isDefault: false } : item;
+        });
+        if (!updated.some((item) => item.isDefault) && updated.length > 0) {
+          const firstId = updated[0]?.id;
+          persistAddresses(
+            updated.map((item) => ({ ...item, isDefault: item.id === firstId }))
+          );
+        } else {
+          persistAddresses(updated);
+        }
+        toast.success("Alamat berhasil diperbarui.");
+      } else {
+        const newId =
+          typeof crypto !== "undefined" &&
+          typeof crypto.randomUUID === "function"
+            ? `addr-${crypto.randomUUID()}`
+            : `addr-${Date.now()}`;
+        const makeDefault = addrForm.isDefault || addresses.length === 0;
+        const created: SavedAddress = {
+          id: newId,
+          label: cleanLabel,
+          recipient: cleanRecipient,
+          phone: cleanPhone,
+          address: cleanAddress,
+          note: cleanNote,
+          isDefault: makeDefault,
+        };
+        const base = makeDefault
+          ? addresses.map((a) => ({ ...a, isDefault: false }))
+          : addresses;
+        persistAddresses([created, ...base]);
+        toast.success("Alamat baru disimpan.");
+      }
+
+      handleCloseAddressForm();
+      closeModal();
+      return;
+    }
+
+    if (modal.type === "change-password") {
+      setModalBusy(true);
+      try {
+        const supabase = createClient();
+        const { error } = await supabase.auth.updateUser({
+          password: newPassword,
+        });
+        if (error) throw error;
+        if (!mountedRef.current) return;
+        setNewPassword("");
+        setConfirmPassword("");
+        setShowPass(false);
+        setModalBusy(false);
+        closeModal();
+        toast.success("Kata sandi berhasil diperbarui.");
+      } catch (err) {
+        if (mountedRef.current) {
+          setModalBusy(false);
+          toast.error(
+            err instanceof Error ? err.message : "Gagal memperbarui kata sandi."
+          );
+        }
+      }
+      return;
+    }
 
     if (modal.type === "delete-address") {
       const remaining = addresses.filter((a) => a.id !== modal.address.id);
@@ -1496,6 +1528,43 @@ export default function PengaturanPage() {
     "border-rose-500/70 focus:border-rose-500 focus:ring-rose-500/15 dark:border-rose-400/70 dark:focus:border-rose-400";
 
   const modalConfig = (() => {
+    if (modal.type === "save-profile") {
+      return {
+        tone: "accent" as const,
+        icon: <Save className="size-5 shrink-0" strokeWidth={1.9} />,
+        title: "Simpan Perubahan Profil?",
+        description: `Data akun akan diperbarui menjadi "${modal.fullName}"${modal.phone ? ` dengan nomor ${modal.phone}` : " tanpa nomor WhatsApp"}.`,
+        confirmLabel: "Ya, Simpan",
+        busyLabel: "Menyimpan…",
+      };
+    }
+    if (modal.type === "save-address") {
+      return {
+        tone: "accent" as const,
+        icon: <MapPin className="size-5 shrink-0" strokeWidth={1.9} />,
+        title:
+          modal.mode === "edit"
+            ? `Perbarui Alamat "${modal.label}"?`
+            : `Simpan Alamat "${modal.label}"?`,
+        description:
+          modal.mode === "edit"
+            ? "Perubahan detail alamat akan langsung digunakan untuk checkout berikutnya."
+            : "Alamat baru ini akan ditambahkan ke daftar pengiriman Anda.",
+        confirmLabel: modal.mode === "edit" ? "Ya, Perbarui" : "Ya, Simpan",
+        busyLabel: "Menyimpan…",
+      };
+    }
+    if (modal.type === "change-password") {
+      return {
+        tone: "accent" as const,
+        icon: <KeyRound className="size-5 shrink-0" strokeWidth={1.9} />,
+        title: "Perbarui Kata Sandi?",
+        description:
+          "Setelah disimpan, gunakan kata sandi baru ini saat masuk ke akun Reefite berikutnya.",
+        confirmLabel: "Ya, Perbarui",
+        busyLabel: "Memperbarui…",
+      };
+    }
     if (modal.type === "delete-address") {
       return {
         tone: "danger" as const,
@@ -1588,14 +1657,14 @@ export default function PengaturanPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <section className="container-page min-h-[75vh] overflow-x-clip pb-36 pt-20 lg:pt-24">
-        <div className="mx-auto max-w-6xl">
-          {/* Header Halaman */}
+      <section className="container-page overflow-x-clip pb-32 pt-20 lg:flex lg:h-[100dvh] lg:flex-col lg:overflow-hidden lg:pb-6 lg:pt-24">
+        <div className="mx-auto flex w-full max-w-6xl flex-col lg:min-h-0 lg:flex-1">
+          {/* Header Halaman (Tetap di atas pada Desktop) */}
           <motion.header
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.28, ease: EASE_OUT }}
-            className="flex flex-col gap-4 border-b border-black/[0.06] pb-6 dark:border-white/[0.08] sm:flex-row sm:items-end sm:justify-between"
+            className="flex shrink-0 flex-col gap-3 border-b border-black/[0.06] pb-4 dark:border-white/[0.08] sm:flex-row sm:items-end sm:justify-between lg:pb-5"
           >
             <div className="min-w-0">
               <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#B8890D] dark:text-[#F5C242]">
@@ -1605,33 +1674,34 @@ export default function PengaturanPage() {
                 />
                 <span>Preferensi Akun</span>
               </p>
-              <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#141A21] dark:text-white sm:text-4xl">
+              <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-[#141A21] dark:text-white sm:text-3xl">
                 Pengaturan
               </h1>
-              <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
                 Kelola profil, pengiriman, pembayaran, notifikasi, tampilan, dan
                 keamanan akun Reefite Anda.
               </p>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
-              <Link
-                href="/profile"
-                className="group inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-4 py-2 text-xs font-semibold text-[#141A21] transition hover:-translate-y-0.5 hover:border-black/[0.16] dark:border-white/[0.08] dark:bg-[#141B22] dark:text-white dark:hover:border-white/[0.18]"
-              >
-                <span>Lihat Profil</span>
-                <ArrowRight
-                  className="size-3.5 shrink-0 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5"
-                  strokeWidth={1.9}
-                />
-              </Link>
-            </div>
+            <Link
+              href="/profile"
+              className="group inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-4 py-2 text-xs font-semibold text-[#141A21] transition hover:-translate-y-0.5 hover:border-black/[0.16] dark:border-white/[0.08] dark:bg-[#141B22] dark:text-white dark:hover:border-white/[0.18]"
+            >
+              <span>Lihat Profil</span>
+              <ArrowRight
+                className="size-3.5 shrink-0 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5"
+                strokeWidth={1.9}
+              />
+            </Link>
           </motion.header>
 
-          {/* Grid Utama: Sidebar + Panel */}
-          <div className="mt-6 grid grid-cols-1 gap-6 lg:mt-8 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
-            {/* Sidebar Navigasi */}
-            <aside className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:self-start">
+          {/* Grid Utama dengan DUA AREA SCROLL INDEPENDEN di Desktop */}
+          <div className="mt-5 grid min-h-0 flex-1 grid-cols-1 gap-6 lg:mt-6 lg:grid-cols-[268px_minmax(0,1fr)] lg:gap-7">
+            {/* SIDEBAR (Scroll Independen) */}
+            <aside
+              aria-label="Navigasi pengaturan"
+              className={`min-w-0 space-y-4 lg:pr-2 ${SCROLL_AREA_CLASS}`}
+            >
               {/* Kartu Akun Ringkas */}
               <div className="flex items-center gap-3 rounded-2xl border border-black/[0.06] bg-white p-3.5 dark:border-white/[0.08] dark:bg-[#141B22]">
                 <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#141A21] font-display text-sm font-bold text-white dark:bg-[#F5C242] dark:text-[#141A21]">
@@ -1660,51 +1730,54 @@ export default function PengaturanPage() {
                 </div>
               </div>
 
-              {/* Pencarian Pengaturan Instan */}
-              <div className="relative">
-                <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
-                  strokeWidth={1.8}
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && searchResults[0]) {
-                      e.preventDefault();
-                      selectTab(searchResults[0].tab);
-                      setSearchQuery("");
-                    } else if (e.key === "Escape") {
-                      setSearchQuery("");
-                    }
-                  }}
-                  placeholder="Cari pengaturan…"
-                  aria-label="Cari pengaturan"
-                  className="w-full rounded-full border border-black/[0.08] bg-white py-2 pl-10 pr-9 text-xs text-[#141A21] placeholder:text-slate-400 transition focus:border-[#B8890D] focus:outline-none focus:ring-2 focus:ring-[#F5C242]/25 dark:border-white/[0.08] dark:bg-[#141B22] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-[#F5C242]"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Hapus pencarian"
-                    className="absolute right-2.5 top-1/2 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-black/[0.06] hover:text-[#141A21] dark:hover:bg-white/[0.1] dark:hover:text-white"
-                  >
-                    <X className="size-3" strokeWidth={2.2} />
-                  </button>
-                )}
+              {/* Pencarian Pengaturan */}
+              <div className="space-y-1.5">
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+                    strokeWidth={1.8}
+                  />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && searchResults[0]) {
+                        e.preventDefault();
+                        selectTab(searchResults[0].tab);
+                        setSearchQuery("");
+                      } else if (e.key === "Escape") {
+                        setSearchQuery("");
+                      }
+                    }}
+                    placeholder="Cari pengaturan…"
+                    aria-label="Cari pengaturan"
+                    className="w-full rounded-full border border-black/[0.08] bg-white py-2 pl-10 pr-9 text-xs text-[#141A21] placeholder:text-slate-400 transition focus:border-[#B8890D] focus:outline-none focus:ring-2 focus:ring-[#F5C242]/25 dark:border-white/[0.08] dark:bg-[#141B22] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-[#F5C242]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      aria-label="Hapus pencarian"
+                      className="absolute right-2.5 top-1/2 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-black/[0.06] hover:text-[#141A21] dark:hover:bg-white/[0.1] dark:hover:text-white"
+                    >
+                      <X className="size-3" strokeWidth={2.2} />
+                    </button>
+                  )}
+                </div>
 
+                {/* Hasil pencarian inline agar tidak terpotong overflow sidebar */}
                 <AnimatePresence>
                   {searchQuery.trim().length > 0 && (
                     <motion.div
-                      initial={{ opacity: 0, y: 4 }}
+                      initial={{ opacity: 0, y: -4 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 4 }}
+                      exit={{ opacity: 0, y: -4 }}
                       transition={{ duration: 0.15, ease: EASE_OUT }}
-                      className="absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-2xl border border-black/[0.08] bg-white p-1.5 shadow-lg dark:border-white/[0.1] dark:bg-[#141B22]"
+                      className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white p-1.5 dark:border-white/[0.1] dark:bg-[#141B22]"
                     >
                       {searchResults.length === 0 ? (
-                        <p className="px-3 py-3 text-center text-xs text-slate-500 dark:text-slate-400">
+                        <p className="px-3 py-2.5 text-center text-xs text-slate-500 dark:text-slate-400">
                           Tidak ada hasil untuk &ldquo;{searchQuery.trim()}
                           &rdquo;
                         </p>
@@ -1741,7 +1814,7 @@ export default function PengaturanPage() {
                 </AnimatePresence>
               </div>
 
-              {/* Navigasi Tab Desktop (Vertikal) */}
+              {/* Navigasi Desktop */}
               <nav
                 aria-label="Menu pengaturan desktop"
                 role="tablist"
@@ -1798,7 +1871,7 @@ export default function PengaturanPage() {
                 })}
               </nav>
 
-              {/* Navigasi Tab Mobile (Horizontal Pill Bar) */}
+              {/* Navigasi Mobile */}
               <nav
                 aria-label="Menu pengaturan"
                 role="tablist"
@@ -1853,12 +1926,12 @@ export default function PengaturanPage() {
                 })}
               </nav>
 
-              {/* Ringkasan Konfigurasi Singkat (Desktop) */}
-              <div className="hidden rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-4 dark:border-white/[0.08] dark:bg-[#141B22]/70 lg:block">
+              {/* Ringkasan Konfigurasi Default (Desktop) */}
+              <div className="hidden rounded-2xl border border-black/[0.06] bg-white p-4 dark:border-white/[0.08] dark:bg-[#141B22] lg:block">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
                   Default Checkout
                 </p>
-                <div className="mt-2.5 space-y-1.5 text-xs">
+                <div className="mt-2.5 space-y-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500 dark:text-slate-400">
                       Antar
@@ -1887,25 +1960,26 @@ export default function PengaturanPage() {
               </div>
             </aside>
 
-            {/* Panel Konten Utama */}
+            {/* PANEL KONTEN (Scroll Independen) */}
             <main
+              ref={contentScrollRef}
               id={`${idBase}-panel`}
               role="tabpanel"
-              className="min-w-0 overflow-hidden rounded-3xl border border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#141B22]"
+              className={`min-w-0 rounded-3xl border border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#141B22] ${SCROLL_AREA_CLASS}`}
             >
               <AnimatePresence mode="wait" initial={false}>
                 {/* TAB 1: AKUN & PROFIL */}
                 {activeTab === "profil" && (
                   <motion.form
                     key="tab-profil"
-                    onSubmit={handleSaveProfile}
+                    onSubmit={handleRequestSaveProfile}
                     noValidate
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.2, ease: EASE_OUT }}
                   >
-                    <div className="flex flex-col gap-3 border-b border-black/[0.06] px-5 py-5 dark:border-white/[0.08] sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                    <div className="sticky top-0 z-10 flex flex-col gap-3 rounded-t-3xl border-b border-black/[0.06] bg-white px-5 py-5 dark:border-white/[0.08] dark:bg-[#141B22] sm:flex-row sm:items-center sm:justify-between sm:px-7">
                       <div>
                         <h2 className="font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white sm:text-xl">
                           Akun & Profil
@@ -2100,7 +2174,9 @@ export default function PengaturanPage() {
                             ) : (
                               <Copy className="size-3.5" strokeWidth={1.75} />
                             )}
-                            <span>{copiedKey === "email" ? "Disalin" : "Salin"}</span>
+                            <span>
+                              {copiedKey === "email" ? "Disalin" : "Salin"}
+                            </span>
                           </button>
                         }
                       >
@@ -2144,7 +2220,7 @@ export default function PengaturanPage() {
                       </SettingRow>
                     </div>
 
-                    <div className="flex flex-col-reverse gap-3 border-t border-black/[0.06] bg-[#F7F8FA]/60 px-5 py-4 dark:border-white/[0.08] dark:bg-[#0F1419]/50 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                    <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-3 rounded-b-3xl border-t border-black/[0.06] bg-[#F7F8FA] px-5 py-4 dark:border-white/[0.08] dark:bg-[#0F1419] sm:flex-row sm:items-center sm:justify-between sm:px-7">
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         {isProfileDirty ? (
                           <span className="font-semibold text-[#B8890D] dark:text-[#F5C242]">
@@ -2167,7 +2243,7 @@ export default function PengaturanPage() {
                         <motion.button
                           type="submit"
                           disabled={
-                            savingProfile || !isProfileDirty || hasProfileErrors
+                            modalBusy || !isProfileDirty || hasProfileErrors
                           }
                           whileTap={
                             isProfileDirty && !hasProfileErrors
@@ -2176,11 +2252,7 @@ export default function PengaturanPage() {
                           }
                           className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F5C242] px-5 py-2.5 text-xs font-bold text-[#141A21] transition hover:-translate-y-0.5 hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
                         >
-                          {savingProfile ? (
-                            <Loader2 className="size-3.5 shrink-0 animate-spin" />
-                          ) : (
-                            <Save className="size-3.5 shrink-0" strokeWidth={2} />
-                          )}
+                          <Save className="size-3.5 shrink-0" strokeWidth={2} />
                           <span>Simpan Perubahan</span>
                         </motion.button>
                       </div>
@@ -2197,7 +2269,7 @@ export default function PengaturanPage() {
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.2, ease: EASE_OUT }}
                   >
-                    <div className="flex flex-col gap-3 border-b border-black/[0.06] px-5 py-5 dark:border-white/[0.08] sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                    <div className="sticky top-0 z-10 flex flex-col gap-3 rounded-t-3xl border-b border-black/[0.06] bg-white px-5 py-5 dark:border-white/[0.08] dark:bg-[#141B22] sm:flex-row sm:items-center sm:justify-between sm:px-7">
                       <div>
                         <h2 className="font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white sm:text-xl">
                           Alamat & Pengiriman
@@ -2223,7 +2295,6 @@ export default function PengaturanPage() {
                     </div>
 
                     <div className="divide-y divide-black/[0.06] px-5 dark:divide-white/[0.08] sm:px-7">
-                      {/* Metode Pengambilan Default */}
                       <div className="py-5">
                         <p className="text-xs font-semibold text-[#141A21] dark:text-white">
                           Metode Pengambilan Default
@@ -2307,7 +2378,6 @@ export default function PengaturanPage() {
                         </div>
                       </div>
 
-                      {/* Daftar & Form Alamat */}
                       <div className="py-5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
@@ -2330,7 +2400,6 @@ export default function PengaturanPage() {
                           )}
                         </div>
 
-                        {/* Form Tambah / Edit Alamat */}
                         <AnimatePresence initial={false}>
                           {showAddressForm && (
                             <motion.form
@@ -2339,7 +2408,7 @@ export default function PengaturanPage() {
                               animate={{ opacity: 1, y: 0 }}
                               exit={{ opacity: 0, y: -6 }}
                               transition={{ duration: 0.2, ease: EASE_OUT }}
-                              onSubmit={handleSaveAddressSubmit}
+                              onSubmit={handleRequestSaveAddress}
                               noValidate
                               className="mt-4 space-y-4 rounded-2xl border border-[#F5C242]/45 bg-[#F5C242]/[0.05] p-4 dark:border-[#F5C242]/30 dark:bg-[#171F28] sm:p-5"
                             >
@@ -2436,6 +2505,10 @@ export default function PengaturanPage() {
                                         recipient: true,
                                       }))
                                     }
+                                    aria-invalid={Boolean(
+                                      addrTouched.recipient &&
+                                        addrErrors.recipient
+                                    )}
                                     placeholder={displayName}
                                     className={`${inputBaseClass} bg-white dark:bg-[#141B22] ${
                                       addrTouched.recipient &&
@@ -2446,7 +2519,10 @@ export default function PengaturanPage() {
                                   />
                                   {addrTouched.recipient &&
                                     addrErrors.recipient && (
-                                      <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                      <p
+                                        role="alert"
+                                        className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                                      >
                                         {addrErrors.recipient}
                                       </p>
                                     )}
@@ -2477,6 +2553,9 @@ export default function PengaturanPage() {
                                         phone: true,
                                       }))
                                     }
+                                    aria-invalid={Boolean(
+                                      addrTouched.phone && addrErrors.phone
+                                    )}
                                     placeholder="08xxxxxxxxxx"
                                     className={`${inputBaseClass} bg-white font-mono tabular-nums dark:bg-[#141B22] ${
                                       addrTouched.phone && addrErrors.phone
@@ -2485,7 +2564,10 @@ export default function PengaturanPage() {
                                     }`}
                                   />
                                   {addrTouched.phone && addrErrors.phone && (
-                                    <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                    <p
+                                      role="alert"
+                                      className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                                    >
                                       {addrErrors.phone}
                                     </p>
                                   )}
@@ -2522,6 +2604,9 @@ export default function PengaturanPage() {
                                       address: true,
                                     }))
                                   }
+                                  aria-invalid={Boolean(
+                                    addrTouched.address && addrErrors.address
+                                  )}
                                   placeholder="Nama jalan, kampung, RT/RW, desa, nomor rumah…"
                                   className={`${inputBaseClass} resize-y bg-white leading-relaxed dark:bg-[#141B22] ${
                                     addrTouched.address && addrErrors.address
@@ -2530,7 +2615,10 @@ export default function PengaturanPage() {
                                   }`}
                                 />
                                 {addrTouched.address && addrErrors.address && (
-                                  <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                  <p
+                                    role="alert"
+                                    className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                                  >
                                     {addrErrors.address}
                                   </p>
                                 )}
@@ -2604,7 +2692,6 @@ export default function PengaturanPage() {
                           )}
                         </AnimatePresence>
 
-                        {/* List Alamat */}
                         <div className="mt-4">
                           {addresses.length === 0 ? (
                             <div className="rounded-2xl border border-dashed border-black/[0.1] bg-[#F7F8FA] px-5 py-8 text-center dark:border-white/[0.1] dark:bg-[#171F28]/60">
@@ -2759,7 +2846,7 @@ export default function PengaturanPage() {
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.2, ease: EASE_OUT }}
                   >
-                    <div className="border-b border-black/[0.06] px-5 py-5 dark:border-white/[0.08] sm:px-7">
+                    <div className="sticky top-0 z-10 rounded-t-3xl border-b border-black/[0.06] bg-white px-5 py-5 dark:border-white/[0.08] dark:bg-[#141B22] sm:px-7">
                       <h2 className="font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white sm:text-xl">
                         Metode Pembayaran
                       </h2>
@@ -2770,7 +2857,6 @@ export default function PengaturanPage() {
                     </div>
 
                     <div className="space-y-5 p-5 sm:p-7">
-                      {/* Ringkasan Pilihan Saat Ini */}
                       <div className="flex flex-col gap-2 rounded-2xl border border-black/[0.06] bg-[#F7F8FA] px-4 py-3.5 dark:border-white/[0.08] dark:bg-[#171F28] sm:flex-row sm:items-center sm:justify-between">
                         <div>
                           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
@@ -2785,7 +2871,6 @@ export default function PengaturanPage() {
                         </span>
                       </div>
 
-                      {/* Pilihan Metode */}
                       <div className="divide-y divide-black/[0.06] overflow-hidden rounded-2xl border border-black/[0.08] dark:divide-white/[0.08] dark:border-white/[0.08]">
                         {(
                           [
@@ -2858,7 +2943,6 @@ export default function PengaturanPage() {
                         })}
                       </div>
 
-                      {/* Pilihan Provider Bersyarat */}
                       <AnimatePresence mode="wait" initial={false}>
                         {prefs.paymentMethod === "qris" && (
                           <motion.div
@@ -2967,7 +3051,7 @@ export default function PengaturanPage() {
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.2, ease: EASE_OUT }}
                   >
-                    <div className="flex flex-col gap-3 border-b border-black/[0.06] px-5 py-5 dark:border-white/[0.08] sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                    <div className="sticky top-0 z-10 flex flex-col gap-3 rounded-t-3xl border-b border-black/[0.06] bg-white px-5 py-5 dark:border-white/[0.08] dark:bg-[#141B22] sm:flex-row sm:items-center sm:justify-between sm:px-7">
                       <div>
                         <h2 className="font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white sm:text-xl">
                           Notifikasi
@@ -3085,7 +3169,7 @@ export default function PengaturanPage() {
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.2, ease: EASE_OUT }}
                   >
-                    <div className="border-b border-black/[0.06] px-5 py-5 dark:border-white/[0.08] sm:px-7">
+                    <div className="sticky top-0 z-10 rounded-t-3xl border-b border-black/[0.06] bg-white px-5 py-5 dark:border-white/[0.08] dark:bg-[#141B22] sm:px-7">
                       <h2 className="font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white sm:text-xl">
                         Tampilan
                       </h2>
@@ -3168,7 +3252,7 @@ export default function PengaturanPage() {
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.2, ease: EASE_OUT }}
                   >
-                    <div className="border-b border-black/[0.06] px-5 py-5 dark:border-white/[0.08] sm:px-7">
+                    <div className="sticky top-0 z-10 rounded-t-3xl border-b border-black/[0.06] bg-white px-5 py-5 dark:border-white/[0.08] dark:bg-[#141B22] sm:px-7">
                       <h2 className="font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white sm:text-xl">
                         Keamanan & Privasi
                       </h2>
@@ -3179,7 +3263,6 @@ export default function PengaturanPage() {
                     </div>
 
                     <div className="divide-y divide-black/[0.06] px-5 dark:divide-white/[0.08] sm:px-7">
-                      {/* Info Login */}
                       <SettingRow
                         title="Metode Autentikasi"
                         description={
@@ -3194,7 +3277,6 @@ export default function PengaturanPage() {
                         }
                       />
 
-                      {/* Kata Sandi */}
                       {isOAuthUser ? (
                         <SettingRow
                           title="Kata Sandi"
@@ -3202,7 +3284,7 @@ export default function PengaturanPage() {
                         />
                       ) : (
                         <form
-                          onSubmit={handleChangePassword}
+                          onSubmit={handleRequestChangePassword}
                           noValidate
                           className="space-y-4 py-5"
                         >
@@ -3296,6 +3378,9 @@ export default function PengaturanPage() {
                                   setConfirmPassword(e.target.value)
                                 }
                                 placeholder="Ulangi kata sandi baru"
+                                aria-invalid={
+                                  confirmPassword.length > 0 && !passwordsMatch
+                                }
                                 className={`${inputBaseClass} ${
                                   confirmPassword.length > 0 && !passwordsMatch
                                     ? inputErrorClass
@@ -3304,6 +3389,7 @@ export default function PengaturanPage() {
                               />
                               {confirmPassword.length > 0 && (
                                 <p
+                                  role={passwordsMatch ? undefined : "alert"}
                                   className={`mt-1.5 text-[11px] font-medium ${
                                     passwordsMatch
                                       ? "text-emerald-600 dark:text-emerald-400"
@@ -3322,28 +3408,23 @@ export default function PengaturanPage() {
                             <motion.button
                               type="submit"
                               disabled={
-                                savingPassword ||
+                                modalBusy ||
                                 newPassword.length < 6 ||
                                 !passwordsMatch
                               }
                               whileTap={{ scale: 0.97 }}
                               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#F5C242] px-5 py-2.5 text-xs font-bold text-[#141A21] transition hover:-translate-y-0.5 hover:bg-[#E8B32E] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
                             >
-                              {savingPassword ? (
-                                <Loader2 className="size-3.5 shrink-0 animate-spin" />
-                              ) : (
-                                <KeyRound
-                                  className="size-3.5 shrink-0"
-                                  strokeWidth={2}
-                                />
-                              )}
+                              <KeyRound
+                                className="size-3.5 shrink-0"
+                                strokeWidth={2}
+                              />
                               <span>Perbarui Kata Sandi</span>
                             </motion.button>
                           </div>
                         </form>
                       )}
 
-                      {/* Ekspor Data */}
                       <SettingRow
                         title="Ekspor Preferensi & Alamat"
                         description="Unduh salinan JSON dari preferensi tampilan, pembayaran, notifikasi, dan alamat tersimpan Anda."
@@ -3362,7 +3443,6 @@ export default function PengaturanPage() {
                         }
                       />
 
-                      {/* Sesi */}
                       <SettingRow
                         title="Sesi Perangkat"
                         description="Keluar dari perangkat ini saja atau akhiri seluruh sesi login aktif di tempat lain."
@@ -3392,7 +3472,6 @@ export default function PengaturanPage() {
                         }
                       />
 
-                      {/* Zona Berbahaya */}
                       <div className="py-5">
                         <div className="rounded-2xl border border-rose-500/20 bg-rose-500/[0.04] p-4 dark:border-rose-500/25 dark:bg-rose-500/[0.06]">
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
