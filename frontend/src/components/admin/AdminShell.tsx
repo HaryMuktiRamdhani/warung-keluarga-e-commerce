@@ -1,10 +1,20 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
+  AlertCircle,
   ArrowUpRight,
   ChevronDown,
   ClipboardCheck,
@@ -30,6 +40,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { site } from '@/lib/site';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 type NavIcon = ComponentType<{ className?: string; strokeWidth?: number }>;
 
@@ -88,19 +99,27 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 function getInitials(name: string): string {
-  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'A';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  const first = parts[0] ?? '';
+  const second = parts[1] ?? '';
+  if (!first) return 'A';
+  if (!second) return first.slice(0, 2).toUpperCase();
+  return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
+}
+
+function buildRoute(slug: string, href: string): string {
+  const normalizedHref = href.startsWith('/') ? href : `/${href}`;
+  return slug ? `/${slug}${normalizedHref}` : normalizedHref;
 }
 
 function isRouteActive(pathname: string, slug: string, href: string): boolean {
-  const target = `/${slug}${href}`;
+  const target = buildRoute(slug, href);
   return pathname === target || pathname.startsWith(`${target}/`);
 }
 
 interface SidebarContentProps {
   scope: 'desktop' | 'mobile';
+  layoutIdBase: string;
   slug: string;
   brandName: string;
   adminName: string;
@@ -109,15 +128,15 @@ interface SidebarContentProps {
   activeGroupId: string | null;
   openGroups: Record<string, boolean>;
   loggingOut: boolean;
-  logoutError: string | null;
   onToggleGroup: (id: string) => void;
-  onLogout: () => void;
+  onRequestLogout: () => void;
   onNavigate?: () => void;
   onCloseMobile?: () => void;
 }
 
 function SidebarContent({
   scope,
+  layoutIdBase,
   slug,
   brandName,
   adminName,
@@ -126,21 +145,22 @@ function SidebarContent({
   activeGroupId,
   openGroups,
   loggingOut,
-  logoutError,
   onToggleGroup,
-  onLogout,
+  onRequestLogout,
   onNavigate,
   onCloseMobile,
 }: SidebarContentProps) {
-  const layoutId = `admin-nav-active-${scope}`;
-  const initials = getInitials(adminName);
+  const layoutId = `${layoutIdBase}-nav-active-${scope}`;
+  const adminLabel = (adminName ?? '').trim() || 'Admin';
+  const initials = getInitials(adminLabel);
+  const dashboardHref = buildRoute(slug, '/dashboard');
 
   return (
     <div className="flex h-full flex-col">
       {/* Header Brand */}
       <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] px-4 dark:border-white/[0.08]">
         <Link
-          href={`/${slug}/dashboard`}
+          href={dashboardHref}
           onClick={onNavigate}
           className="flex min-w-0 items-center gap-2.5 rounded-xl py-1 pr-1 transition hover:opacity-85"
         >
@@ -149,6 +169,7 @@ function SidebarContent({
             <img
               src="/reefite-icon.png"
               alt={`Logo ${brandName}`}
+              decoding="async"
               className="size-full object-contain"
             />
           </div>
@@ -157,7 +178,10 @@ function SidebarContent({
               {brandName}
             </p>
             <p className="mt-1.5 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase leading-none tracking-[0.14em] text-slate-500 dark:text-slate-400">
-              <span className="size-1.5 shrink-0 rounded-full bg-[#F5C242]" aria-hidden="true" />
+              <span
+                className="size-1.5 shrink-0 rounded-full bg-[#F5C242]"
+                aria-hidden="true"
+              />
               <span>Admin Panel</span>
             </p>
           </div>
@@ -190,11 +214,11 @@ function SidebarContent({
       {/* Daftar Navigasi */}
       <nav
         aria-label="Navigasi admin"
-        className="flex-1 overflow-y-auto px-3 py-4 scrollbar-none"
+        className="no-scrollbar flex-1 overflow-y-auto px-3 py-4"
       >
         {/* Tautan Utama: Dashboard */}
         <Link
-          href={`/${slug}/dashboard`}
+          href={dashboardHref}
           onClick={onNavigate}
           aria-current={isDashboard ? 'page' : undefined}
           className={`group relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold transition-colors active:scale-[0.985] ${
@@ -219,7 +243,11 @@ function SidebarContent({
             }`}
             strokeWidth={isDashboard ? 2.2 : 1.75}
           />
-          <span className="relative z-10 truncate transition-transform duration-150 group-hover:translate-x-0.5">
+          <span
+            className={`relative z-10 truncate transition-transform duration-150 ${
+              isDashboard ? '' : 'group-hover:translate-x-0.5'
+            }`}
+          >
             Dashboard
           </span>
         </Link>
@@ -231,7 +259,7 @@ function SidebarContent({
           {NAV_GROUPS.map((group) => {
             const isOpen = Boolean(openGroups[group.id]);
             const hasActiveChild = activeGroupId === group.id;
-            const panelId = `nav-group-${scope}-${group.id}`;
+            const panelId = `${layoutIdBase}-group-${scope}-${group.id}`;
 
             return (
               <div key={group.id}>
@@ -280,7 +308,7 @@ function SidebarContent({
                           return (
                             <Link
                               key={href}
-                              href={`/${slug}${href}`}
+                              href={buildRoute(slug, href)}
                               onClick={onNavigate}
                               aria-current={active ? 'page' : undefined}
                               className={`group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] transition-colors active:scale-[0.985] ${
@@ -325,47 +353,201 @@ function SidebarContent({
         </div>
       </nav>
 
-      {/* Footer Profil & Keluar */}
-      <div className="shrink-0 space-y-2 border-t border-black/[0.06] p-3 dark:border-white/[0.08]">
-        <div className="flex items-center gap-2.5 rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-2.5 dark:border-white/[0.08] dark:bg-[#171F28]">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#141A21] font-mono text-[11px] font-bold tracking-tight text-white dark:bg-[#F5C242] dark:text-[#141A21]">
-            {initials}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold leading-tight text-[#141A21] dark:text-white">
-              {adminName || 'Admin'}
-            </p>
-            <p className="mt-0.5 text-[11px] leading-tight text-slate-500 dark:text-slate-400">
-              Administrator
-            </p>
+      {/* Footer Profil + Toggle Tema & Tombol Keluar */}
+      <div className="shrink-0 space-y-2 border-t border-black/[0.06] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/[0.08]">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-black/[0.06] bg-[#F7F8FA] p-2.5 dark:border-white/[0.08] dark:bg-[#171F28]">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#141A21] font-mono text-[11px] font-bold tracking-tight text-white dark:bg-[#F5C242] dark:text-[#141A21]"
+            >
+              {initials}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p
+                title={adminLabel}
+                className="truncate text-xs font-semibold leading-tight text-[#141A21] dark:text-white"
+              >
+                {adminLabel}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] leading-tight text-slate-500 dark:text-slate-400">
+                Administrator
+              </p>
+            </div>
           </div>
+
+          <ThemeToggle className="bg-white! dark:bg-[#0F1419]!" />
         </div>
 
         <button
           type="button"
-          onClick={onLogout}
+          onClick={onRequestLogout}
           disabled={loggingOut}
-          aria-busy={loggingOut}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-rose-50 hover:text-rose-600 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+          className="group flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-rose-500/20 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-400 dark:hover:border-rose-500/20 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
         >
-          {loggingOut ? (
-            <Loader2 className="size-3.5 shrink-0 animate-spin" />
-          ) : (
-            <LogOut className="size-3.5 shrink-0" strokeWidth={1.9} />
-          )}
-          <span>{loggingOut ? 'Mengeluarkan…' : 'Keluar dari Admin'}</span>
+          <LogOut
+            className="size-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
+            strokeWidth={1.9}
+          />
+          <span>Keluar dari Admin</span>
         </button>
-
-        {logoutError && (
-          <p
-            role="alert"
-            className="px-1 text-center text-[11px] font-medium text-rose-600 dark:text-rose-400"
-          >
-            {logoutError}
-          </p>
-        )}
       </div>
     </div>
+  );
+}
+
+interface LogoutConfirmModalProps {
+  open: boolean;
+  adminName: string;
+  loggingOut: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function LogoutConfirmModal({
+  open,
+  adminName,
+  loggingOut,
+  error,
+  onCancel,
+  onConfirm,
+}: LogoutConfirmModalProps) {
+  const titleId = useId();
+  const descId = useId();
+  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const raf = window.requestAnimationFrame(() => {
+      cancelBtnRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [open]);
+
+  const adminLabel = (adminName ?? '').trim() || 'Admin';
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="logout-modal-overlay"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: EASE_OUT }}
+          onClick={() => {
+            if (!loggingOut) onCancel();
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+        >
+          <motion.div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={descId}
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.97 }}
+            transition={{ duration: 0.22, ease: EASE_OUT }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl border border-black/[0.08] bg-white p-6 shadow-[0_24px_60px_-20px_rgba(20,26,33,0.35)] dark:border-white/[0.08] dark:bg-[#141B22] dark:shadow-[0_28px_64px_-20px_rgba(0,0,0,0.7)]"
+          >
+            {/* Header Ikon & Close */}
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-rose-500/20 bg-rose-50 text-rose-600 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-400">
+                <LogOut className="size-5" strokeWidth={2} />
+              </div>
+
+              <button
+                type="button"
+                onClick={onCancel}
+                disabled={loggingOut}
+                aria-label="Tutup dialog konfirmasi"
+                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-black/[0.05] hover:text-[#141A21] disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-500 dark:hover:bg-white/[0.08] dark:hover:text-white"
+              >
+                <X className="size-4" strokeWidth={2} />
+              </button>
+            </div>
+
+            {/* Eyebrow + Judul + Pesan */}
+            <div className="space-y-1.5">
+              <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#B8890D] dark:text-[#F5C242]">
+                <span className="size-1.5 rounded-full bg-[#F5C242]" aria-hidden="true" />
+                <span>Konfirmasi Keluar</span>
+              </p>
+              <h2
+                id={titleId}
+                className="font-display text-lg font-bold tracking-tight text-[#141A21] dark:text-white"
+              >
+                Keluar dari Panel Admin?
+              </h2>
+              <p
+                id={descId}
+                className="text-sm leading-relaxed text-slate-500 dark:text-slate-400"
+              >
+                Sesi atas nama{' '}
+                <strong className="font-semibold text-[#141A21] dark:text-white">
+                  {adminLabel}
+                </strong>{' '}
+                akan diakhiri. Anda perlu masuk kembali untuk mengelola toko.
+              </p>
+            </div>
+
+            {/* Alert Error Inline */}
+            <AnimatePresence initial={false}>
+              {error && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: EASE_OUT }}
+                  role="alert"
+                  className="mt-4 flex items-start gap-2 rounded-2xl border border-rose-500/25 bg-rose-50 p-3 text-xs leading-relaxed text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300"
+                >
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                  <span>{error}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Aksi */}
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <motion.button
+                ref={cancelBtnRef}
+                type="button"
+                disabled={loggingOut}
+                whileTap={loggingOut ? undefined : { scale: 0.97 }}
+                onClick={onCancel}
+                className="inline-flex cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-[#F7F8FA] px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-black/[0.04] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.08] dark:bg-[#171F28] dark:text-slate-200 dark:hover:bg-[#1E2732]"
+              >
+                Batal
+              </motion.button>
+              <motion.button
+                type="button"
+                disabled={loggingOut}
+                aria-busy={loggingOut}
+                whileTap={loggingOut ? undefined : { scale: 0.97 }}
+                onClick={onConfirm}
+                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-rose-600 px-5 py-2.5 text-xs font-bold text-white transition hover:-translate-y-0.5 hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-65 disabled:hover:translate-y-0 dark:bg-rose-600 dark:hover:bg-rose-500"
+              >
+                {loggingOut ? (
+                  <>
+                    <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                    <span>Mengeluarkan…</span>
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="size-3.5 shrink-0" strokeWidth={2.1} />
+                    <span>Ya, Keluar</span>
+                  </>
+                )}
+              </motion.button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -379,29 +561,41 @@ export function AdminShell({
   children: ReactNode;
 }) {
   const rawPathname = usePathname();
-  const pathname = rawPathname ?? '';
+  const safeSlug = slug.trim().replace(/^\/+|\/+$/g, '');
+  const pathname = useMemo(() => {
+    const raw = rawPathname ?? '';
+    return raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
+  }, [rawPathname]);
+
   const router = useRouter();
+  const rawId = useId();
+  const layoutIdBase = rawId.replace(/:/g, '');
+
   const mountedRef = useRef(true);
+  const loggingOutRef = useRef(false);
+  const lastFocusRef = useRef<HTMLElement | null>(null);
 
   const brandName = site.namaWarung || 'Reefite';
 
   const activeGroupId = useMemo(() => {
     const found = NAV_GROUPS.find((g) =>
-      g.items.some((item) => isRouteActive(pathname, slug, item.href)),
+      g.items.some((item) => isRouteActive(pathname, safeSlug, item.href)),
     );
     return found?.id ?? null;
-  }, [pathname, slug]);
+  }, [pathname, safeSlug]);
 
-  const isDashboard = pathname === `/${slug}/dashboard` || pathname === `/${slug}`;
+  const isDashboard =
+    pathname === buildRoute(safeSlug, '/dashboard') ||
+    (Boolean(safeSlug) && pathname === `/${safeSlug}`);
 
   const activePageLabel = useMemo(() => {
     if (isDashboard) return 'Dashboard';
     for (const group of NAV_GROUPS) {
-      const hit = group.items.find((item) => isRouteActive(pathname, slug, item.href));
+      const hit = group.items.find((item) => isRouteActive(pathname, safeSlug, item.href));
       if (hit) return hit.label;
     }
     return brandName;
-  }, [brandName, isDashboard, pathname, slug]);
+  }, [brandName, isDashboard, pathname, safeSlug]);
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -412,6 +606,7 @@ export function AdminShell({
   });
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
@@ -433,14 +628,47 @@ export function AdminShell({
     setMobileOpen(false);
   }, [pathname]);
 
-  // Kunci scroll & dukung tombol Escape saat drawer mobile terbuka
+  // Tutup drawer mobile jika layar diperlebar ke desktop (>= 1024px)
   useEffect(() => {
-    if (!mobileOpen) return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onResizeDesktop = () => {
+      if (mq.matches) setMobileOpen(false);
+    };
+    mq.addEventListener('change', onResizeDesktop);
+    return () => mq.removeEventListener('change', onResizeDesktop);
+  }, []);
+
+  const closeLogoutModal = useCallback(() => {
+    if (loggingOutRef.current) return;
+    setLogoutModalOpen(false);
+    setLogoutError(null);
+    const previous = lastFocusRef.current;
+    lastFocusRef.current = null;
+    if (previous && document.body.contains(previous)) {
+      window.requestAnimationFrame(() => previous.focus());
+    }
+  }, []);
+
+  const openLogoutModal = useCallback(() => {
+    if (loggingOutRef.current) return;
+    const active = document.activeElement;
+    lastFocusRef.current = active instanceof HTMLElement ? active : null;
+    setLogoutError(null);
+    setMobileOpen(false);
+    setLogoutModalOpen(true);
+  }, []);
+
+  // Penguncian scroll tunggal & handler tombol Escape untuk drawer / modal konfirmasi
+  useEffect(() => {
+    if (!mobileOpen && !logoutModalOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key !== 'Escape') return;
+      if (logoutModalOpen) {
+        closeLogoutModal();
+      } else if (mobileOpen) {
         setMobileOpen(false);
       }
     };
@@ -450,37 +678,42 @@ export function AdminShell({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [mobileOpen]);
+  }, [mobileOpen, logoutModalOpen, closeLogoutModal]);
 
-  function toggleGroup(id: string) {
+  const toggleGroup = useCallback((id: string) => {
     setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
-  }
+  }, []);
 
-  async function logout() {
-    if (loggingOut) return;
+  const confirmLogout = useCallback(async () => {
+    if (loggingOutRef.current) return;
+    loggingOutRef.current = true;
     setLoggingOut(true);
     setLogoutError(null);
+
     try {
       const { error } = await createClient().auth.signOut();
       if (error) throw error;
-      router.replace(`/${slug}`);
+      const target = safeSlug ? `/${safeSlug}` : '/';
+      router.replace(target);
       router.refresh();
     } catch {
+      loggingOutRef.current = false;
       if (mountedRef.current) {
-        setLogoutError('Gagal keluar. Coba lagi.');
+        setLogoutError('Gagal keluar dari sesi. Periksa koneksi lalu coba lagi.');
         setLoggingOut(false);
       }
     }
-  }
+  }, [router, safeSlug]);
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-dvh bg-[#F7F8FA] text-[#141A21] dark:bg-[#0F1419] dark:text-white lg:flex">
         {/* Sidebar Desktop */}
-        <aside className="hidden w-[264px] shrink-0 flex-col border-r border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#141B22] lg:sticky lg:top-0 lg:flex lg:h-dvh">
+        <aside className="hidden w-[272px] shrink-0 flex-col border-r border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#141B22] lg:sticky lg:top-0 lg:flex lg:h-dvh">
           <SidebarContent
             scope="desktop"
-            slug={slug}
+            layoutIdBase={layoutIdBase}
+            slug={safeSlug}
             brandName={brandName}
             adminName={adminName}
             pathname={pathname}
@@ -488,9 +721,8 @@ export function AdminShell({
             activeGroupId={activeGroupId}
             openGroups={openGroups}
             loggingOut={loggingOut}
-            logoutError={logoutError}
             onToggleGroup={toggleGroup}
-            onLogout={() => void logout()}
+            onRequestLogout={openLogoutModal}
           />
         </aside>
 
@@ -498,10 +730,9 @@ export function AdminShell({
         <AnimatePresence>
           {mobileOpen && (
             <>
-              <motion.button
+              <motion.div
                 key="mobile-backdrop"
-                type="button"
-                aria-label="Tutup menu navigasi"
+                aria-hidden="true"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -518,11 +749,12 @@ export function AdminShell({
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
                 transition={{ duration: 0.24, ease: EASE_OUT }}
-                className="fixed inset-y-0 left-0 z-50 flex w-[min(288px,85vw)] flex-col border-r border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#141B22] lg:hidden"
+                className="fixed inset-y-0 left-0 z-50 flex w-[min(300px,86vw)] flex-col border-r border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#141B22] lg:hidden"
               >
                 <SidebarContent
                   scope="mobile"
-                  slug={slug}
+                  layoutIdBase={layoutIdBase}
+                  slug={safeSlug}
                   brandName={brandName}
                   adminName={adminName}
                   pathname={pathname}
@@ -530,9 +762,8 @@ export function AdminShell({
                   activeGroupId={activeGroupId}
                   openGroups={openGroups}
                   loggingOut={loggingOut}
-                  logoutError={logoutError}
                   onToggleGroup={toggleGroup}
-                  onLogout={() => void logout()}
+                  onRequestLogout={openLogoutModal}
                   onNavigate={() => setMobileOpen(false)}
                   onCloseMobile={() => setMobileOpen(false)}
                 />
@@ -540,6 +771,16 @@ export function AdminShell({
             </>
           )}
         </AnimatePresence>
+
+        {/* Pop-up Validasi Keluar Admin */}
+        <LogoutConfirmModal
+          open={logoutModalOpen}
+          adminName={adminName}
+          loggingOut={loggingOut}
+          error={logoutError}
+          onCancel={closeLogoutModal}
+          onConfirm={() => void confirmLogout()}
+        />
 
         {/* Area Konten Utama */}
         <div className="flex min-w-0 flex-1 flex-col">
@@ -560,6 +801,7 @@ export function AdminShell({
                 <img
                   src="/reefite-icon.png"
                   alt={`Logo ${brandName}`}
+                  decoding="async"
                   className="size-full object-contain"
                 />
               </div>

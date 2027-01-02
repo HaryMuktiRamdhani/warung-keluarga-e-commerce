@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { MotionConfig, motion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
@@ -17,7 +16,6 @@ export interface PageHeaderProps {
   backHref?: string;
   backLabel?: string;
   bordered?: boolean;
-  showThemeToggle?: boolean;
   className?: string;
 }
 
@@ -30,7 +28,6 @@ export function PageHeader({
   backHref,
   backLabel = 'Kembali',
   bordered = true,
-  showThemeToggle = true,
   className = '',
 }: PageHeaderProps) {
   const showMetaRow = Boolean(backHref || eyebrow);
@@ -40,12 +37,8 @@ export function PageHeader({
   return (
     <MotionConfig reducedMotion="user">
       <header className={`mb-6 ${className}`.trim()}>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-4 sm:flex sm:flex-row sm:items-end sm:justify-between sm:gap-4">
-          <div
-            className={`row-start-1 min-w-0 flex-1 ${
-              showThemeToggle ? 'col-start-1' : 'col-span-2'
-            }`}
-          >
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0 flex-1">
             {showMetaRow && (
               <motion.div
                 initial={{ opacity: 0, y: 6 }}
@@ -112,36 +105,15 @@ export function PageHeader({
             )}
           </div>
 
-          {(hasAction || showThemeToggle) && (
-            <div className="contents sm:flex sm:shrink-0 sm:items-center sm:justify-end sm:gap-2">
-              {hasAction && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.28, delay: 0.1, ease: EASE_OUT }}
-                  className="col-span-2 row-start-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:row-start-auto sm:shrink-0"
-                >
-                  {action}
-                </motion.div>
-              )}
-
-              {showThemeToggle && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.26, delay: 0.08, ease: EASE_OUT }}
-                  className="col-start-2 row-start-1 flex shrink-0 items-center gap-2 self-start pt-0.5 sm:self-auto sm:pt-0"
-                >
-                  {hasAction && (
-                    <span
-                      aria-hidden="true"
-                      className="hidden h-5 w-px bg-black/[0.08] sm:block dark:bg-white/[0.08]"
-                    />
-                  )}
-                  <ThemeToggle />
-                </motion.div>
-              )}
-            </div>
+          {hasAction && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.28, delay: 0.1, ease: EASE_OUT }}
+              className="flex shrink-0 flex-wrap items-center gap-2"
+            >
+              {action}
+            </motion.div>
           )}
         </div>
 
